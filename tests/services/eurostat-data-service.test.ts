@@ -1520,11 +1520,11 @@ describe('EurostatDataService — queryDataset filter normalization', () => {
       createMockContext(),
     );
 
-  it('sends a non-blank value exactly as given, padding included', async () => {
+  it('sends and echoes a filter code without surrounding whitespace', async () => {
     fetchMock.mockResolvedValue(okResponse(oneObservation()));
     const res = await query({ geo: [' DE'] });
-    expect(paramsOf(0).getAll('geo')).toEqual([' DE']);
-    expect(res.appliedFilters).toEqual({ geo: [' DE'] });
+    expect(paramsOf(0).getAll('geo')).toEqual(['DE']);
+    expect(res.appliedFilters).toEqual({ geo: ['DE'] });
   });
 
   for (const key of ['time', 'TIME', 'time_period', 'Time_Period']) {
@@ -2462,6 +2462,48 @@ describe('EurostatDataService — an unavailable Statistics API (#71)', () => {
     const err = (await settle(query())) as McpError;
     expect(err.data).toMatchObject({ reason: 'upstream_fault', retryable: false, status: 501 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves an unreadable error body as an HTTP failure', async () => {
+    fetchMock.mockImplementation(
+      async () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.error(new TypeError('connection closed'));
+            },
+          }),
+          { status: 503 },
+        ),
+    );
+    const err = (await settle(query())) as McpError;
+    expect(err.data).toMatchObject({ reason: 'upstream_fault', retryable: true, status: 503 });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it.each([
+    [403, 1, false],
+    [422, 1, false],
+    [429, 4, true],
+    [408, 4, true],
+  ])('classifies HTTP %i with an unmodeled error array', async (status, attempts, retryable) => {
+    fetchMock.mockImplementation(async () =>
+      Response.json({ error: [{ status, id: status, label: 'Unmodeled' }] }, { status }),
+    );
+    const err = (await settle(query())) as McpError;
+    expect(fetchMock).toHaveBeenCalledTimes(attempts);
+    expect(err.data).toMatchObject({ reason: 'upstream_fault', status, retryable });
+    expect(err.message).toContain(`HTTP ${status}`);
+  });
+
+  it('uses the application status for an unmodeled error array delivered on HTTP 200', async () => {
+    fetchMock.mockImplementation(async () =>
+      Response.json({ error: [{ status: 403, id: 403, label: 'Unmodeled' }] }),
+    );
+    const err = (await settle(query())) as McpError;
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(err.data).toMatchObject({ reason: 'upstream_fault', status: 403, retryable: false });
+    expect(err.message).toContain('Eurostat API error 403');
   });
 
   it('answers when the API recovers inside the retry budget', async () => {

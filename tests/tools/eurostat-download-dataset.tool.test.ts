@@ -1771,6 +1771,38 @@ describe('eurostatDownloadDataset — period inputs and SDMX faults (real bulk s
       expect(paths()[0]).toContain('/sdmx/2.1/data/');
     });
 
+    it.each([
+      [403, false, 1, 'Use eurostat_query_dataset'],
+      [429, true, 4, 'Retry in a few minutes, or use eurostat_query_dataset'],
+    ] as const)(
+      'offers recovery after HTTP %i from the data endpoint',
+      async (status, retryable, attempts, start) => {
+        fetchMock.mockImplementation(async () => new Response(null, { status }));
+        const result = await settled({ dataset_code: 'nama_10_gdp' });
+        const error = failureOf(result);
+        expect(error.data).toMatchObject({
+          reason: 'upstream_fault',
+          status,
+          retryable,
+        });
+        expect(error.data.recovery.hint.startsWith(start)).toBe(true);
+        expect(textOf(result)).toContain(`Recovery: ${error.data.recovery.hint}`);
+        expect(paths()).toHaveLength(attempts);
+      },
+    );
+
+    it('offers the Statistics API after a deterministic filtered structure refusal', async () => {
+      const input = filtered();
+      answerStructure('Forbidden', 403);
+      const result = await settled(input);
+      const error = failureOf(result);
+      expect(error.data).toMatchObject({ reason: 'upstream_fault', status: 403, retryable: false });
+      expect(error.data.recovery.hint).toMatch(/^Use eurostat_query_dataset/);
+      expect(textOf(result)).toContain(`Recovery: ${error.data.recovery.hint}`);
+      expect(paths()).toHaveLength(1);
+      expect(paths()[0]).toContain('/sdmx/2.1/datastructure/');
+    });
+
     it('names a 501 from the structure endpoint of a filtered download', async () => {
       const input = filtered();
       answerStructure('Not Implemented', 501);
@@ -4263,12 +4295,11 @@ describe('eurostatDownloadDataset — values and periods with no observation (#9
       );
     });
 
-    it('state how filters treat "+", ".", and a value with no observation', () => {
+    it('state how filters treat lists, main geo aliases, dots and values with no observation', () => {
       const filters = eurostatDownloadDataset.input.shape.filters.description ?? '';
-      expect(filters).toContain('A value holding "+" is split into separate values (OR)');
-      expect(filters).toContain(
-        'A value holding "." is rejected as invalid_dimension before any request: no Eurostat code contains one.',
-      );
+      expect(filters).toContain('Commas and plus signs split OR lists');
+      expect(filters).toContain('Main Eurostat geo accepts GR as EL and GB as UK.');
+      expect(filters).toContain('Dotted values fail as invalid_dimension before any request.');
       expect(filters).toContain('emptyValues');
     });
 

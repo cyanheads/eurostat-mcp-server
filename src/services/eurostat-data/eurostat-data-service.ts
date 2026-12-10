@@ -34,7 +34,11 @@ import {
 } from '@/services/eurostat-codelists.js';
 import { normalizeFilters } from '@/services/eurostat-filters.js';
 import { dataHostFor, isComextDataset } from '@/services/eurostat-hosts.js';
-import { isUpstreamOutage, upstreamOutage } from '@/services/eurostat-outage.js';
+import {
+  fetchHttpStatus,
+  isTransientHttpStatus,
+  upstreamFault,
+} from '@/services/eurostat-outage.js';
 import {
   diagnoseEmptyRange,
   frequencySpans,
@@ -89,6 +93,9 @@ const TIME_SELECTION_CONFLICT_LABEL =
  * are those of `EXTRACTION_TOO_BIG`, so the label is the only mark of it.
  */
 const ASYNCHRONOUS_RESPONSE_LABEL = 'ASYNCHRONOUS_RESPONSE';
+
+/** Statistics statuses with their own domain handling when the diagnostic body is available. */
+const MODELED_STATISTICS_STATUSES = [400, 404, 413];
 
 /**
  * `withRetry`'s transient check for a Statistics API request: the framework default,
@@ -467,12 +474,23 @@ export class EurostatDataService {
     ).catch((error: unknown) => {
       // A read the caller cancelled is the caller's outcome, whatever the last attempt saw.
       if (signal?.aborted) throw error;
+      const status = fetchHttpStatus(error);
+      const refused = status !== undefined && status >= 400 && status < 500;
       throw (
-        upstreamOutage(
+        upstreamFault(
           error,
           "Eurostat's SDMX structure endpoint",
           `the ${resource} read of dataset "${datasetCode}"`,
-          { datasetCode },
+          {
+            datasetCode,
+            ...(refused && {
+              recovery: {
+                hint: isTransientHttpStatus(status)
+                  ? 'Retry in a few minutes, or use eurostat_query_dataset to read observations from the separate Statistics API.'
+                  : 'Use eurostat_query_dataset to read observations, with their dimension codes and labels, from the separate Statistics API.',
+              },
+            }),
+          },
         ) ?? error
       );
     });
@@ -579,10 +597,9 @@ export class EurostatDataService {
   }
 
   /**
-   * One Statistics API request, retried on transient failures. A 5xx or an unreachable
-   * host that outlasts the retries fails as a retryable `upstream_fault`; a call the
-   * caller cancelled keeps its cancellation. Eurostat's asynchronous refusal is never
-   * resent ({@link isTransientStatisticsFailure}).
+   * One Statistics API request, retried on transient failures. Unmodeled HTTP failures
+   * and an unreachable host surface as `upstream_fault`; the caller's cancellation
+   * and Eurostat's asynchronous refusal keep their own outcomes.
    *
    * A request that outlasts the deadline fails as `retry_deadline_exceeded`, named for
    * the dataset and carrying {@link StatisticsDeadlineData}: whether the last request had
@@ -604,41 +621,22 @@ export class EurostatDataService {
             // (an extraction Eurostat will not serve now) are modeled outcomes reclassified
             // below into the declared error contract, not service failures — log them at
             // debug. The thrown McpError is unchanged.
-            expectedStatuses: [400, 404, 413],
+            expectedStatuses: MODELED_STATISTICS_STATUSES,
           });
         } catch (err) {
-          // fetchWithTimeout throws an McpError for ANY non-2xx response BEFORE the JSON
-          // error body is parsed, so checkResponseErrors() never sees a live error response —
-          // it only runs on HTTP 200 (e.g. the async 413 warning). Re-parse the captured error
-          // body (already on err.data, truncated to 500 bytes) and route it through the same
-          // classifier so Eurostat's error array maps to the declared contract on the live
-          // path too: id 100 → not_found, id 150 → invalid_dimension, other 400 →
-          // conflicting_params. Both channels then carry the reason + recovery hint.
-          //
-          // On a 5xx, only a refusal this server models replaces the HTTP error: an error
-          // array naming nothing it models is the outage page, and the HTTP error is what
-          // marks it one.
-          const errData =
-            err instanceof McpError
-              ? (err.data as { errorSource?: string; body?: string } | undefined)
-              : undefined;
-          // A non-2xx status is an answer: its headers arrived.
-          if (errData?.errorSource === 'FetchHttpError') headersReceived = true;
-          if (errData?.errorSource === 'FetchHttpError' && typeof errData.body === 'string') {
-            let parsed: JsonStatResponse | undefined;
-            try {
-              parsed = JSON.parse(errData.body) as JsonStatResponse;
-            } catch {
-              // Body was truncated past the 500-byte cap or is non-JSON (e.g. an HTML
-              // error page) — fall through and rethrow the raw HTTP error unchanged.
-            }
-            if (parsed) {
+          if (err instanceof McpError && fetchHttpStatus(err) !== undefined) {
+            headersReceived = true;
+            const body = err.data?.body;
+            if (typeof body === 'string') {
+              let parsed: JsonStatResponse | undefined;
               try {
-                this.checkResponseErrors(parsed, url.toString());
-              } catch (classified) {
-                const modeled = (classified as McpError).data?.reason !== undefined;
-                if (modeled || !isUpstreamOutage(err)) throw classified;
+                parsed = JSON.parse(body);
+              } catch {
+                // The captured body can be truncated, unreadable, or non-JSON.
               }
+              // A modeled refusal takes precedence. Otherwise the HTTP answer controls
+              // retrying, even when the diagnostic body carries another status.
+              if (parsed) this.checkResponseErrors(parsed, url.toString(), true);
             }
           }
           throw err;
@@ -690,15 +688,17 @@ export class EurostatDataService {
           { cause: error },
         );
       }
+      const status = fetchHttpStatus(error);
+      if (status !== undefined && MODELED_STATISTICS_STATUSES.includes(status)) throw error;
       throw (
-        upstreamOutage(error, "Eurostat's Statistics API", `a query of dataset "${datasetCode}"`, {
+        upstreamFault(error, "Eurostat's Statistics API", `a query of dataset "${datasetCode}"`, {
           datasetCode,
         }) ?? error
       );
     });
   }
 
-  private checkResponseErrors(data: JsonStatResponse, url: string): void {
+  private checkResponseErrors(data: JsonStatResponse, url: string, hasHttpFailure = false): void {
     const firstError = Array.isArray(data.error) ? data.error[0] : undefined;
 
     /**
@@ -774,9 +774,14 @@ export class EurostatDataService {
           eurostatError: err,
         });
       }
-      throw serviceUnavailable(`Eurostat API error ${err.status}: ${asSentence(err.label)}`, {
-        eurostatError: err,
-      });
+      if (!hasHttpFailure) {
+        throw serviceUnavailable(`Eurostat API error ${err.status}: ${asSentence(err.label)}`, {
+          reason: 'upstream_fault',
+          status: err.status,
+          retryable: isTransientHttpStatus(err.status),
+          eurostatError: err,
+        });
+      }
     }
   }
 

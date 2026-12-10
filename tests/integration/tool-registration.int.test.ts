@@ -11,6 +11,7 @@
 
 import { type ChildProcess, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -198,6 +199,7 @@ async function withServer(
 
 interface JsonRpcMessage {
   error?: { code: number; message: string };
+  id?: number;
   result?: Record<string, unknown>;
 }
 
@@ -217,15 +219,17 @@ async function rpc(
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
   });
   const text = await response.text();
-  const payload = response.headers.get('content-type')?.includes('text/event-stream')
+  const message = response.headers.get('content-type')?.includes('text/event-stream')
     ? text
         .split('\n')
         .filter((line) => line.startsWith('data:'))
         .map((line) => line.slice('data:'.length).trim())
-        .find((data) => data.length > 0)
-    : text;
-  if (payload === undefined) throw new Error(`No JSON-RPC message in response: ${text}`);
-  return JSON.parse(payload) as JsonRpcMessage;
+        .filter(Boolean)
+        .map((data) => JSON.parse(data) as JsonRpcMessage)
+        .find((event) => event.id === 1)
+    : (JSON.parse(text) as JsonRpcMessage);
+  if (message === undefined) throw new Error(`No JSON-RPC reply in response: ${text}`);
+  return message;
 }
 
 /** Names `tools/list` serves — the tools a client can call. */
@@ -411,15 +415,7 @@ describe('dataframe tool registration', () => {
     );
   });
 
-  /**
-   * The framework loads `./.env` on its first config read, and the server
-   * config is cached on its own first read. The drop gate goes through the
-   * server config before `createApp()`, so it sees the file only when a
-   * framework config read came first: today the framework's logger makes one as
-   * it is imported, and `src/index.ts` reads `config.canvas` ahead of the gate.
-   * With neither, the cached config is built without the file, and every
-   * `EUROSTAT_*` value set there is ignored, the drop flag included.
-   */
+  // The gate reads server config before createApp, so check that it sees .env at startup.
   it('reads the gate settings from a .env file in the working directory', async () => {
     const cwd = mkdtempSync(join(tmpdir(), 'eurostat-dotenv-'));
     const dotenv = {
@@ -461,6 +457,208 @@ describe('dataframe tool registration', () => {
     expect(output).toContain('EUROSTAT_DATAFRAME_DROP_ENABLED');
     // A clean banner, not an uncaught error's stack trace.
     expect(output).not.toMatch(/^\s+at /m);
+  });
+});
+
+describe('usage reports', () => {
+  it.each([
+    { flag: '', doNotTrack: '', enabled: false },
+    { flag: 'true', doNotTrack: '1', enabled: false },
+    { flag: 'true', doNotTrack: '', enabled: true },
+  ])(
+    'honors reporting flag "$flag" and DO_NOT_TRACK "$doNotTrack" at shutdown',
+    async ({ flag, doNotTrack, enabled }) => {
+      const reports: string[] = [];
+      const receiver = createServer(async (request, response) => {
+        const chunks: Buffer[] = [];
+        for await (const chunk of request) chunks.push(chunk);
+        reports.push(Buffer.concat(chunks).toString('utf8'));
+        response.writeHead(204).end();
+      });
+      try {
+        await new Promise<void>((resolve, reject) => {
+          receiver.once('error', reject);
+          receiver.listen(0, '127.0.0.1', resolve);
+        });
+        const address = receiver.address();
+        if (typeof address !== 'object' || address === null) throw new Error('No receiver address');
+        const canvasId = 'zzzzzzzzzz';
+        await withServer(
+          {
+            CANVAS_PROVIDER_TYPE: 'duckdb',
+            MCP_USAGE_REPORTING: flag,
+            DO_NOT_TRACK: doNotTrack,
+            MCP_USAGE_REPORTING_ENDPOINT: `http://127.0.0.1:${address.port}/v1/reports`,
+            XDG_CONFIG_HOME: workDir,
+          },
+          async (port) => {
+            const { result } = await rpc(port, 'tools/call', {
+              name: 'eurostat_dataframe_describe',
+              arguments: { canvas_id: canvasId },
+            });
+            expect(result).toMatchObject({
+              isError: true,
+              structuredContent: { error: { data: { reason: 'canvas_not_found' } } },
+            });
+            expect(result?.content).toEqual(
+              expect.arrayContaining([
+                expect.objectContaining({
+                  type: 'text',
+                  text: expect.stringContaining('reason canvas_not_found'),
+                }),
+              ]),
+            );
+          },
+        );
+        expect(reports).toHaveLength(enabled ? 1 : 0);
+        if (enabled) {
+          expect(JSON.parse(reports[0] ?? '')).toMatchObject({
+            server: { name: 'eurostat-mcp-server' },
+            tools: [{ name: 'eurostat_dataframe_describe', ok: 0, failed: 1 }],
+            failures: [{ reason: 'canvas_not_found', count: 1 }],
+          });
+          expect(reports[0]).not.toContain(canvasId);
+        }
+      } finally {
+        await new Promise<void>((resolve) => receiver.close(() => resolve()));
+      }
+    },
+  );
+});
+
+describe('explicit tool input aliases', () => {
+  const slice = {
+    filters: { geo: ['DE', 'FR'] },
+    since_period: '1975',
+    until_period: '1995',
+    preview_limit: 1,
+  };
+  const cases = [
+    {
+      tool: 'get_dataset_info',
+      key: 'dataset_code',
+      alias: 'code',
+      value: 'nama_10_gdp',
+      extra: {},
+    },
+    {
+      tool: 'get_dimension_values',
+      key: 'dataset_code',
+      alias: 'code',
+      value: 'nama_10_gdp',
+      extra: { dimension: 'na_item', limit: 1 },
+    },
+    {
+      tool: 'query_dataset',
+      key: 'dataset_code',
+      alias: 'code',
+      value: 'nama_10_gdp',
+      extra: slice,
+    },
+    {
+      tool: 'download_dataset',
+      key: 'dataset_code',
+      alias: 'code',
+      value: 'nama_10_gdp',
+      extra: slice,
+    },
+    {
+      tool: 'search_datasets',
+      key: 'query',
+      alias: 'keyword',
+      value: 'gross domestic product',
+      extra: { limit: 1 },
+    },
+  ] as const;
+
+  it('accepts alias-only calls, advertises canonical keys and rejects collisions and unknown keys', async () => {
+    const upstream = createServer((request, response) => {
+      const pathname = new URL(request.url ?? '/', 'http://127.0.0.1').pathname;
+      const reply = [
+        [/^\/catalogue\/toc\//, 'toc-2026-10-14-excerpt.tsv', 'text/tab-separated-values'],
+        [/^\/sdmx\/2.1\/dataflow\/ESTAT$/, 'comext/comext-dataflows.xml', 'application/xml'],
+        [
+          /^\/sdmx\/2.1\/dataflow\//,
+          'dimension-values/nama-10-gdp-dataflow.xml',
+          'application/xml',
+        ],
+        [/^\/sdmx\/2.1\/datastructure\//, 'nama-10-gdp-datastructure.xml', 'application/xml'],
+        [
+          /^\/sdmx\/2.1\/contentconstraint\//,
+          'dimension-values/nama-10-gdp-constraint.xml',
+          'application/xml',
+        ],
+        [/^\/sdmx\/2.1\/data\//, 'nama-10-gdp-de-fr-1975-to-1995.tsv', 'text/tab-separated-values'],
+        [/^\/statistics\/1.0\/data\//, 'nama-10-gdp-de-fr-1975-to-1995.json', 'application/json'],
+      ] as const;
+      const match = reply.find(([pattern]) => pattern.test(pathname));
+      if (!match) {
+        response.writeHead(404).end();
+        return;
+      }
+      const [, file, contentType] = match;
+      response.writeHead(200, { 'Content-Type': contentType });
+      response.end(readFileSync(new URL(`../fixtures/${file}`, import.meta.url)));
+    });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        upstream.once('error', reject);
+        upstream.listen(0, '127.0.0.1', resolve);
+      });
+      const address = upstream.address();
+      if (typeof address !== 'object' || address === null) throw new Error('No upstream address');
+      const baseUrl = `http://127.0.0.1:${address.port}`;
+      await withServer(
+        {
+          CANVAS_PROVIDER_TYPE: 'none',
+          EUROSTAT_BASE_URL: baseUrl,
+          EUROSTAT_COMEXT_BASE_URL: baseUrl,
+        },
+        async (port) => {
+          const list = await rpc(port, 'tools/list', {});
+          const advertised = list.result?.tools as Array<{
+            name: string;
+            inputSchema: { properties: Record<string, unknown>; required: string[] };
+          }>;
+          for (const { tool, key, alias, value, extra } of cases) {
+            const name = `eurostat_${tool}`;
+            const inputSchema = advertised.find((entry) => entry.name === name)?.inputSchema;
+            expect(inputSchema?.properties).toHaveProperty(key);
+            expect(inputSchema?.properties).not.toHaveProperty(alias);
+            expect(inputSchema?.required).toContain(key);
+
+            const call = (args: Record<string, unknown>) =>
+              rpc(port, 'tools/call', { name, arguments: { ...args, ...extra } });
+            const canonical = await call({ [key]: value });
+            expect(canonical.error, name).toBeUndefined();
+            expect(canonical.result?.isError, JSON.stringify(canonical.result)).not.toBe(true);
+            expect(canonical.result?.structuredContent, name).toBeDefined();
+            const aliased = await call({ [alias]: key === 'dataset_code' ? ` ${value} ` : value });
+            expect(aliased.result?.isError, name).not.toBe(true);
+            expect(aliased.result?.structuredContent).toEqual(canonical.result?.structuredContent);
+            expect(aliased.result?.content).toEqual(canonical.result?.content);
+
+            for (const unexpected of [alias, 'unexpected_key']) {
+              const failed = await call({ [key]: value, [unexpected]: value });
+              expect(failed.result).toMatchObject({
+                isError: true,
+                structuredContent: { error: { data: { reason: 'invalid_arguments' } } },
+                content: expect.arrayContaining([
+                  expect.objectContaining({
+                    type: 'text',
+                    text: expect.stringContaining(unexpected),
+                  }),
+                ]),
+              });
+              if (unexpected === alias)
+                expect(JSON.stringify(failed.result?.content)).toContain(key);
+            }
+          }
+        },
+      );
+    } finally {
+      await new Promise<void>((resolve) => upstream.close(() => resolve()));
+    }
   });
 });
 

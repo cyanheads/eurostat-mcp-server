@@ -3,6 +3,10 @@
  * @module tests/fixtures/eurostat-sdmx-metadata
  */
 
+/** The escaped DOI annotation published in the NAMA_10_GDP dataflow. */
+export const GDP_DOI_ANNOTATION =
+  '<c:Annotation><c:AnnotationTitle>&lt;adms:identifier xmlns:adms="http://www.w3.org/ns/adms#" xmlns:skos="http://www.w3.org/2004/02/skos/core.html" xmlns:dct="http://purl.org/dc/terms/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">&lt;adms:Identifier rdf:about="https://doi.org/10.2908/NAMA_10_GDP">&lt;skos:notation rdf:datatype="http://purl.org/spar/datacite/doi">10.2908/NAMA_10_GDP&lt;/skos:notation>&lt;dct:creator rdf:resource="http://publications.europa.eu/resource/authority/corporate-body/ESTAT"/>&lt;dct:issued rdf:datatype="http://www.w3.org/2001/XMLSchema#date">2023-01-19&lt;/dct:issued>&lt;/adms:Identifier>&lt;/adms:identifier></c:AnnotationTitle><c:AnnotationType>DISSEMINATION_DOI_XML</c:AnnotationType></c:Annotation>';
+
 export const SDMX_DATAFLOW_XML = `<?xml version="1.0" encoding="UTF-8"?>
 <m:Structure xmlns:m="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/message" xmlns:s="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/structure" xmlns:c="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/common">
   <m:Structures>

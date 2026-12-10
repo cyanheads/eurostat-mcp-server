@@ -2719,6 +2719,21 @@ describe('eurostatQueryDataset — an unavailable Statistics API (#71)', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('names the separate SDMX endpoint after a deterministic HTTP refusal', async () => {
+    fetchMock.mockImplementation(async () => new Response('Forbidden', { status: 403 }));
+    const result = await callSettled();
+    const { data } = errorOf(result);
+    expect(data).toMatchObject({
+      reason: 'upstream_fault',
+      status: 403,
+      retryable: false,
+      recovery: { hint: expect.stringContaining('eurostat_download_dataset') },
+    });
+    const hint = (data.recovery as { hint: string }).hint;
+    expect(contentText(result as never)).toContain(`Recovery: ${hint}`);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('leaves a cancelled call as a cancellation, not an outage', async () => {
     const controller = new AbortController();
     fetchMock.mockImplementation(async () => {

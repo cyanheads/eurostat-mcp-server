@@ -1810,6 +1810,29 @@ describe('eurostatGetDimensionValues — failures raised by the real data servic
       expect(textOf(result)).not.toContain('retryable');
     });
 
+    it.each([
+      [403, false, 'Use eurostat_query_dataset'],
+      [429, true, 'Retry in a few minutes, or use eurostat_query_dataset'],
+    ] as const)(
+      'reports HTTP %i with its retry policy and recovery',
+      async (status, retryable, start) => {
+        vi.stubGlobal(
+          'fetch',
+          vi.fn(async () => new Response(null, { status })),
+        );
+        const result = await callSettled({ dataset_code: 'nama_10_gdp', dimension: 'unit' });
+        expect(errorOf(result).data).toMatchObject({
+          reason: 'upstream_fault',
+          status,
+          retryable,
+        });
+        const hint = (errorOf(result).data.recovery as { hint: string }).hint;
+        expect(hint.startsWith(start)).toBe(true);
+        expect(textOf(result)).toContain(`HTTP ${status}`);
+        expect(textOf(result)).toContain(`Recovery: ${hint}`);
+      },
+    );
+
     it('names an HTTP 501 the structure endpoint answered, rather than an unreadable structure (#94)', async () => {
       const fetchMock = vi.fn(
         async () => new Response('Not Implemented', { status: 501, statusText: 'Not Implemented' }),
@@ -1856,12 +1879,12 @@ describe('eurostatGetDimensionValues — failures raised by the real data servic
     });
   });
 
-  it('describes the 501 refusal in the upstream_fault contract (#94)', () => {
+  it('describes when an upstream structure failure permits retrying', () => {
     const when = eurostatGetDimensionValues.errors?.find(
       ({ reason }) => reason === 'upstream_fault',
     )?.when;
     expect(when).toBe(
-      'Eurostat returned a dataset structure this server cannot read, or refused the structure read, which is not retried; marked retryable when the structure endpoint failed or could not be reached on every retry.',
+      'The structure request failed or Eurostat returned a structure this server cannot read. Temporary HTTP or network failures permit retrying.',
     );
   });
 
@@ -2357,6 +2380,19 @@ describe('eurostatGetDimensionValues — paging and filtering recorded lists (#6
       serveList(airports, airportDimension);
       invalid(await call({ cursor }));
     });
+
+    it.each([{ offset: 1.5 }, { limit: Number.MAX_SAFE_INTEGER + 1 }])(
+      'refuses paging state outside the safe integer bounds (%j)',
+      async (invalidState) => {
+        serveList(airports, airportDimension);
+        const first = await call({ limit: 1 });
+        const issued = decodeCursor(body(first).nextCursor as string, createMockContext());
+        const malformed = Buffer.from(JSON.stringify({ ...issued, ...invalidState })).toString(
+          'base64url',
+        );
+        invalid(await call({ cursor: malformed }));
+      },
+    );
 
     it.each([
       ['dataset_code', { dataset_code: 'avia_par_uk' }],

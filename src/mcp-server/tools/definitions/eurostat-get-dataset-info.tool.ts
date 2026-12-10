@@ -5,6 +5,7 @@
 
 import { tool, z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode, type McpError } from '@cyanheads/mcp-ts-core/errors';
+import { markdownLink } from '@cyanheads/mcp-ts-core/utils';
 import { getEurostatDataService } from '@/services/eurostat-data/eurostat-data-service.js';
 import { outageAnswer } from '@/services/eurostat-outage.js';
 
@@ -13,16 +14,18 @@ export const eurostatGetDatasetInfo = tool('eurostat_get_dataset_info', {
   description:
     "Fetch a Eurostat dataset's metadata: dimensions with sample values, time range, observation count and last update. Call it before eurostat_query_dataset or eurostat_download_dataset to learn the dimension codes their filters take; the download rejects a filter naming a dimension absent here. Up to 10 sample values per dimension; eurostat_get_dimension_values lists the rest. A DS-* code (detailed trade and PRODCOM, any case) is read from the Comext host, which reports no period coverage or observation count; the first call on a large Comext collection downloads its full structure and takes longer, and repeat calls within the hour reuse it.",
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
+  inputAliases: { code: 'dataset_code' },
   input: z.object({
     dataset_code: z
       .string()
+      .trim()
       .min(1)
       .describe(
         'Dataset code (e.g., "nama_10_gdp", or "DS-045409" for a Comext collection), from eurostat_search_datasets or eurostat_browse_themes.',
       ),
   }),
   output: z.object({
-    code: z.string().describe('Dataset code as provided.'),
+    code: z.string().describe('Dataset code with surrounding whitespace removed.'),
     label: z.string().describe('Dataset title.'),
     dimensions: z
       .array(
@@ -83,6 +86,7 @@ export const eurostatGetDatasetInfo = tool('eurostat_get_dataset_info', {
       .string()
       .optional()
       .describe('ESMS metadata page URL; omitted when Eurostat gives none.'),
+    doi: z.string().optional().describe('Dataset DOI for citation, when Eurostat publishes one.'),
   }),
   errors: [
     {
@@ -95,7 +99,7 @@ export const eurostatGetDatasetInfo = tool('eurostat_get_dataset_info', {
     {
       reason: 'upstream_fault',
       code: JsonRpcErrorCode.ServiceUnavailable,
-      when: 'Eurostat returned a dataset structure this server cannot read, or refused the structure read, which is not retried; marked retryable when the structure endpoint failed or could not be reached on every retry.',
+      when: 'The structure request failed or Eurostat returned a structure this server cannot read. Temporary HTTP or network failures permit retrying.',
       recovery:
         'Retry in a few minutes, since a failed structure read is not cached. If it fails the same way, eurostat_query_dataset reads the observations, with dimension codes and labels, from a separate endpoint.',
     },
@@ -107,7 +111,8 @@ export const eurostatGetDatasetInfo = tool('eurostat_get_dataset_info', {
     try {
       meta = await svc.getDatasetInfo(input.dataset_code, ctx);
     } catch (err) {
-      const reason = (err as McpError).data?.reason;
+      const { reason, retryable, status } = (err as McpError).data ?? {};
+      const httpRefusal = typeof status === 'number' && status >= 400 && status < 500;
       if (reason === 'not_found') {
         throw ctx.fail('not_found', (err as Error).message, {
           recovery: {
@@ -115,7 +120,16 @@ export const eurostatGetDatasetInfo = tool('eurostat_get_dataset_info', {
           },
         });
       }
-      if (reason === 'upstream_fault' && (err as McpError).data?.retryable === true) {
+      if (reason === 'upstream_fault' && httpRefusal) {
+        throw ctx.fail('upstream_fault', (err as Error).message, {
+          status,
+          retryable,
+          recovery: {
+            hint: `${retryable ? 'Retry in a few minutes, or use' : 'Use'} eurostat_query_dataset to read the observations and their dimension codes and labels from the separate Statistics API. Start with last_n_periods: 1 to keep the match small.`,
+          },
+        });
+      }
+      if (reason === 'upstream_fault' && retryable === true) {
         throw ctx.fail('upstream_fault', (err as Error).message, {
           retryable: true,
           recovery: {
@@ -123,9 +137,7 @@ export const eurostatGetDatasetInfo = tool('eurostat_get_dataset_info', {
           },
         });
       }
-      const status = (err as McpError).data?.status;
       if (reason === 'upstream_fault' && typeof status === 'number') {
-        // An HTTP status the fetch layer does not retry (a 501): an answer, not a body to read.
         throw ctx.fail('upstream_fault', (err as Error).message, {
           recovery: {
             hint: `Eurostat's SDMX structure endpoint answered HTTP ${status} for "${input.dataset_code}", a status this server does not retry on its own. A failed read is not cached, so retry in a few minutes. If it fails the same way, eurostat_query_dataset reads the dataset's observations, with their dimension codes and labels, from the Statistics API, which does not depend on this structure; start with last_n_periods: 1 to keep the match small.`,
@@ -162,6 +174,8 @@ export const eurostatGetDatasetInfo = tool('eurostat_get_dataset_info', {
       `**Last updated:** ${result.lastUpdated ?? UNREPORTED}`,
     ];
     if (result.metadataUrl) lines.push(`**Metadata:** ${result.metadataUrl}`);
+    if (result.doi)
+      lines.push(`**DOI:** ${markdownLink(result.doi, `https://doi.org/${result.doi}`)}`);
     lines.push(`\n## Dimensions (${result.dimensions.length})`);
     for (const dim of result.dimensions) {
       const count =

@@ -258,9 +258,11 @@ export const createEurostatGetDimensionValues = (clampLimits: boolean) =>
     description:
       "List every value a Eurostat dataset carries in one dimension, with codes and labels exactly as published: when eurostat_get_dataset_info's sample is not enough, or to confirm filter codes before querying. Narrow a long list with filter (words in a code or label) or code_prefix (the codes under a parent, such as one country's regions), and page with cursor. Pass canvas_id to also stage the whole list as a table, to label a download's codes through a join.",
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
+    inputAliases: { code: 'dataset_code' },
     input: z.object({
       dataset_code: z
         .string()
+        .trim()
         .min(1)
         .describe('Dataset code (e.g., "nama_10_gdp", or "DS-045409" for a Comext collection).'),
       dimension: z
@@ -397,7 +399,7 @@ export const createEurostatGetDimensionValues = (clampLimits: boolean) =>
       {
         reason: 'upstream_fault',
         code: JsonRpcErrorCode.ServiceUnavailable,
-        when: 'Eurostat returned a dataset structure this server cannot read, or refused the structure read, which is not retried; marked retryable when the structure endpoint failed or could not be reached on every retry.',
+        when: 'The structure request failed or Eurostat returned a structure this server cannot read. Temporary HTTP or network failures permit retrying.',
         recovery:
           'Retry in a few minutes, since a failed structure read is not cached. If it fails the same way, filter eurostat_query_dataset on the code in question: a code the dataset lacks comes back in unmatchedValues.',
       },
@@ -467,7 +469,8 @@ export const createEurostatGetDimensionValues = (clampLimits: boolean) =>
           ctx,
         );
       } catch (err) {
-        const reason = (err as McpError).data?.reason;
+        const { reason, retryable, status } = (err as McpError).data ?? {};
+        const httpRefusal = typeof status === 'number' && status >= 400 && status < 500;
         if (reason === 'not_found') {
           if (resume) throw ctx.fail('invalid_cursor', UNUSABLE_CURSOR);
           throw ctx.fail('not_found', (err as Error).message, {
@@ -484,7 +487,16 @@ export const createEurostatGetDimensionValues = (clampLimits: boolean) =>
             },
           });
         }
-        if (reason === 'upstream_fault' && (err as McpError).data?.retryable === true) {
+        if (reason === 'upstream_fault' && httpRefusal) {
+          throw ctx.fail('upstream_fault', (err as Error).message, {
+            status,
+            retryable,
+            recovery: {
+              hint: `${retryable ? 'Retry in a few minutes, or use' : 'Use'} eurostat_query_dataset to check a candidate code through the separate Statistics API. Unmatched codes appear in unmatchedValues.`,
+            },
+          });
+        }
+        if (reason === 'upstream_fault' && retryable === true) {
           throw ctx.fail('upstream_fault', (err as Error).message, {
             retryable: true,
             recovery: {
@@ -492,9 +504,7 @@ export const createEurostatGetDimensionValues = (clampLimits: boolean) =>
             },
           });
         }
-        const status = (err as McpError).data?.status;
         if (reason === 'upstream_fault' && typeof status === 'number') {
-          // An HTTP status the fetch layer does not retry (a 501): an answer, not a body to read.
           throw ctx.fail('upstream_fault', (err as Error).message, {
             recovery: {
               hint: `Eurostat's SDMX structure endpoint answered HTTP ${status}, a status this server does not retry on its own, so the "${input.dimension}" values of "${input.dataset_code}" cannot be listed. A failed read is not cached, so retry in a few minutes. If it fails the same way, filter eurostat_query_dataset on the code in question: a code the dataset lacks comes back in unmatchedValues.`,

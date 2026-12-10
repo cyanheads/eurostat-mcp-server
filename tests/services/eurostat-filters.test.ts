@@ -6,6 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  normalizeDatasetFilters,
   normalizeFilters,
   unknownDimensionsMessage,
   unknownFilterKeys,
@@ -18,8 +19,10 @@ describe('normalizeFilters', () => {
     });
   });
 
-  it('keeps a non-blank value as given', () => {
-    expect(normalizeFilters({ geo: [' DE'] })).toEqual({ geo: [' DE'] });
+  it('preserves dots, letter case and leading zeros in literal codes', () => {
+    expect(normalizeFilters({ code: ['.', '00.02', '0012', 'aB'] })).toEqual({
+      code: ['.', '00.02', '0012', 'aB'],
+    });
   });
 
   it('splits a value holding "+" into one value per code', () => {
@@ -33,6 +36,30 @@ describe('normalizeFilters', () => {
     expect(normalizeFilters({ geo: ['DE+'] })).toEqual({ geo: ['DE'] });
     expect(normalizeFilters({ geo: ['+DE++ +FR'] })).toEqual({ geo: ['DE', 'FR'] });
     expect(normalizeFilters({ geo: ['+'], unit: ['CP_MEUR'] })).toEqual({ unit: ['CP_MEUR'] });
+  });
+
+  it('trims the dataset codes in comma and plus lists and padded single values', () => {
+    expect(normalizeFilters({ geo: [' DE, FR +IT ', ' ES', ',PT,,NL,'] })).toEqual({
+      geo: ['DE', 'FR', 'IT', 'ES', 'PT', 'NL'],
+    });
+  });
+
+  it('retains a comma-only restriction across repeated normalization', () => {
+    const filters = normalizeFilters({ geo: [' , + , '], unit: ['CP_MEUR'] });
+    expect(filters.geo).toEqual([expect.stringContaining(',')]);
+    expect(normalizeFilters(filters)).toEqual(filters);
+  });
+});
+
+describe('normalizeDatasetFilters', () => {
+  it('keeps canonical geo, lowercase literals and non-geo codes literal on the main host', () => {
+    const filters = { geo: ['EL', 'UK', 'gr', 'gb'], citizen: ['GB', 'GR'] };
+    expect(normalizeDatasetFilters('une_rt_a', filters)).toEqual({ filters, notices: [] });
+  });
+
+  it('applies no aliases on Comext for any dimension or DS prefix casing', () => {
+    const filters = { GEO: ['GB', 'GR'], reporter: ['GB'], partner: ['GR'] };
+    expect(normalizeDatasetFilters('ds-045409', filters)).toEqual({ filters, notices: [] });
   });
 });
 

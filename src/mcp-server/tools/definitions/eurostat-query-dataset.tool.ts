@@ -39,7 +39,7 @@ import {
   type StatisticsDeadlineData,
 } from '@/services/eurostat-data/types.js';
 import {
-  normalizeFilters,
+  normalizeDatasetFilters,
   unknownDimensionsMessage,
   unknownFilterKeys,
 } from '@/services/eurostat-filters.js';
@@ -69,9 +69,11 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
     description:
       'Fetch a filtered slice of a Eurostat dataset as decoded observations: dimension codes and labels, numeric value, OBS_FLAG status and CONF_STATUS confidentiality marker. Returns a deterministic inline prefix (preview_limit) beside totals over the whole match; filters and period inputs shrink the match itself. Read dimension codes with eurostat_get_dataset_info and their values with eurostat_get_dimension_values first. Filter large slices: Eurostat refuses an oversized query (extraction_too_big) or prepares a large one in the background (async_response). On a deployment with a dataframe canvas, a match above 5,000 observations, or any match with stage=true, is staged as a SQL table (tableName). For a whole dataset, eurostat_download_dataset is the cheaper route.',
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
+    inputAliases: { code: 'dataset_code' },
     input: z.object({
       dataset_code: z
         .string()
+        .trim()
         .min(1)
         .describe(
           'Dataset code (e.g., "nama_10_gdp"). DS-* codes (Comext trade and PRODCOM, in any case) work too; their trade flows mix annual and monthly series, so filter freq.',
@@ -80,7 +82,7 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
         .record(z.string(), z.array(z.string()))
         .default({})
         .describe(
-          'Map of dimension code → values to keep, e.g. {"unit": ["CP_MEUR"], "geo": ["DE", "FR"]}; eurostat_get_dimension_values lists the values. Keys match in any case and must be dimensions: one naming a request control (lang, format, geoLevel, sinceTimePeriod, untilTimePeriod, lastTimePeriod) is rejected as invalid_dimension. An empty array or a blank value is no filter. A value holding "+" is split into separate values (OR); one holding "." matches nothing, since no Eurostat code contains it. Leave out "geo" when geo_level is set, and "time"/"time_period" when a period input is. A value that matches nothing is named in unmatchedValues, and a valid one with no cell in the selected periods in emptyValues; neither is an error.',
+          'Map of dimension code to values, e.g. {"unit": ["CP_MEUR"], "geo": ["DE", "FR"]}; eurostat_get_dimension_values lists the codes. Keys match in any case. Unknown dimensions and request control keys fail as invalid_dimension. Commas and plus signs split OR lists, codes are trimmed, and blanks are dropped. Main Eurostat geo accepts GR as EL and GB as UK. Dotted values match nothing. Leave out geo when geo_level is set, and time/time_period when a period input is. Nonmatching values appear in unmatchedValues, and valid ones with no cell in the selected periods in emptyValues.',
         ),
       geo_level: z
         .enum(GEO_LEVEL_VALUES)
@@ -244,7 +246,7 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
           filters: z
             .record(z.string(), z.array(z.string()))
             .describe(
-              'Filters sent to Eurostat: "+" values split, blank values and empty dimensions dropped.',
+              'Filters sent to Eurostat, with lists split, codes trimmed and main geo aliases resolved.',
             ),
           geoLevel: z.string().optional().describe('geo_level applied, if any.'),
           sincePeriod: z.string().optional().describe('since_period applied, if any.'),
@@ -256,7 +258,7 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
         .string()
         .optional()
         .describe(
-          "Disclosures, when any apply: a period a bound excludes, unmatchedValues, emptyValues (up to 24 named), last_n_periods positions with no cell (the newest 24 named), periods before or after a frequency's span and absent cells (see absentCellCount), the inline preview, and staging, with the eurostat_dataframe_describe then eurostat_dataframe_query sequence.",
+          "Disclosures, when any apply: geo aliases used, a period a bound excludes, unmatchedValues, emptyValues (up to 24 named), last_n_periods positions with no cell (the newest 24 named), periods before or after a frequency's span and absent cells (see absentCellCount), the inline preview, and staging, with the eurostat_dataframe_describe then eurostat_dataframe_query sequence.",
         ),
     },
 
@@ -338,7 +340,7 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
       {
         reason: 'upstream_fault',
         code: JsonRpcErrorCode.ServiceUnavailable,
-        when: 'The Statistics API failed or could not be reached on every attempt; retryable says whether a later call can succeed.',
+        when: 'The Statistics API refused the query with an unmodeled HTTP status, failed, or could not be reached on every attempt; retryable says whether a later call can succeed.',
         recovery:
           "The failure is on Eurostat's side, not in the request: when the error is marked retryable, call again in a few minutes.",
       },
@@ -359,7 +361,8 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
         'eurostat_query_dataset',
         ctx,
       );
-      const input = { ...request, preview_limit: preview.value };
+      const { filters, notices } = normalizeDatasetFilters(request.dataset_code, request.filters);
+      const input = { ...request, filters, preview_limit: preview.value };
       const svc = getEurostatDataService();
 
       // Trimmed, checked, and rewritten to canonical form: this is both what is sent and
@@ -445,10 +448,7 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
         }
         if (reason === 'async_response' || reason === 'extraction_too_big') {
           const dimensions = await dimensionsToNarrow(input.dataset_code, [], ctx);
-          const filtered = [
-            ...Object.keys(normalizeFilters(input.filters)),
-            ...(input.geo_level ? ['geo'] : []),
-          ];
+          const filtered = [...Object.keys(input.filters), ...(input.geo_level ? ['geo'] : [])];
           const advice = narrowingAdvice(input.dataset_code, dimensions, filtered);
           // A served repeat can still outlast the request deadline, so the hint promises no fit.
           if (reason === 'async_response') {
@@ -479,7 +479,7 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
           const unknown = order
             ? unknownFilterKeys(
                 order,
-                Object.keys(normalizeFilters(input.filters)).filter(
+                Object.keys(input.filters).filter(
                   (key) => !TIME_DIMENSION_KEYS.has(key.toLowerCase()),
                 ),
               )
@@ -513,7 +513,24 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
             },
           });
         }
-        if (reason === 'upstream_fault' && (err as McpError).data?.retryable === true) {
+        const fault = (err as McpError).data;
+        if (
+          reason === 'upstream_fault' &&
+          typeof fault?.status === 'number' &&
+          fault.status < 500
+        ) {
+          const { status, retryable } = fault;
+          throw ctx.fail('upstream_fault', (err as Error).message, {
+            status,
+            retryable,
+            recovery: {
+              hint: retryable
+                ? 'Retry in a few minutes. For an alternative endpoint, use eurostat_download_dataset with the same dimension filters or period range.'
+                : 'Use eurostat_download_dataset with the same dimension filters or period range to read the data from the separate SDMX endpoint.',
+            },
+          });
+        }
+        if (reason === 'upstream_fault' && fault?.retryable === true) {
           throw ctx.fail('upstream_fault', (err as Error).message, {
             retryable: true,
             recovery: {
@@ -609,7 +626,7 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
         },
       });
       // `notice` is last-wins, so every sentence is collected here and written once.
-      const notices: string[] = preview.notice ? [preview.notice] : [];
+      if (preview.notice) notices.unshift(preview.notice);
       if (periodCuts) notices.push(cutNotice(periodCuts, written));
       if (input.last_n_periods && unpopulatedPeriods?.length) {
         const listed = unpopulatedPeriods.slice(-MATCHED_PERIODS_LISTED);
@@ -950,7 +967,7 @@ function deadlineAdvice(
   state: { canvas: boolean; headersReceived: boolean | undefined },
 ): { hint: string; literals: string[] } {
   const code = input.dataset_code;
-  const applied = normalizeFilters(input.filters);
+  const applied = input.filters;
   const keys = Object.keys(applied);
   const timeKey = keys.find((key) => TIME_DIMENSION_KEYS.has(key.toLowerCase()));
   const literals = [code];

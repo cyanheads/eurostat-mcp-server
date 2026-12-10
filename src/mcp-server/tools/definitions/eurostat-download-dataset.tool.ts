@@ -37,7 +37,7 @@ import {
   TIME_DIMENSION_KEYS,
 } from '@/services/eurostat-data/eurostat-data-service.js';
 import type { OutsideSpan } from '@/services/eurostat-data/types.js';
-import { normalizeFilters } from '@/services/eurostat-filters.js';
+import { normalizeDatasetFilters } from '@/services/eurostat-filters.js';
 import { isComextDataset } from '@/services/eurostat-hosts.js';
 import { outageAnswer } from '@/services/eurostat-outage.js';
 import {
@@ -82,9 +82,11 @@ export const createEurostatDownloadDataset = (clampLimits: boolean) =>
     description:
       'Download a Eurostat dataset through the SDMX bulk TSV endpoint and stage it as a SQL table on the dataframe canvas — the route to a whole dataset, where eurostat_query_dataset is the route to a slice. It is expanded into one row per non-blank TSV cell; absentCellCount says which rows are not observations. Filter keys come from eurostat_get_dataset_info and values from eurostat_get_dimension_values. Two budgets bound every transfer: a decoded-byte budget (50 MiB by default) and a time budget counted from the start of the call (55 seconds by default, inside the 60 seconds an MCP client waits), so a download that reaches the time budget returns after about 55 seconds. Reached after rows have streamed, either budget keeps them as a prefix with budgetExceeded set; reached before the first row, the call fails. Only preview_limit rows come back inline; without a canvas the rest are not kept.',
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
+    inputAliases: { code: 'dataset_code' },
     input: z.object({
       dataset_code: z
         .string()
+        .trim()
         .min(1)
         .describe(
           'Dataset code (e.g., "nama_10_gdp"). Filter a DS-* code (Comext trade or PRODCOM, in any case): an unfiltered download of a large collection is refused as extraction_too_big, and its trade flows mix annual and monthly series, so filter freq.',
@@ -93,7 +95,7 @@ export const createEurostatDownloadDataset = (clampLimits: boolean) =>
         .record(z.string(), z.array(z.string()))
         .default({})
         .describe(
-          'Map of dimension code → values to keep, e.g. {"unit": ["CP_MEUR"], "geo": ["DE", "FR"]}. Keys match in any case; a key the dataset lacks, "time" included (use since_period/until_period), is rejected with its dimension list. An empty array or a blank value is no filter. A value holding "+" is split into separate values (OR). A value holding "." is rejected as invalid_dimension before any request: no Eurostat code contains one. A value Eurostat does not know fails the download as invalid_dimension; a valid one with no observation in the selected periods is named in emptyValues.',
+          'Map of dimension code to values, e.g. {"unit": ["CP_MEUR"], "geo": ["DE", "FR"]}. Keys match in any case; unknown keys, including time (use since_period/until_period), fail with the dimension list. Commas and plus signs split OR lists, codes are trimmed, and blanks are dropped. Main Eurostat geo accepts GR as EL and GB as UK. Dotted values fail as invalid_dimension before any request. Invalid codes fail as invalid_dimension; valid ones with no observation in the selected periods appear in emptyValues.',
         ),
       since_period: z
         .string()
@@ -215,7 +217,7 @@ export const createEurostatDownloadDataset = (clampLimits: boolean) =>
           filters: z
             .record(z.string(), z.array(z.string()))
             .describe(
-              'Filters sent to Eurostat: "+" values split, blank values and empty dimensions dropped.',
+              'Filters sent to Eurostat, with lists split, codes trimmed and main geo aliases resolved.',
             ),
           sincePeriod: z.string().optional().describe('since_period applied, if any.'),
           untilPeriod: z.string().optional().describe('until_period applied, if any.'),
@@ -230,7 +232,7 @@ export const createEurostatDownloadDataset = (clampLimits: boolean) =>
         .string()
         .optional()
         .describe(
-          'Disclosures on every download: the staged table with the eurostat_dataframe_describe then eurostat_dataframe_query sequence, or without a canvas what was kept inline. Before it, when they apply: a period a bound excludes, the budget that stopped the transfer, the unflagged ":" rows (see absentCellCount) before or after a frequency\'s span, inside it and from mixed frequencies, emptyValues (up to 24 named), and the inline-preview length.',
+          'Disclosures on every download: the staged table with the eurostat_dataframe_describe then eurostat_dataframe_query sequence, or without a canvas what was kept inline. Before it, when they apply: geo aliases used, a period a bound excludes, the budget that stopped the transfer, the unflagged ":" rows (see absentCellCount) before or after a frequency\'s span, inside it and from mixed frequencies, emptyValues (up to 24 named), and the inline-preview length.',
         ),
     },
 
@@ -318,7 +320,7 @@ export const createEurostatDownloadDataset = (clampLimits: boolean) =>
       {
         reason: 'upstream_fault',
         code: JsonRpcErrorCode.ServiceUnavailable,
-        when: "Eurostat's data endpoint, or a filtered download's structure endpoint, failed or was unreachable on every attempt, broke the body off, or sent an unmodeled fault, a non-TSV body or an unusable structure; retryable says whether a later call can succeed.",
+        when: "Eurostat's data endpoint, or a filtered download's structure endpoint, failed or was unreachable on every attempt, broke the body off, or sent an unmodeled HTTP status or fault, a non-TSV body or an unusable structure; retryable says whether a later call can succeed.",
         recovery: 'Retry in a few minutes, or narrow the request with dimension filters.',
         thrownBy: 'service',
       },
@@ -361,7 +363,7 @@ export const createEurostatDownloadDataset = (clampLimits: boolean) =>
         throw ctx.fail('invalid_period', periods.message);
       }
       const { since_period: sinceP, until_period: untilP } = periods;
-      const filters = normalizeFilters(input.filters);
+      const { filters, notices } = normalizeDatasetFilters(input.dataset_code, input.filters);
 
       /**
        * No Eurostat code contains ".", and in the positional key a dotted value would add a
@@ -580,7 +582,7 @@ export const createEurostatDownloadDataset = (clampLimits: boolean) =>
        * written once.
        */
       ctx.enrich.total(stats.rowCount);
-      const notices: string[] = previewLimit.notice ? [previewLimit.notice] : [];
+      if (previewLimit.notice) notices.unshift(previewLimit.notice);
       // The header is the only frequency signal: it shows a frequency only when a period
       // of it is in range, so one it hides gets no notice. No coverage reaches the TSV.
       const frequencies = frequenciesOf(download.header.periods);
@@ -900,7 +902,14 @@ function mapBulkFailure(
           hint: `Eurostat's SDMX data endpoint broke off the body of "${datasetCode}" before it ended — an upstream failure, not a fault in the request. Retry in a few minutes, or narrow the request with dimension filters so less has to stream.`,
         };
       }
-      // The services mark an endpoint that was down, not one that answered badly.
+      if (typeof data?.status === 'number' && data.status < 500) {
+        return {
+          reason,
+          message,
+          data: { status: data.status, retryable: data.retryable === true },
+          hint: `${data.retryable === true ? 'Retry in a few minutes, or use' : 'Use'} eurostat_query_dataset with the same filters through the separate Statistics API. Narrow an unfiltered request to a slice small enough to return.`,
+        };
+      }
       if (data?.retryable === true) {
         const answer = outageAnswer(data.status);
         return {
@@ -913,7 +922,7 @@ function mapBulkFailure(
               : `Eurostat's SDMX data endpoint ${answer} for "${datasetCode}" on every attempt — an upstream outage, not a fault in the request. Retry in a few minutes.`,
         };
       }
-      // An HTTP status the fetch layer does not retry (a 501): an answer, not a body to read.
+      // A deterministic HTTP refusal.
       if (typeof data?.status === 'number') {
         return {
           reason,

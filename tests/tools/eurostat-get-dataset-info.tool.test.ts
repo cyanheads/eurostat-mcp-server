@@ -7,7 +7,11 @@ import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
 import { createMockContext, runToolContract } from '@cyanheads/mcp-ts-core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eurostatGetDatasetInfo } from '@/mcp-server/tools/definitions/eurostat-get-dataset-info.tool.js';
-import { SDMX_CONSTRAINT_XML, SDMX_DATAFLOW_XML } from '../fixtures/eurostat-sdmx-metadata.js';
+import {
+  GDP_DOI_ANNOTATION,
+  SDMX_CONSTRAINT_XML,
+  SDMX_DATAFLOW_XML,
+} from '../fixtures/eurostat-sdmx-metadata.js';
 
 // Only the accessor is replaced, so a test can hand the tool the real service class.
 vi.mock('@/services/eurostat-data/eurostat-data-service.js', async (importOriginal) => ({
@@ -322,7 +326,34 @@ describe('eurostatGetDatasetInfo — the metadata path through the real data ser
     expect(paths).toHaveLength(2);
     expect(paths.every((path) => path.includes('/sdmx/2.1/'))).toBe(true);
     expect(paths.some((path) => path.includes('/statistics/1.0/'))).toBe(false);
+    expect(result.structuredContent).not.toHaveProperty('doi');
+    expect(textOf(result)).not.toContain('**DOI:**');
   });
+
+  it.each([true, false])(
+    'returns the published DOI on both surfaces with ESMS=%s',
+    async (esms) => {
+      const annotated = SDMX_DATAFLOW_XML.replace('EARN_SES_ANNUAL', 'NAMA_10_GDP').replace(
+        '<c:Annotations>',
+        `<c:Annotations>${GDP_DOI_ANNOTATION}`,
+      );
+      const body = esms
+        ? annotated
+        : annotated.replace(
+            /<c:Annotation><c:AnnotationType>ESMS_HTML<\/c:AnnotationType>.*?<\/c:Annotation>/,
+            '',
+          );
+      serve({ dataflow: { body } });
+      const result = await runToolContract(eurostatGetDatasetInfo, { dataset_code: 'nama_10_gdp' });
+      expect(result.isError).not.toBe(true);
+      expect(result.structuredContent).toHaveProperty('doi', '10.2908/NAMA_10_GDP');
+      expect(textOf(result)).toContain(
+        '**DOI:** [10.2908/NAMA_10_GDP](<https://doi.org/10.2908/NAMA_10_GDP>)',
+      );
+      expect(textOf(result).includes('**Metadata:**')).toBe(esms);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it('surfaces a 404 structure read as not_found on both surfaces', async () => {
     serve({ dataflow: { body: 'Not found', status: 404 } });
@@ -470,6 +501,29 @@ describe('eurostatGetDatasetInfo — the metadata path through the real data ser
       expect(error.data.retryable).toBeUndefined();
     });
 
+    it.each([
+      [403, false, 'Use eurostat_query_dataset'],
+      [429, true, 'Retry in a few minutes, or use eurostat_query_dataset'],
+    ] as const)(
+      'reports HTTP %i with its retry policy and recovery',
+      async (status, retryable, start) => {
+        vi.stubGlobal(
+          'fetch',
+          vi.fn(async () => new Response(null, { status })),
+        );
+        const result = await callSettled('nama_10_gdp');
+        expect(errorOf(result).data).toMatchObject({
+          reason: 'upstream_fault',
+          status,
+          retryable,
+        });
+        const hint = (errorOf(result).data.recovery as { hint: string }).hint;
+        expect(hint.startsWith(start)).toBe(true);
+        expect(textOf(result)).toContain(`HTTP ${status}`);
+        expect(textOf(result)).toContain(`Recovery: ${hint}`);
+      },
+    );
+
     it('names an HTTP 501 the structure endpoint answered, rather than an unreadable structure (#94)', async () => {
       fetchMock = vi.fn(
         async () => new Response('Not Implemented', { status: 501, statusText: 'Not Implemented' }),
@@ -498,12 +552,12 @@ describe('eurostatGetDatasetInfo — the metadata path through the real data ser
     });
   });
 
-  it('describes the 501 refusal in the upstream_fault contract (#94)', () => {
+  it('describes when an upstream structure failure permits retrying', () => {
     const when = eurostatGetDatasetInfo.errors?.find(
       ({ reason }) => reason === 'upstream_fault',
     )?.when;
     expect(when).toBe(
-      'Eurostat returned a dataset structure this server cannot read, or refused the structure read, which is not retried; marked retryable when the structure endpoint failed or could not be reached on every retry.',
+      'The structure request failed or Eurostat returned a structure this server cannot read. Temporary HTTP or network failures permit retrying.',
     );
   });
 

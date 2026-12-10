@@ -91,6 +91,8 @@ export type ObservationRow = Record<string, string | number | null>;
 export interface DatasetMeta {
   code: string;
   dimensions: DimensionInfo[];
+  /** DOI published in the dataset's SDMX dataflow citation annotation. */
+  doi?: string;
   label: string;
   lastUpdated?: string;
   metadataUrl?: string;

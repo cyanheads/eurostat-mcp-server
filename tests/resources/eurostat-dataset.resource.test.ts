@@ -9,7 +9,11 @@ import { createWorkerHandler } from '@cyanheads/mcp-ts-core/worker';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eurostatDatasetResource } from '@/mcp-server/resources/definitions/eurostat-dataset.resource.js';
 import { eurostatGetDatasetInfo } from '@/mcp-server/tools/definitions/eurostat-get-dataset-info.tool.js';
-import { SDMX_CONSTRAINT_XML, SDMX_DATAFLOW_XML } from '../fixtures/eurostat-sdmx-metadata.js';
+import {
+  GDP_DOI_ANNOTATION,
+  SDMX_CONSTRAINT_XML,
+  SDMX_DATAFLOW_XML,
+} from '../fixtures/eurostat-sdmx-metadata.js';
 
 // Only the accessor is replaced, so a test can hand the resource the real service class.
 vi.mock('@/services/eurostat-data/eurostat-data-service.js', async (importOriginal) => ({
@@ -293,6 +297,22 @@ describe('eurostatDatasetResource — read failures through resources/read (#91)
       code: 'earn_ses_annual',
       obsCount: 6160543,
     });
+    expect(JSON.parse(contents[0]?.text ?? '{}')).not.toHaveProperty('doi');
+  });
+
+  it('returns the published DOI in JSON from resources/read', async () => {
+    const dataflow = SDMX_DATAFLOW_XML.replace('EARN_SES_ANNUAL', 'NAMA_10_GDP').replace(
+      '<c:Annotations>',
+      `<c:Annotations>${GDP_DOI_ANNOTATION}`,
+    );
+    serve(async (path) =>
+      path.includes('/dataflow/') ? new Response(dataflow) : new Response(SDMX_CONSTRAINT_XML),
+    );
+    const reply = await read('eurostat://dataset/nama_10_gdp');
+    expect(reply.error).toBeUndefined();
+    const { contents } = reply.result as { contents: Array<{ text: string; mimeType: string }> };
+    expect(contents[0]?.mimeType).toBe('application/json');
+    expect(JSON.parse(contents[0]?.text ?? '{}')).toHaveProperty('doi', '10.2908/NAMA_10_GDP');
   });
 
   it('fails an unknown code as not_found with the discovery hint', async () => {
@@ -331,6 +351,29 @@ describe('eurostatDatasetResource — read failures through resources/read (#91)
     });
     expect(paths).toHaveLength(8);
   });
+
+  it.each([
+    [403, false, 2, /^Use eurostat_query_dataset/],
+    [429, true, 8, /^Retry in a few minutes, or use eurostat_query_dataset/],
+  ] as const)(
+    'uses the HTTP %i recovery override through resources/read',
+    async (status, retryable, attempts, hint) => {
+      vi.useFakeTimers();
+      serve(async () => new Response(null, { status }));
+      const pending = readError('eurostat://dataset/nama_10_gdp');
+      await vi.advanceTimersByTimeAsync(60_000);
+      const error = await pending;
+      expect(error.code).toBe(JsonRpcErrorCode.ServiceUnavailable);
+      expect(error.message).toContain(`answered HTTP ${status}`);
+      expect(error.data).toMatchObject({
+        reason: 'upstream_fault',
+        status,
+        retryable,
+        recovery: { hint: expect.stringMatching(hint) },
+      });
+      expect(paths).toHaveLength(attempts);
+    },
+  );
 
   it.each([
     [

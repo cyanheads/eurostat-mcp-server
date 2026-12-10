@@ -589,24 +589,32 @@ describe('EurostatDataService — the cached dimension order (#105)', () => {
         reply: async () => unavailable(),
         expected: { data: { reason: 'upstream_fault', retryable: true, status: 503 } },
       },
-      // A 4xx the fetch layer surfaces as its own error, unmapped: still never cached.
       {
         name: 'a refused read (HTTP 403)',
         attempts: 1,
         reply: async () => new Response('Forbidden', { status: 403 }),
-        expected: { code: JsonRpcErrorCode.Forbidden, data: { status: 403 } },
+        expected: {
+          code: JsonRpcErrorCode.ServiceUnavailable,
+          data: { reason: 'upstream_fault', status: 403, retryable: false },
+        },
       },
       {
         name: 'an unprocessable read (HTTP 422)',
         attempts: 1,
         reply: async () => new Response('Unprocessable', { status: 422 }),
-        expected: { code: JsonRpcErrorCode.ValidationError, data: { status: 422 } },
+        expected: {
+          code: JsonRpcErrorCode.ServiceUnavailable,
+          data: { reason: 'upstream_fault', status: 422, retryable: false },
+        },
       },
       {
         name: 'a rate limit that outlasts the retries (HTTP 429)',
         attempts: 4,
         reply: async () => new Response('Too Many Requests', { status: 429 }),
-        expected: { code: JsonRpcErrorCode.RateLimited, data: { status: 429, retryAttempts: 4 } },
+        expected: {
+          code: JsonRpcErrorCode.ServiceUnavailable,
+          data: { reason: 'upstream_fault', status: 429, retryable: true },
+        },
       },
       {
         name: 'a read past its caller’s 5 s deadline',

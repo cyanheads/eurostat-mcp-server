@@ -195,6 +195,25 @@ function annotationValue(dataflow: XmlNode, type: string, field: string): string
   return nodeText(annotation ? children(annotation, field)[0] : undefined);
 }
 
+/** Read the DOI from the XML fragment encoded as SDMX annotation title text. */
+function dataflowDoi(dataflow: XmlNode): string | undefined {
+  const title = annotationValue(dataflow, 'DISSEMINATION_DOI_XML', 'AnnotationTitle');
+  if (!title) return undefined;
+  let identifier: XmlNode;
+  try {
+    identifier = parseXml(title);
+  } catch {
+    // Malformed optional annotation text does not invalidate the outer dataflow.
+    return undefined;
+  }
+  const notation = firstDescendant(identifier, 'notation');
+  const doi = notation?.text.trim();
+  if (doi && notation?.children.length === 0 && /^10\.\d{4,}(?:\.\d+)*\/[\w.();/:-]+$/i.test(doi)) {
+    return doi;
+  }
+  return undefined;
+}
+
 function parseGeoLevel(value: string | undefined): GeoLevel | undefined {
   return (
     {
@@ -385,6 +404,7 @@ export function parseSdmxDatasetMetadata(
   const end = annotationValue(dataflow, 'OBS_PERIOD_OVERALL_LATEST', 'AnnotationTitle');
   const lastUpdated = annotationValue(dataflow, 'UPDATE_DATA', 'AnnotationTitle');
   const metadataUrl = annotationValue(dataflow, 'ESMS_HTML', 'AnnotationURL');
+  const doi = dataflowDoi(dataflow);
 
   return {
     geoLevelsByCode,
@@ -406,6 +426,7 @@ export function parseSdmxDatasetMetadata(
       ...(!Number.isNaN(observationCount) && { obsCount: observationCount }),
       ...(lastUpdated && { lastUpdated }),
       ...(metadataUrl && { metadataUrl }),
+      ...(doi && { doi }),
     },
     valuesByDimension,
   };

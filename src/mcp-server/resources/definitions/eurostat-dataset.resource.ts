@@ -76,6 +76,7 @@ export const eurostatDatasetResource = resource('eurostat://dataset/{dataset_cod
         'ISO 8601 timestamp of last data update. Omitted when Eurostat does not report it.',
       ),
     metadataUrl: z.string().optional().describe('Link to ESMS metadata page, when available.'),
+    doi: z.string().optional().describe('Dataset DOI for citation, when Eurostat publishes one.'),
   }),
   errors: [
     {
@@ -89,7 +90,7 @@ export const eurostatDatasetResource = resource('eurostat://dataset/{dataset_cod
     {
       reason: 'upstream_fault',
       code: JsonRpcErrorCode.ServiceUnavailable,
-      when: 'Eurostat returned a dataset structure this server cannot read, or refused the structure read, which is not retried; marked retryable when the structure endpoint failed or could not be reached on every retry.',
+      when: 'The structure request failed or Eurostat returned a structure this server cannot read. Temporary HTTP or network failures permit retrying.',
       recovery:
         'Retry in a few minutes, since a failed structure read is not cached. If it fails the same way, eurostat_query_dataset reads the observations, with dimension codes and labels, from a separate endpoint.',
       thrownBy: 'service',

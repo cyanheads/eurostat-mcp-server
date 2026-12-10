@@ -10,9 +10,49 @@ import {
   DATAFLOW_WITH_UNMAPPED_LEVELS_XML,
   UNMAPPED_GEO_CODES,
 } from '../fixtures/dimension-values/geo-unmapped-levels.js';
-import { SDMX_CONSTRAINT_XML, SDMX_DATAFLOW_XML } from '../fixtures/eurostat-sdmx-metadata.js';
+import {
+  GDP_DOI_ANNOTATION,
+  SDMX_CONSTRAINT_XML,
+  SDMX_DATAFLOW_XML,
+} from '../fixtures/eurostat-sdmx-metadata.js';
 
 describe('parseSdmxDatasetMetadata', () => {
+  it('keeps ESMS metadata when the selected dataflow has no DOI (characterization)', () => {
+    const { meta } = parseSdmxDatasetMetadata(
+      SDMX_DATAFLOW_XML,
+      SDMX_CONSTRAINT_XML,
+      'earn_ses_annual',
+    );
+    expect(meta).not.toHaveProperty('doi');
+    expect(meta.metadataUrl).toBe('https://example.test/earn_ses_esms.htm');
+  });
+
+  it('reads the DOI notation inside the selected dataflow’s escaped annotation title', () => {
+    const dataflow = SDMX_DATAFLOW_XML.replace('EARN_SES_ANNUAL', 'NAMA_10_GDP')
+      .replace('<c:Annotations>', `<c:Annotations>${GDP_DOI_ANNOTATION}`)
+      .replace(
+        '<s:Dataflows>',
+        '<s:Dataflows><s:Dataflow id="other"><c:Annotations>' +
+          GDP_DOI_ANNOTATION.replace('>10.2908/NAMA_10_GDP', '>10.2908/OTHER') +
+          '</c:Annotations></s:Dataflow>',
+      );
+    expect(
+      parseSdmxDatasetMetadata(dataflow, SDMX_CONSTRAINT_XML, 'nama_10_gdp').meta,
+    ).toHaveProperty('doi', '10.2908/NAMA_10_GDP');
+  });
+
+  it.each([
+    GDP_DOI_ANNOTATION.replace('&lt;/adms:Identifier>', ''),
+    GDP_DOI_ANNOTATION.replace('>10.2908/NAMA_10_GDP', '>'),
+    GDP_DOI_ANNOTATION.replace('>10.2908/NAMA_10_GDP', '>unusable'),
+    GDP_DOI_ANNOTATION.replaceAll('skos:notation', 'skos:other'),
+  ])('omits malformed, missing or unusable notation without losing ESMS metadata', (annotation) => {
+    const dataflow = SDMX_DATAFLOW_XML.replace('<c:Annotations>', `<c:Annotations>${annotation}`);
+    const { meta } = parseSdmxDatasetMetadata(dataflow, SDMX_CONSTRAINT_XML, 'earn_ses_annual');
+    expect(meta).not.toHaveProperty('doi');
+    expect(meta.metadataUrl).toBe('https://example.test/earn_ses_esms.htm');
+  });
+
   it('combines the dataflow descendants and content constraint without losing time values', () => {
     const parsed = parseSdmxDatasetMetadata(
       SDMX_DATAFLOW_XML,

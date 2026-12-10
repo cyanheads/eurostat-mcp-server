@@ -941,7 +941,11 @@ describe('EurostatBulkService — streaming', () => {
 
     it('classifies a SOAP fault carried on the thrown non-2xx error body', async () => {
       vi.mocked(fetchWithTimeout).mockRejectedValue(
-        new McpError(JsonRpcErrorCode.NotFound, 'HTTP 404', { body: FAULT_100, status: 404 }),
+        new McpError(JsonRpcErrorCode.NotFound, 'HTTP 404', {
+          body: FAULT_100,
+          status: 404,
+          errorSource: 'FetchHttpError',
+        }),
       );
       await expect(drain(svc, 'no_such')).rejects.toMatchObject({
         data: { reason: 'not_found', faultcode: '100' },
@@ -953,6 +957,7 @@ describe('EurostatBulkService — streaming', () => {
         new McpError(JsonRpcErrorCode.InvalidRequest, 'HTTP 400', {
           body: FAULT_140_PERIOD,
           status: 400,
+          errorSource: 'FetchHttpError',
         }),
       );
       await expect(drain(svc)).rejects.toMatchObject({
@@ -1815,6 +1820,19 @@ describe('EurostatBulkService — an unavailable SDMX data endpoint (#71)', () =
     const err = (await settle(start())) as McpError;
     expect(err.data).toMatchObject({ reason: 'upstream_fault', retryable: false, status: 501 });
     expect(fetchWithTimeout).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [403, 1, false],
+    [422, 1, false],
+    [429, 4, true],
+    [408, 4, true],
+  ])('classifies HTTP %i with an HTML error page', async (status, attempts, retryable) => {
+    vi.mocked(fetchWithTimeout).mockRejectedValue(httpFailure(status, '<html>Refusal</html>'));
+    const err = (await settle(start())) as McpError;
+    expect(fetchWithTimeout).toHaveBeenCalledTimes(attempts);
+    expect(err.data).toMatchObject({ reason: 'upstream_fault', status, retryable });
+    expect(err.message).toContain(`HTTP ${status}`);
   });
 
   it('keeps a modeled SOAP fault on a 5xx as that fault, on one attempt', async () => {

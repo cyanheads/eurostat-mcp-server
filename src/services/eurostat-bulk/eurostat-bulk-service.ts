@@ -42,7 +42,12 @@ import { TIME_DIMENSION_KEYS } from '@/services/eurostat-data/eurostat-data-serv
 import type { OutsideSpan } from '@/services/eurostat-data/types.js';
 import { normalizeFilters, unknownDimensionsMessage } from '@/services/eurostat-filters.js';
 import { dataHostFor, isComextDataset } from '@/services/eurostat-hosts.js';
-import { isUpstreamOutage, upstreamOutage } from '@/services/eurostat-outage.js';
+import {
+  fetchHttpStatus,
+  isFetchNetworkFailure,
+  isTransientHttpStatus,
+  upstreamFault,
+} from '@/services/eurostat-outage.js';
 import {
   frequencySpans,
   type ListedPeriod,
@@ -92,6 +97,9 @@ const TIME_HEADER_SUFFIX = '\\TIME_PERIOD';
  */
 const PERIOD_FAULT_CLAUSE = /allowed: TIME_PERIOD: [<>]=/;
 
+/** SDMX statuses with their own domain handling when the diagnostic body is available. */
+const MODELED_BULK_STATUSES = [400, 404, 413];
+
 /**
  * Translate an XML body from the SDMX endpoint into the declared error contract.
  *
@@ -103,8 +111,8 @@ const PERIOD_FAULT_CLAUSE = /allowed: TIME_PERIOD: [<>]=/;
  *
  * The ticket means Eurostat is preparing the extraction in the background, and it
  * serves the identical download minutes later, so `async_queued` is retryable by the
- * caller, never by {@link EurostatBulkService.startDownload}'s retry loop, which
- * resends only an outage: the repeat is the caller's, minutes later.
+ * caller after a few minutes. {@link EurostatBulkService.startDownload}'s retry
+ * loop handles transient HTTP and network failures.
  *
  * Always throws.
  */
@@ -185,18 +193,31 @@ export function classifyXmlBody(xml: string, datasetCode: string): never {
  *
  * `fetchWithTimeout` throws for any non-2xx before the caller sees the body, so a SOAP
  * fault is only reachable through the excerpt captured on `err.data`. Faults run well
- * under the framework's 500-byte cap, so the excerpt carries the whole envelope. On a
- * 5xx, a body naming nothing this server models — an HTML or XML error page — is the
- * outage itself, so the HTTP error is kept to mark it one.
+ * under the framework's 500-byte cap, so the excerpt carries the whole envelope.
+ * An unmodeled document leaves the HTTP status to drive retrying. A deterministic
+ * refusal can also carry its SOAP fault code.
  */
 function classifyFaultBody(err: unknown, datasetCode: string): void {
-  const body = (err as McpError).data?.body;
-  if (typeof body !== 'string' || !body.includes('<')) return;
+  if (!(err instanceof McpError)) return;
+  const status = fetchHttpStatus(err);
+  const body = err.data?.body;
+  if (status === undefined || typeof body !== 'string' || !body.includes('<')) return;
   try {
     classifyXmlBody(body, datasetCode);
   } catch (fault) {
-    const unmodeled = (fault as McpError).data?.reason === 'upstream_fault';
-    if (!(unmodeled && isUpstreamOutage(err))) throw fault;
+    if (!(fault instanceof McpError) || fault.data?.reason !== 'upstream_fault') throw fault;
+    if (MODELED_BULK_STATUSES.includes(status)) throw fault;
+    const { faultcode } = fault.data;
+    if (typeof faultcode === 'string' && status < 500 && !isTransientHttpStatus(status)) {
+      throw (
+        upstreamFault(
+          err,
+          "Eurostat's SDMX data endpoint",
+          `the bulk download of dataset "${datasetCode}"`,
+          { datasetCode, faultcode },
+        ) ?? err
+      );
+    }
   }
 }
 
@@ -365,12 +386,9 @@ export class EurostatBulkService {
    * Start a bulk download: issue the request, classify the response, parse the
    * header, and hand back a generator over the body.
    *
-   * Only the request is retried, and only on an outage: an HTTP 5xx or a host that
-   * could not be reached, both of which fail before any of the body is read, so a
-   * retry repeats a request rather than a transfer. One that outlasts the retries
-   * fails as a retryable `upstream_fault`. A timeout, a fault in the request, and a
-   * failure once the body is streaming are surfaced on the first attempt: re-running
-   * the request then would cost the caller another full transfer.
+   * Transient HTTP refusals and network failures can retry before the TSV transfer
+   * starts. A timeout or failure during the transfer stays on the same attempt:
+   * re-running the request then would cost the caller another full transfer.
    *
    * One time budget, `EUROSTAT_BULK_TIMEOUT_MS` counted from `startedAt` (when the
    * caller's call began), covers every attempt, every backoff, the body and whatever
@@ -444,7 +462,7 @@ export class EurostatBulkService {
     const bodyFailure = (error: unknown): unknown => {
       const spent = budgetSpent(error);
       if (spent) return spent;
-      if (ctx.signal.aborted || !isUpstreamOutage(error)) return error;
+      if (ctx.signal.aborted || !isFetchNetworkFailure(error)) return error;
       return serviceUnavailable(
         `Eurostat's SDMX data endpoint broke off the body of "${datasetCode}" after ${stats.bytesRead} decoded bytes, before it ended.`,
         { reason: 'upstream_fault', datasetCode, bytesRead: stats.bytesRead, retryable: true },
@@ -464,7 +482,7 @@ export class EurostatBulkService {
               // 400 (bad filter value or arity), 404 (unknown dataset) and 413 (extraction too
               // large) are modeled outcomes reclassified below into the declared error
               // contract, not service failures.
-              expectedStatuses: [400, 404, 413],
+              expectedStatuses: MODELED_BULK_STATUSES,
             },
           );
         } catch (err) {
@@ -478,19 +496,22 @@ export class EurostatBulkService {
         baseDelayMs: 1000,
         signal: ctx.signal,
         deadlineMs,
-        /**
-         * An outage, minus the 501 the fetch layer marks deterministic. A refusal the
-         * caller may repeat later — the retryable `async_queued` — is no outage, so the
-         * default predicate's reading of its `retryable` never resends it here.
-         */
-        isTransient: (error) => isUpstreamOutage(error) && defaultIsTransient(error),
+        // A queue ticket and a deadline have separate recovery paths.
+        isTransient: (error) => {
+          const status = fetchHttpStatus(error);
+          const retryable =
+            status === undefined ? isFetchNetworkFailure(error) : isTransientHttpStatus(status);
+          return retryable && defaultIsTransient(error);
+        },
       },
     ).catch((error: unknown) => {
       // A download the caller cancelled is the caller's outcome, whatever the last attempt saw.
       if (ctx.signal.aborted) throw error;
+      const status = fetchHttpStatus(error);
+      if (status !== undefined && MODELED_BULK_STATUSES.includes(status)) throw error;
       throw (
         budgetSpent(error) ??
-        upstreamOutage(
+        upstreamFault(
           error,
           "Eurostat's SDMX data endpoint",
           `the bulk download of dataset "${datasetCode}"`,

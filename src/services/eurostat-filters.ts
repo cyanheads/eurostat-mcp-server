@@ -5,22 +5,49 @@
  * @module services/eurostat-filters
  */
 
-/**
- * The filters that restrict anything, one code per value. A value holding "+" is split
- * into its pieces: no Eurostat code contains "+", the bulk key reads it as OR, and the
- * Statistics API would match the whole string against no code, so OR is its one reading.
- * A blank or whitespace-only value or piece is unset, as an empty array is: it is removed
- * from its array, and a dimension left with no value is dropped. Everything downstream —
- * conflict checks, the request, the applied-filters echo, the too-large hint — reads this
- * one set. Non-blank pieces are kept as given.
- */
+import { isComextDataset } from '@/services/eurostat-hosts.js';
+
+/** Split comma and plus lists into trimmed codes. Blank and plus-only filters are unset. */
 export function normalizeFilters(filters: Record<string, string[]>): Record<string, string[]> {
-  const applied: Record<string, string[]> = {};
+  const applied: Record<string, string[]> = Object.create(null);
   for (const [key, values] of Object.entries(filters)) {
-    const set = values.flatMap((value) => value.split('+')).filter((piece) => piece.trim() !== '');
+    const set = values.flatMap((value) => {
+      const codes = value
+        .split(/[,+]/)
+        .map((code) => code.trim())
+        .filter(Boolean);
+      // Keep delimiter-only commas as an invalid code so they cannot widen the request.
+      return codes.length === 0 && value.includes(',') ? [value.replace(/[\s+]/g, '')] : codes;
+    });
     if (set.length > 0) applied[key] = set;
   }
   return applied;
+}
+
+const MAIN_GEO_ALIASES = new Map([
+  ['GR', 'EL'],
+  ['GB', 'UK'],
+]);
+
+/** Apply main Eurostat geo aliases and explain each distinct rewrite. Comext uses literal codes. */
+export function normalizeDatasetFilters(
+  datasetCode: string,
+  input: Record<string, string[]>,
+): { filters: Record<string, string[]>; notices: string[] } {
+  const filters = normalizeFilters(input);
+  const notices = new Set<string>();
+  if (!isComextDataset(datasetCode)) {
+    for (const [key, codes] of Object.entries(filters)) {
+      if (key.toLowerCase() !== 'geo') continue;
+      filters[key] = codes.map((code) => {
+        const canonical = MAIN_GEO_ALIASES.get(code);
+        if (canonical === undefined) return code;
+        notices.add(`Applied Eurostat geo code ${canonical} for ${code}.`);
+        return canonical;
+      });
+    }
+  }
+  return { filters, notices: [...notices] };
 }
 
 /**

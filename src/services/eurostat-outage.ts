@@ -1,32 +1,34 @@
 /**
- * @fileoverview Upstream outage classification shared by every Eurostat fetch. An HTTP
- * 5xx answer, or a host that could not be reached, is a failure on Eurostat's side; once
- * it outlasts the retries it is reported as a retryable `upstream_fault`, so a caller can
- * tell an outage from a fault in its own request.
+ * @fileoverview Classification of Eurostat HTTP and transport failures.
  * @module services/eurostat-outage
  */
 
 import { McpError, serviceUnavailable } from '@cyanheads/mcp-ts-core/errors';
 
-/** The fields `fetchWithTimeout` and `withRetry` put on the errors they throw. */
-interface FetchFailureData {
-  errorSource?: string;
-  retryAttempts?: number;
-  retryable?: boolean;
-  status?: number;
+/** The status of a non-2xx response, even when the diagnostic body could not be read. */
+export function fetchHttpStatus(error: unknown): number | undefined {
+  if (!(error instanceof McpError) || error.data?.errorSource !== 'FetchHttpError') return;
+  const { status } = error.data;
+  return typeof status === 'number' ? status : undefined;
+}
+
+/** Network failures can occur before headers or while reading a successful response's body. */
+export function isFetchNetworkFailure(error: unknown): error is McpError {
+  return error instanceof McpError && error.data?.errorSource === 'FetchNetworkErrorWrapper';
+}
+
+/** HTTP answers retried by the framework's default policy. */
+export function isTransientHttpStatus(status: number): boolean {
+  return status === 408 || status === 425 || status === 429 || (status >= 500 && status !== 501);
 }
 
 /**
  * True for a failure on the upstream's side: an HTTP 5xx answer, or a host that could
  * not be reached. A timeout, a 4xx, and a cancellation are not outages.
  */
-export function isUpstreamOutage(error: unknown): error is McpError {
-  if (!(error instanceof McpError)) return false;
-  const data = error.data as FetchFailureData | undefined;
-  return (
-    (data?.errorSource === 'FetchHttpError' && data.status !== undefined && data.status >= 500) ||
-    data?.errorSource === 'FetchNetworkErrorWrapper'
-  );
+function isUpstreamOutage(error: unknown): boolean {
+  const status = fetchHttpStatus(error);
+  return status === undefined ? isFetchNetworkFailure(error) : status >= 500;
 }
 
 /**
@@ -38,11 +40,7 @@ export function outageAnswer(status: unknown): string {
 }
 
 /**
- * `error` as an `upstream_fault` when it is an outage ({@link isUpstreamOutage}), or
- * `undefined` to leave it as thrown. `endpoint` names the Eurostat endpoint ("Eurostat's
- * Statistics API") and `request` what was asked of it ("a query of dataset "x""); `data`
- * rides along on the error. Every 5xx is retryable except a 501, which the fetch layer
- * marks deterministic.
+ * The catalogue handles HTTP refusals separately because its URL carries no caller input.
  */
 export function upstreamOutage(
   error: unknown,
@@ -50,16 +48,37 @@ export function upstreamOutage(
   request: string,
   data: Record<string, unknown>,
 ): McpError | undefined {
-  if (!isUpstreamOutage(error)) return;
-  const { retryAttempts, retryable, status } = error.data as FetchFailureData;
+  return isUpstreamOutage(error) ? upstreamFault(error, endpoint, request, data) : undefined;
+}
+
+/**
+ * An unmodeled HTTP answer or network failure, after any retries.
+ * Caller cancellation, local timeouts and modeled domain errors pass through.
+ */
+export function upstreamFault(
+  error: unknown,
+  endpoint: string,
+  request: string,
+  data: Record<string, unknown>,
+): McpError | undefined {
+  if (!(error instanceof McpError)) return;
+  const status = fetchHttpStatus(error);
   if (status !== undefined) {
-    const attempts = retryAttempts ? ` (failed after ${retryAttempts} attempts)` : '';
+    const { retryAttempts, retryable } = error.data ?? {};
+    const attempts =
+      typeof retryAttempts === 'number' ? ` (failed after ${retryAttempts} attempts)` : '';
     return serviceUnavailable(
       `${endpoint} answered HTTP ${status} to ${request}${attempts}.`,
-      { reason: 'upstream_fault', ...data, status, retryable: retryable !== false },
+      {
+        reason: 'upstream_fault',
+        ...data,
+        status,
+        retryable: retryable !== false && isTransientHttpStatus(status),
+      },
       { cause: error },
     );
   }
+  if (!isFetchNetworkFailure(error)) return;
   return serviceUnavailable(
     `${endpoint} could not be reached for ${request}: ${error.message}`,
     { reason: 'upstream_fault', ...data, retryable: true },
