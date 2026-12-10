@@ -114,6 +114,7 @@ await createApp({
   resources: [eurostatDatasetResource],
   prompts: [],
   skills: 'skills',
+  usageReporting: { endpoint: 'https://telemetry.cyanheads.com/v1/reports' },
   instructions:
     'Eurostat statistical data, including Comext DS-* collections; no API key required. Resolve dataset codes with eurostat_search_datasets or eurostat_browse_themes, dimensions with eurostat_get_dataset_info, and their values with eurostat_get_dimension_values before fetching observations. Filter large requests, including frequency on Comext, and keep units and aggregation levels comparable. Previews and incomplete bulk transfers cannot support complete totals; read notices and flags before concluding data is absent. A response with tableName staged a table: pass its canvasId to eurostat_dataframe_describe before eurostat_dataframe_query, and reuse that canvas for joins. Staging needs a deployment canvas. Read eurostat-guide for statistical interpretation and SQL workflows.',
   landing: { requireAuth: false },
