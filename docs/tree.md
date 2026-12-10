@@ -1,6 +1,6 @@
 # eurostat-mcp-server - Directory Structure
 
-Generated on: 2026-11-15 02:32:39
+Generated on: 2026-12-10 14:15:39
 
 ```text
 eurostat-mcp-server/
@@ -195,6 +195,7 @@ eurostat-mcp-server/
 │   │   ├── eurostat-hosts.ts
 │   │   ├── eurostat-outage.ts
 │   │   ├── eurostat-periods.ts
+│   │   ├── fold-for-match.ts
 │   │   ├── shared-load.ts
 │   │   └── xml-entities.ts
 │   └── index.ts
@@ -336,6 +337,7 @@ eurostat-mcp-server/
 │       ├── eurostat-download-dataset.tool.test.ts
 │       ├── eurostat-get-dataset-info.tool.test.ts
 │       ├── eurostat-get-dimension-values.tool.test.ts
+│       ├── eurostat-input-normalization.test.ts
 │       ├── eurostat-query-dataset.tool.test.ts
 │       ├── eurostat-search-datasets.tool.test.ts
 │       ├── narrowing-advice.test.ts

@@ -4,7 +4,7 @@ description: Use with eurostat_* tools to compare countries or regions, analyse 
 license: Apache-2.0
 metadata:
   author: "cyanheads"
-  version: "1.3.0"
+  version: "1.4.0"
 ---
 
 ## Scope
@@ -21,6 +21,8 @@ Use this server for statistics disseminated by Eurostat, including detailed Come
 | Dimension value code | That dimension's eurostat_get_dimension_values result; metadata samples are not exhaustive |
 | Canvas identifier | A staging response's canvasId; supply it as canvas_id in subsequent calls |
 | SQL table and column names | eurostat_dataframe_describe on that canvas; do not derive names from a dataset code |
+
+Cite a dataset with the DOI returned by eurostat_get_dataset_info and the date you accessed it. Read the DOI from its metadata, since some collections have none.
 
 Keep codes as identifiers and labels as display text. Resolve codes within the chosen dataset rather than borrowing a global classification list or another dataset's values.
 
@@ -40,7 +42,7 @@ Keep codes as identifiers and labels as display text. Resolve codes within the c
 
 ### Find a dataset and its codes
 
-eurostat_search_datasets needs every word somewhere in a dataset's label, theme breadcrumb or code, in any order, so "business demography NUTS 3" resolves without naming the label verbatim; spacing beside catalogue punctuation is ignored ("2015=100" finds "2015 = 100"). When no dataset holds every word, a missing word can match the start of a word in a dimension value's label: "pharmacist" finds "Pharmacists" (med_spec=PHARM), "sex" does not find "Essex". Those rows carry matchedValues, whose codes are filter values for eurostat_query_dataset.
+eurostat_search_datasets needs every word somewhere in a dataset's label, theme breadcrumb or code, in any order, so "business demography NUTS 3" resolves without naming the label verbatim; search ignores case, accents, and spacing beside catalogue punctuation ("2015=100" finds "2015 = 100"). When no dataset holds every word, a missing word can match the start of a word in a dimension value's label: "pharmacist" finds "Pharmacists" (med_spec=PHARM), "sex" does not find "Essex". Those rows carry matchedValues, whose codes are filter values for eurostat_query_dataset.
 
 Within a dataset, eurostat_get_dimension_values filter matches substrings of a value's code and label together, ignoring accents ("palma frankfurt" finds DE_EDDF_ES_LEPA, "zurich" finds Zürich), and code_prefix lists the codes under a parent ("2204" on a CN list returns that heading and the codes beneath it). An aggregate outside the code tree, such as COICOP ELC_GAS or NRG, shares no parent's prefix: find it with filter.
 
