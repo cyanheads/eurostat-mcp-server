@@ -58,6 +58,23 @@ afterAll(async () => {
 });
 
 describe('eurostatDataframeQuery', () => {
+  it('renders every row field even if the projection is missing a key', () => {
+    expect(
+      eurostatDataframeQuery.format?.({
+        canvasId,
+        columns: ['listed'],
+        rows: [{ listed: 42, extra: { nested: true } }],
+        rowCount: 1,
+        truncated: false,
+      }),
+    ).toEqual([
+      {
+        type: 'text',
+        text: expect.stringContaining('listed=42 | extra={"nested":true}'),
+      },
+    ]);
+  });
+
   it('returns two complete 40,000-character rows without a byte cut on either surface', async () => {
     const result = await runToolContract(
       eurostatDataframeQuery,

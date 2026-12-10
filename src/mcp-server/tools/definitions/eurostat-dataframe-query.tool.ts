@@ -27,17 +27,24 @@ const QueryOutputSchema = z.object({
 type QueryOutput = z.infer<typeof QueryOutputSchema>;
 
 /** JSON cells preserve nested values, string quoting and escaped line breaks. */
-function renderRow(columns: string[], row: Record<string, unknown>): string {
-  return columns.map((column) => `${column}=${JSON.stringify(row[column])}`).join(' | ');
+function renderRow(columnOrder: ReadonlyMap<string, number>, row: Record<string, unknown>): string {
+  return Object.entries(row)
+    .sort(([left], [right]) => {
+      const unlisted = columnOrder.size;
+      return (columnOrder.get(left) ?? unlisted) - (columnOrder.get(right) ?? unlisted);
+    })
+    .map(([column, value]) => `${column}=${JSON.stringify(value)}`)
+    .join(' | ');
 }
 
 /** Render every complete row without changing cell values. */
 function renderText(result: QueryOutput): string {
+  const columnOrder = new Map(result.columns.map((column, index) => [column, index]));
   return [
     `# Query result (canvas \`${result.canvasId}\`)`,
     `**Rows:** ${result.rowCount} | **Truncated:** ${result.truncated}`,
     `**Columns:** ${result.columns.join(', ')}\n`,
-    ...result.rows.map((row) => renderRow(result.columns, row)),
+    ...result.rows.map((row) => renderRow(columnOrder, row)),
   ].join('\n');
 }
 
