@@ -4,6 +4,8 @@
  * @module services/eurostat-catalogue/search-text
  */
 
+import { foldForMatch } from '@/services/fold-for-match.js';
+
 /**
  * Whitespace beside punctuation other than `_`, removed from search text so `Rev.2` finds
  * `Rev. 2` and `2015=100` finds `2015 = 100`. A run is taken whole after a punctuation mark,
@@ -15,9 +17,9 @@ const SPACE_BESIDE_PUNCTUATION = /(?<=[^\p{L}\p{N}_\s])\s+|(?<!\s)\s+(?=[^\p{L}\
 /** A character that continues a word: a phrase found right after one starts mid-word. */
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 
-/** `text` as search reads it: lowercased, with whitespace beside punctuation removed. */
+/** `text` as search reads it: case and accents folded, whitespace beside punctuation removed. */
 export function foldSearchText(text: string): string {
-  return text.toLowerCase().replace(SPACE_BESIDE_PUNCTUATION, '');
+  return foldForMatch(text).replace(SPACE_BESIDE_PUNCTUATION, '');
 }
 
 /** Whether `text` has a letter or digit at `at - 1`, so a match at `at` starts mid-word. */

@@ -221,6 +221,58 @@ describe('EurostatCatalogueService — parseToc', () => {
   });
 });
 
+describe('accent normalization in catalogue search', () => {
+  const catalogue = () =>
+    makeLoadedService([
+      tocLine('Database by themes', 'data', 'folder'),
+      tocLine('    Economy', 'econ', 'folder'),
+      tocLine('        Prices', 'prc', 'folder'),
+      tocLine('            Core inflation differential vis-à-vis EA', 'tipscp10', 'table'),
+      tocLine('            Straße', 'street', 'dataset'),
+    ]);
+
+  it('keeps punctuation and does not equate ß with ss (characterization)', async () => {
+    const svc = await catalogue();
+    const ctx = createMockContext();
+    expect((await svc.search('inflation vis-à-vis', 20, undefined, ctx)).datasets[0]?.code).toBe(
+      'tipscp10',
+    );
+    expect((await svc.search('strasse', 20, undefined, ctx)).totalMatches).toBe(0);
+  });
+
+  it('finds the same dataset without accents and keeps its published label and nested breadcrumb', async () => {
+    const svc = await catalogue();
+    const ctx = createMockContext();
+    expect(await svc.search('inflation vis-a-vis', 20, undefined, ctx)).toMatchObject({
+      totalMatches: 1,
+      datasets: [
+        {
+          code: 'tipscp10',
+          label: 'Core inflation differential vis-à-vis EA',
+          themePath: ['Database by themes', 'Economy', 'Prices'],
+        },
+      ],
+    });
+  });
+
+  it('ignores empty folds and names the caller’s word to drop after compatibility decomposition', async () => {
+    const svc = await catalogue();
+    const ctx = createMockContext();
+    expect(await svc.search('\u0301', 20, undefined, ctx)).toEqual({
+      datasets: [],
+      totalMatches: 0,
+    });
+    expect(await svc.search('\u0301 inflátion ﷺ', 20, undefined, ctx)).toMatchObject({
+      totalMatches: 0,
+      wordRemovalCounts: [{ word: 'ﷺ', totalMatches: 1 }],
+      unmatchedWords: ['ﷺ'],
+    });
+    const sharedToken = await svc.search('inflátion ﷺ الله', 20, undefined, ctx);
+    expect(sharedToken.totalMatches).toBe(0);
+    expect(sharedToken.wordRemovalCounts).toBeUndefined();
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Browse
 // ---------------------------------------------------------------------------
@@ -1173,23 +1225,26 @@ describe('EurostatCatalogueService — tier order (#101)', () => {
     expect(codes).toEqual(TIERED);
   });
 
-  it('returns no rows and no cursor for an offset past the last match', async () => {
-    const svc = await makeLoadedService(employment);
-    const ctx = createMockContext();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { entries, loadedAt } = (svc as any).cache;
-    const past = encodeCursor({
-      offset: 5,
-      limit: 3,
-      query: 'employment rate',
-      generation: loadedAt.getTime(),
-      entryCount: entries.length,
-    });
-    const page = await svc.search('employment rate', 3, past, ctx);
-    expect(page.datasets).toEqual([]);
-    expect(page.totalMatches).toBe(5);
-    expect(page.nextCursor).toBeUndefined();
-  });
+  it.each([5, Number.MAX_SAFE_INTEGER])(
+    'returns no rows and no cursor at offset %s',
+    async (offset) => {
+      const svc = await makeLoadedService(employment);
+      const ctx = createMockContext();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { entries, loadedAt } = (svc as any).cache;
+      const past = encodeCursor({
+        offset,
+        limit: 3,
+        query: 'employment rate',
+        generation: loadedAt.getTime(),
+        entryCount: entries.length,
+      });
+      const page = await svc.search('employment rate', 3, past, ctx);
+      expect(page.datasets).toEqual([]);
+      expect(page.totalMatches).toBe(5);
+      expect(page.nextCursor).toBeUndefined();
+    },
+  );
 
   it('rejects a cursor whose walk length is missing, malformed, or past the snapshot', async () => {
     const svc = await makeLoadedService(employment);
@@ -1450,6 +1505,9 @@ describe('EurostatCatalogueService — dimension value labels when no catalogue 
     tocLine('        Production in industry - monthly data', 'sts_inpr_m', 'dataset'),
     tocLine('    Regions', 'reg', 'folder'),
     tocLine('        Former regions of the United Kingdom', 'reg_uk', 'dataset'),
+    tocLine('        Farm indicators by legal status', 'ef_mp_manleg', 'dataset'),
+    tocLine('        Farm indicators by organisation', 'ef_mp_manorg', 'dataset'),
+    tocLine('        City population', 'urb_cpop1', 'dataset'),
   ];
 
   /** Metabase rows (`dataset<TAB>dimension<TAB>code`), codes as Eurostat lists them for these datasets. */
@@ -1487,6 +1545,9 @@ describe('EurostatCatalogueService — dimension value labels when no catalogue 
     'sts_inpr_m\tgeo\tPL',
     'reg_uk\tgeo\tUKH3',
     'reg_uk\tgeo\tUKH33',
+    'ef_mp_manleg\tgeo\tCH04',
+    'ef_mp_manorg\tgeo\tCH04',
+    'urb_cpop1\tcities\tCH002C',
   ].join('\n');
 
   /** The English names the global codelists give those codes. */
@@ -1500,7 +1561,8 @@ describe('EurostatCatalogueService — dimension value labels when no catalogue 
     ISCO08: { OC221: 'Medical doctors', OC2262: 'Pharmacists', OC2264: 'Physiotherapists' },
     UNIT: { NR: 'Number', PC_GDP: 'Percentage of gross domestic product (GDP)' },
     NA_ITEM: { B1GQ: 'Gross domestic product at market prices' },
-    GEO: { PL: 'Poland', UKH3: 'Essex (NUTS 2021)', UKH33: 'Essex CC (NUTS 2010)' },
+    GEO: { PL: 'Poland', UKH3: 'Essex (NUTS 2021)', UKH33: 'Essex CC (NUTS 2010)', CH04: 'Zürich' },
+    CITIES: { CH002C: 'Zurich (greater city)' },
     COICOP18: {
       CP0511: 'Furniture, furnishings and loose carpets (D)',
       CP05311: 'Major kitchen appliances (D)',
@@ -1614,6 +1676,29 @@ describe('EurostatCatalogueService — dimension value labels when no catalogue 
     // Neither the time dimension nor a word inside a longer word is searched.
     expect(await search(svc, 'sex')).toEqual({ datasets: [], totalMatches: 0 });
     expect(await search(svc, '2020')).toEqual({ datasets: [], totalMatches: 0 });
+  });
+
+  it('pages through the same fallback results across accent spellings and keeps published labels', async () => {
+    const svc = await ready();
+    const first = await search(svc, 'Zürich', 1);
+    expect(first).toMatchObject({
+      totalMatches: 3,
+      matchedThroughValues: true,
+      datasets: [
+        {
+          code: 'ef_mp_manleg',
+          matchedValues: [{ dimension: 'geo', code: 'CH04', label: 'Zürich' }],
+        },
+      ],
+    });
+    expect(first.nextCursor).toBeTypeOf('string');
+    expect(await search(svc, 'Zurich', 1)).toEqual(first);
+    const second = await search(svc, 'Zurich', 1, first.nextCursor);
+    expect(second.datasets.map(({ code }) => code)).toEqual(['ef_mp_manorg']);
+    expect(second.nextCursor).toBeTypeOf('string');
+    const last = await search(svc, 'Zu\u0308rich', 1, second.nextCursor);
+    expect(last.datasets.map(({ code }) => code)).toEqual(['urb_cpop1']);
+    expect(last.nextCursor).toBeUndefined();
   });
 
   it('lists only the values for words a row’s own text lacks, fewer such words first, then by tier', async () => {

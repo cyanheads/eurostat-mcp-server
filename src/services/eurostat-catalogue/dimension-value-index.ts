@@ -95,7 +95,7 @@ export class DimensionValueIndex {
   }
 
   /**
-   * Flags, per label id, whether `word` occurs in the folded label with no letter or digit
+   * Flags, per label id, whether a folded `word` occurs in the label with no letter or digit
    * right before it; undefined when no label carries it. One scan of the joined labels;
    * past a label's first match the scan resumes at the next label.
    */

@@ -4,10 +4,7 @@
  * @module mcp-server/tools/value-list-paging
  */
 
-/** Lowercase, compatibility-decompose, and drop combining marks: "Zürich" → "zurich". */
-export function foldForMatch(text: string): string {
-  return text.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '');
-}
+import { foldForMatch } from '@/services/fold-for-match.js';
 
 /**
  * The distinct folded words of a filter, split on whitespace. Punctuation stays

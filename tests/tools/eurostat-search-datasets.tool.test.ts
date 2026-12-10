@@ -950,4 +950,44 @@ describe('eurostatSearchDatasets — dimension value labels (#103)', () => {
     });
     expect(textOf(result)).toContain(`Recovery: ${BROADER} ${INDEX_UNAVAILABLE}`);
   });
+
+  it('keeps the published label and caller spelling on both surfaces of accent-insensitive search', async () => {
+    const index = await buildDimensionValueIndex(
+      oneChunk('hlth_rs_grd2\tgeo\tCH04\nhlth_rs_prs2\tgeo\tCH04'),
+      oneChunk(
+        '<m:Structure><m:Structures><s:Codelists><s:Codelist id="GEO"><s:Code id="CH04"><c:Name xml:lang="en">Zürich</c:Name></s:Code></s:Codelist></s:Codelists></m:Structures></m:Structure>',
+      ),
+    );
+    await realService({ index });
+    const first = await runToolContract(eurostatSearchDatasets, { query: 'Zurich', limit: 1 });
+    expect(first.structuredContent).toMatchObject({
+      query: 'Zurich',
+      totalMatches: 2,
+      datasets: [
+        {
+          code: 'hlth_rs_grd2',
+          matchedValues: [{ code: 'CH04', dimension: 'geo', label: 'Zürich' }],
+        },
+      ],
+      nextCursor: expect.any(String),
+    });
+    expect(textOf(first)).toContain('**Matched values:** `geo=CH04` Zürich');
+    const { nextCursor } = first.structuredContent as { nextCursor: string };
+    const second = await runToolContract(eurostatSearchDatasets, {
+      query: 'Zürich',
+      cursor: nextCursor,
+    });
+    expect(second.structuredContent).toMatchObject({
+      query: 'Zürich',
+      datasets: [{ code: 'hlth_rs_prs2' }],
+    });
+    expect(second.structuredContent).not.toHaveProperty('nextCursor');
+    expect(textOf(second)).toContain('**Matched values:** `geo=CH04` Zürich');
+
+    const miss = await run('Heálth Zébrazq');
+    const hint =
+      'Without "Zébrazq": 2 matches. Search again without one of those words to see its matches.';
+    expect(errorOf(miss).data).toMatchObject({ reason: 'no_match', recovery: { hint } });
+    expect(textOf(miss)).toContain(`Recovery: ${hint}`);
+  });
 });

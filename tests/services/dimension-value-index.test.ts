@@ -177,7 +177,7 @@ describe('buildDimensionValueIndex', () => {
       { dimension: 'med_spec', code: 'PHYS', label: 'Physicians & surgeons, Café <x>' },
       { dimension: 'unit', code: 'NR', label: 'Number' },
     ]);
-    expect(index.labelsAtWordStart('café')).toBeDefined();
+    expect(index.labelsAtWordStart('cafe')).toBeDefined();
   });
 
   it('reads the same index however the streams are cut', async () => {

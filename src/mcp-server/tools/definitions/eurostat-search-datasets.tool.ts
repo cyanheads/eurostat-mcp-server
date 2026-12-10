@@ -118,13 +118,14 @@ export const createEurostatSearchDatasets = (clampLimits: boolean) =>
     title: 'Search Eurostat Datasets',
     description: `Search the Eurostat catalogue by keyword for dataset codes, with labels, period coverage and theme breadcrumbs; datasets and predefined tables only, no folders. Pass a code to eurostat_get_dataset_info, then eurostat_query_dataset for a slice or eurostat_download_dataset for the whole dataset. The catalogue joins the dissemination table of contents with the Comext host's dataflow list, which adds the DS-* collections (detailed trade by CN8, HS, SITC, BEC and CPA, and PRODCOM); Comext entries report a last-update date but no period coverage or observation count. A collection on neither list, such as the legacy PRODCOM DS-056120, is not disseminated and cannot be reached.`,
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
+    inputAliases: { keyword: 'query' },
     input: z.object({
       query: z
         .string()
         .min(1)
         .regex(/\S/, 'Query must contain at least one non-whitespace search term.')
         .describe(
-          `Search words, at least one. Every word must match, in any order and ignoring case, somewhere in the dataset label, theme breadcrumb or code. Spacing beside punctuation in the catalogue is ignored ("Rev.2" finds "Rev. 2"); a word keeps its own punctuation ("R&D", "DS-045409"). When no dataset holds every word, a query of up to ${MAX_VALUE_SEARCH_WORDS} distinct words is searched again, each word a dataset lacks also matching at the start of a word in the English label of one of its dimension values (time excluded); those rows carry matchedValues. When nothing matches, the error names the words to drop.`,
+          `Search words, at least one. Every word must match, in any order and ignoring case and accents, somewhere in the dataset label, theme breadcrumb or code. Spacing beside punctuation in the catalogue is ignored ("Rev.2" finds "Rev. 2"); a word keeps its own punctuation ("R&D", "DS-045409"). When no dataset holds every word, a query of up to ${MAX_VALUE_SEARCH_WORDS} distinct words is searched again, each word a dataset lacks also matching at the start of a word in the English label of one of its dimension values (time excluded); those rows carry matchedValues. When nothing matches, the error names the words to drop.`,
         ),
       limit: (clampLimits ? z.number().multipleOf(1).min(1) : z.number().int().min(1).max(100))
         .default(20)

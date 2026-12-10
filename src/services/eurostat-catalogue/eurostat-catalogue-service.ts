@@ -31,6 +31,7 @@ import {
   type SdmxDataflowSummary,
 } from '@/services/eurostat-data/sdmx-metadata.js';
 import { upstreamOutage } from '@/services/eurostat-outage.js';
+import { foldForMatch } from '@/services/fold-for-match.js';
 import { awaitShared } from '@/services/shared-load.js';
 import { type DimensionValueIndex, fetchDimensionValueIndex } from './dimension-value-index.js';
 import { foldSearchText, occursAtWordStart } from './search-text.js';
@@ -102,7 +103,7 @@ export function searchTierOf(
   words: readonly string[],
 ): (foldedLabel: string, code: string) => SearchTier {
   const phrase = foldSearchText(words.join(' '));
-  const distinct = [...new Set(words.map((word) => word.toLowerCase()))];
+  const distinct = [...new Set(words.map(foldForMatch))];
   return (label, code) => {
     if (occursAtWordStart(label, phrase)) return 0;
     const lowerCode = code.toLowerCase();
@@ -880,7 +881,7 @@ export class EurostatCatalogueService {
   private countWithoutEachWord(
     toc: TocCache,
     texts: (SearchText | undefined)[],
-    words: Map<string, string>,
+    words: Map<string, string | undefined>,
   ): BlockingWords {
     const tokens = [...words.keys()];
     const rescued = new Map<string, Set<string>>();
@@ -892,35 +893,39 @@ export class EurostatCatalogueService {
       const text = texts[i]?.text;
       if (text === undefined) return;
       let missing: string | undefined;
-      let misses = 0;
-      for (const token of tokens) {
+      let noSingleRemoval = false;
+      for (const [token, word] of words) {
         if (text.includes(token)) {
           unmatched.delete(token);
           unchecked.delete(token);
-        } else if (++misses > 1) {
+        } else if (word === undefined || (missing !== undefined && missing !== word)) {
+          noSingleRemoval = true;
           break;
         } else {
-          missing = token;
+          missing = word;
         }
       }
-      // Past a second miss nothing is rescued; the checked words this text may hold still count.
-      if (misses > 1) {
+      // Even when no removal rescues the row, the checked words this text may hold still count.
+      if (noSingleRemoval) {
         for (const token of unmatched) if (text.includes(token)) unmatched.delete(token);
       }
-      if (misses !== 1 || missing === undefined) return;
+      if (noSingleRemoval || missing === undefined) return;
       const codes = rescued.get(missing) ?? new Set<string>();
       rescued.set(missing, codes.add(e.code));
     });
-    const wordRemovalCounts = [...words].flatMap(([token, word]) => {
-      const codes = rescued.get(token);
+    const wordRemovalCounts = [...new Set(words.values())].flatMap((word) => {
+      if (word === undefined) return [];
+      const codes = rescued.get(word);
       return codes ? [{ word, totalMatches: codes.size }] : [];
     });
-    const unmatchedWords = [...words].flatMap(([token, word]) =>
-      unmatched.has(token) ? [word] : [],
+    const unmatchedWords = new Set(
+      [...words].flatMap(([token, word]) =>
+        word !== undefined && unmatched.has(token) ? [word] : [],
+      ),
     );
     return {
       ...(wordRemovalCounts.length > 0 && { wordRemovalCounts }),
-      ...(unmatchedWords.length > 0 && { unmatchedWords }),
+      ...(unmatchedWords.size > 0 && { unmatchedWords: [...unmatchedWords] }),
       ...(unmatched.size === words.size && { allWordsUnmatched: true as const }),
       ...(unchecked.size > 0 && { unmatchedWordsPartial: true as const }),
     };
@@ -1008,13 +1013,13 @@ export class EurostatCatalogueService {
 
   /**
    * Search datasets by keyword. The query is tokenized on whitespace and every
-   * token must match (AND), case-insensitively, somewhere in a combined
+   * token must match (AND), ignoring case and accents, somewhere in a combined
    * `label + themePath + code` haystack — so concept-order and theme-named
    * queries resolve even when no single label contains the phrase verbatim.
    * Whitespace beside punctuation is removed from the haystack, never from a token,
    * so `Rev.2` finds `Rev. 2` while `R&D` and `DS-045409` keep their punctuation;
    * no query matches less than it would against the unfolded text.
-   * A query with no non-whitespace token matches nothing rather than everything.
+   * A query with no token after folding matches nothing.
    *
    * Returns datasets only (not folders), one row per code: a dataset filed under
    * several TOC branches keeps its first matching placement as the canonical
@@ -1073,9 +1078,12 @@ export class EurostatCatalogueService {
     valuesNotSearched?: ValuesNotSearched;
     wordRemovalCounts?: Array<{ totalMatches: number; word: string }>;
   }> {
+    const tokens = foldForMatch(query).split(/\s+/).filter(Boolean);
+    if (tokens.length === 0) {
+      if (cursor) throw invalidCursor();
+      return { datasets: [], totalMatches: 0 };
+    }
     const toc = await this.ensureLoaded(ctx);
-    const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
-    if (tokens.length === 0) return { datasets: [], totalMatches: 0 };
 
     /** Cursor identity: the normalized query plus the catalogue snapshot it was paged over. */
     const queryKey = tokens.join(' ');
@@ -1172,12 +1180,20 @@ export class EurostatCatalogueService {
     const undisseminatedCodes = tokens
       .filter((t) => DS_CODE_TOKEN.test(t) && !toc.codeIndex.has(t.toUpperCase()))
       .map((t) => t.toUpperCase());
-    // The typed words line up with the tokens: lowercasing neither adds nor removes whitespace.
-    const typed = query.split(/\s+/).filter(Boolean);
-    const words = new Map<string, string>();
-    tokens.forEach((token, n) => {
-      if (!words.has(token)) words.set(token, typed[n] ?? token);
-    });
+    // Fold each typed word separately so an expansion or an empty fold cannot shift
+    // the spelling used in recovery suggestions.
+    const words = new Map<string, string | undefined>();
+    const seenWords = new Set<string>();
+    for (const word of query.split(/\s+/)) {
+      const pieces = foldForMatch(word).split(/\s+/).filter(Boolean);
+      const foldedWord = pieces.join(' ');
+      if (!foldedWord || seenWords.has(foldedWord)) continue;
+      seenWords.add(foldedWord);
+      for (const token of new Set(pieces)) {
+        // Removing one typed word would still leave a token shared by two folded words.
+        words.set(token, words.has(token) ? undefined : word);
+      }
+    }
     return {
       datasets: [],
       totalMatches: 0,
