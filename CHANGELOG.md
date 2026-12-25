@@ -2,6 +2,10 @@
 
 All notable changes to this project. Each entry links to its full per-version file in [changelog/](changelog/).
 
+## [0.11.6](changelog/0.11.x/0.11.6.md) — 2026-12-25
+
+Dataset descriptions and explanatory notes, non-geo classification levels, and value-aware zero-match search hints
+
 ## [0.11.5](changelog/0.11.x/0.11.5.md) — 2026-12-10
 
 Published dataset DOIs are available in Eurostat metadata
@@ -88,7 +92,7 @@ eurostat_query_dataset stages a match past its 5,000-row inline cap onto an opti
 
 ## [0.2.0](changelog/0.2.x/0.2.0.md) — 2026-08-04 · ⚠️ Breaking
 
-Ten output fields become optional across three schemas — absent annotations are omitted, not fabricated as 0/\"\" (#30, #33); dataset_info's time valuesCount reflects real coverage (#21); its async_response is non-retryable (#31); dimension_values rejects geo_level on a non-geo dimension (#25); query_dataset normalizes empty filter arrays (#22).
+Ten output fields become optional across three schemas — absent annotations are omitted, not fabricated as 0/"" (#30, #33); dataset_info's time valuesCount reflects real coverage (#21); its async_response is non-retryable (#31); dimension_values rejects geo_level on a non-geo dimension (#25); query_dataset normalizes empty filter arrays (#22).
 
 ## [0.1.16](changelog/0.1.x/0.1.16.md) — 2026-08-03
 

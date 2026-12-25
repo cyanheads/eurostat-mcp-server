@@ -1,6 +1,6 @@
 # eurostat-mcp-server - Directory Structure
 
-Generated on: 2026-12-10 14:15:39
+Generated on: 2026-12-25 09:10:49
 
 ```text
 eurostat-mcp-server/
@@ -235,6 +235,7 @@ eurostat-mcp-server/
 │   │   │   └── metabase-excerpt.tsv
 │   │   ├── dimension-values/
 │   │   │   ├── avia-par-de-airp-pr.json
+│   │   │   ├── classification-levels.ts
 │   │   │   ├── demo-r-pjangrp3-geo-nuts3.json
 │   │   │   ├── ds-045409-product-2204-excerpt.json
 │   │   │   ├── ds-045409-product-excerpt.json
@@ -257,6 +258,7 @@ eurostat-mcp-server/
 │   │   ├── earn-ses-annual-de-2020.json
 │   │   ├── ert-bil-eur-d-usd-2022-06-15.json
 │   │   ├── ert-bil-eur-d-usd-no-period.json
+│   │   ├── eurostat-sdmx-descriptions.ts
 │   │   ├── eurostat-sdmx-metadata.ts
 │   │   ├── hlth-cd-apr-f-dot-i-prvt.json
 │   │   ├── hlth-cd-apr-fi-prev.json
@@ -366,6 +368,7 @@ eurostat-mcp-server/
 ├── server.json
 ├── tsconfig.build.json
 ├── tsconfig.json
+├── tsconfig.scripts.json
 └── vitest.config.ts
 ```
 
