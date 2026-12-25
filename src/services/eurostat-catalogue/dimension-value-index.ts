@@ -127,6 +127,45 @@ export class DimensionValueIndex {
   }
 
   /**
+   * Bitmask of indices `k` in `needMask` (bit `k` set, up to 31 flag sets) for which some
+   * value of `dataset` has a label `flagSets[k]` marks. Stops as soon as every needed bit
+   * is matched, in at most one scan of `dataset`'s values.
+   */
+  matchedMask(
+    dataset: number,
+    flagSets: readonly (Uint8Array | undefined)[],
+    needMask: number,
+  ): number {
+    let remaining = 0;
+    for (let k = 0; k < flagSets.length; k++) {
+      const bit = 1 << k;
+      if ((needMask & bit) !== 0 && flagSets[k] !== undefined) remaining |= bit;
+    }
+    if (remaining === 0) return 0;
+
+    const { datasetStart, datasetValues, valueLabel } = this.parts;
+    let matched = 0;
+    for (
+      let at = datasetStart[dataset] as number, end = datasetStart[dataset + 1] as number;
+      at < end;
+      at++
+    ) {
+      const label = valueLabel[datasetValues[at] as number] as number;
+      if (label < 0) continue;
+      for (let rest = remaining; rest !== 0; rest &= rest - 1) {
+        const bit = rest & -rest;
+        const k = 31 - Math.clz32(bit);
+        if ((flagSets[k] as Uint8Array)[label] === 1) {
+          matched |= bit;
+          remaining &= ~bit;
+        }
+      }
+      if (remaining === 0) break;
+    }
+    return matched;
+  }
+
+  /**
    * The values of `dataset` whose label any of `flagSets` marks: those marked by the most
    * flag sets first, so a value carrying every word leads the ones carrying one of them,
    * then metabase order.

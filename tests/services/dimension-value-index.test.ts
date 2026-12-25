@@ -347,6 +347,36 @@ describe('labelsAtWordStart', () => {
       'C3101',
     ]);
   });
+
+  it('reports which needed flag sets match any value of a dataset in one bitmask pass (#123)', async () => {
+    const index = await build(`${METABASE}only_unlabelled\tno_codelist\tX\n`, CODELISTS);
+    const flagSets = ['pharmacists', 'poland', 'kitchen', 'furniture', 'zqxw'].map((word) =>
+      index.labelsAtWordStart(word),
+    );
+    expect(flagSets[4]).toBeUndefined();
+
+    const prs2 = index.datasetOf('hlth_rs_prs2') as number;
+    const hicp = index.datasetOf('prc_hicp_ct') as number;
+    const grd2 = index.datasetOf('hlth_rs_grd2') as number;
+    const unlabelled = index.datasetOf('only_unlabelled') as number;
+
+    // hlth_rs_prs2 has pharmacists (bit 0) and poland (bit 1), neither kitchen nor furniture.
+    expect(index.matchedMask(prs2, flagSets, 0b11111)).toBe(0b00011);
+    // Bits outside needMask are never checked or returned.
+    expect(index.matchedMask(prs2, flagSets, 0b00001)).toBe(0b00001);
+    expect(index.matchedMask(prs2, flagSets, 0b01100)).toBe(0);
+    expect(index.matchedMask(prs2, flagSets, 0)).toBe(0);
+
+    // prc_hicp_ct matches poland (bit 1), kitchen (bit 2), and furniture (bit 3) across separate values.
+    expect(index.matchedMask(hicp, flagSets, 0b11111)).toBe(0b01110);
+    expect(index.matchedMask(hicp, flagSets, 0b01100)).toBe(0b01100);
+
+    // hlth_rs_grd2 has pharmacists (bit 0) only.
+    expect(index.matchedMask(grd2, flagSets, 0b11111)).toBe(0b00001);
+
+    // A dataset whose values all lack English labels matches nothing.
+    expect(index.matchedMask(unlabelled, flagSets, 0b11111)).toBe(0);
+  });
 });
 
 describe('fetchDimensionValueIndex', () => {

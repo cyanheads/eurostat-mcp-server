@@ -141,6 +141,7 @@ interface BlockingWords {
   allWordsUnmatched?: true;
   unmatchedWords?: string[];
   unmatchedWordsPartial?: true;
+  valuesSearched?: true;
   wordRemovalCounts?: Array<{ totalMatches: number; word: string }>;
 }
 
@@ -874,15 +875,33 @@ export class EurostatCatalogueService {
    * word, and a code counts once per word whichever placement rescued it — so each count
    * equals the `totalMatches` of the same search without that word.
    *
-   * `unmatchedWords` is drawn from the first {@link MAX_UNMATCHED_WORD_CHECKS} distinct
-   * words. `unmatchedWordsPartial` is set when a word past them is held by no text the pass
-   * read, so it may be one no dataset carries.
+   * When `valueSearch` is provided (the value-label pass ran, so `words.size <=
+   * MAX_VALUE_SEARCH_WORDS`), the pass also evaluates dimension value labels via
+   * {@link DimensionValueIndex.matchedMask}: a word's removal count keeps its catalogue
+   * count whenever positive and otherwise uses its value-pass TOC dataset count, and a
+   * word is unmatched only when no TOC dataset matches it in catalogue text or value
+   * labels. Otherwise, `unmatchedWords` is drawn from the first
+   * {@link MAX_UNMATCHED_WORD_CHECKS} distinct words and `unmatchedWordsPartial` flags a
+   * later word held by no text the pass read.
    */
   private countWithoutEachWord(
     toc: TocCache,
     texts: (SearchText | undefined)[],
     words: Map<string, string | undefined>,
+    valueSearch?: {
+      index: DimensionValueIndex;
+      marksByToken: Map<string, Uint8Array | undefined>;
+    },
   ): BlockingWords {
+    if (valueSearch) {
+      return this.countWithoutEachWordWithValues(
+        toc,
+        texts,
+        words,
+        valueSearch.index,
+        valueSearch.marksByToken,
+      );
+    }
     const tokens = [...words.keys()];
     const rescued = new Map<string, Set<string>>();
     /** The words checked against every text, while no text read so far holds them. */
@@ -932,6 +951,112 @@ export class EurostatCatalogueService {
   }
 
   /**
+   * Single-pass bitmask evaluation for `countWithoutEachWord` when the dimension value
+   * index ran (`words.size <= MAX_VALUE_SEARCH_WORDS`, so every distinct token fits in one
+   * bit and all words sit within {@link MAX_UNMATCHED_WORD_CHECKS}). Reuses per-token
+   * `labelsAtWordStart` marks from {@link searchValues} and caches value-label match bits
+   * per metabase dataset across multi-placement TOC entries.
+   */
+  private countWithoutEachWordWithValues(
+    toc: TocCache,
+    texts: (SearchText | undefined)[],
+    words: Map<string, string | undefined>,
+    index: DimensionValueIndex,
+    marksByToken: Map<string, Uint8Array | undefined>,
+  ): BlockingWords {
+    const tokens = [...words.keys()];
+    const wordOfToken = tokens.map((token) => words.get(token));
+    const flagSets = tokens.map((token) => {
+      if (!marksByToken.has(token)) marksByToken.set(token, index.labelsAtWordStart(token));
+      return marksByToken.get(token);
+    });
+    const allMask = (1 << tokens.length) - 1;
+    let hasAnyFlagMask = 0;
+    for (let k = 0; k < flagSets.length; k++) {
+      if (flagSets[k] !== undefined) hasAnyFlagMask |= 1 << k;
+    }
+
+    const singleWordOf = (mask: number): string | undefined => {
+      let missing: string | undefined;
+      for (let rest = mask; rest !== 0; rest &= rest - 1) {
+        const word = wordOfToken[31 - Math.clz32(rest & -rest)];
+        if (word === undefined || (missing !== undefined && missing !== word)) return undefined;
+        missing = word;
+      }
+      return missing;
+    };
+
+    const catRescued = new Map<string, Set<string>>();
+    const valRescued = new Map<string, Set<string>>();
+    const addRescued = (target: Map<string, Set<string>>, word: string, code: string) => {
+      const codes = target.get(word) ?? new Set<string>();
+      target.set(word, codes.add(code));
+    };
+
+    const datasetCount = index.size.datasets;
+    const valChecked = new Uint32Array(datasetCount);
+    const valMatched = new Uint32Array(datasetCount);
+    let unmatchedMask = allMask;
+
+    toc.entries.forEach((e, i) => {
+      const text = texts[i]?.text;
+      if (text === undefined) return;
+
+      let catMask = 0;
+      for (let k = 0; k < tokens.length; k++) {
+        if (text.includes(tokens[k] as string)) catMask |= 1 << k;
+      }
+      unmatchedMask &= ~catMask;
+
+      const catWord = singleWordOf(allMask & ~catMask);
+      if (catWord !== undefined) addRescued(catRescued, catWord, e.code);
+
+      const dataset = index.datasetOf(e.code);
+      if (dataset === undefined) return;
+
+      const wantMask = hasAnyFlagMask & ~catMask;
+      if (wantMask === 0) return;
+
+      const impossibleMask = allMask & ~(catMask | hasAnyFlagMask);
+      const canRescue = impossibleMask === 0 || singleWordOf(impossibleMask) !== undefined;
+      const needMask = canRescue ? wantMask : wantMask & unmatchedMask;
+      if (needMask === 0) return;
+
+      const checked = valChecked[dataset] as number;
+      const toCheck = needMask & ~checked;
+      if (toCheck !== 0) {
+        const found = index.matchedMask(dataset, flagSets, toCheck);
+        valChecked[dataset] = checked | toCheck;
+        valMatched[dataset] = (valMatched[dataset] as number) | found;
+      }
+      const valMask = valMatched[dataset] as number;
+      unmatchedMask &= ~valMask;
+
+      if (!canRescue) return;
+      const valWord = singleWordOf(allMask & ~(catMask | valMask));
+      if (valWord !== undefined) addRescued(valRescued, valWord, e.code);
+    });
+
+    const wordRemovalCounts = [...new Set(words.values())].flatMap((word) => {
+      if (word === undefined) return [];
+      const codes = catRescued.get(word) ?? valRescued.get(word);
+      return codes ? [{ word, totalMatches: codes.size }] : [];
+    });
+    const unmatchedWords = new Set(
+      tokens.flatMap((_, k) => {
+        const word = wordOfToken[k];
+        return word !== undefined && (unmatchedMask & (1 << k)) !== 0 ? [word] : [];
+      }),
+    );
+    return {
+      valuesSearched: true,
+      ...(wordRemovalCounts.length > 0 && { wordRemovalCounts }),
+      ...(unmatchedWords.size > 0 && { unmatchedWords: [...unmatchedWords] }),
+      ...(unmatchedMask === allMask && { allWordsUnmatched: true as const }),
+    };
+  }
+
+  /**
    * The datasets a query that matched no catalogue text finds when a word may also occur
    * at a word start of the English label of a value the metabase lists for the dataset.
    * Every word must still be found, in the dataset's own text or in a value's label. Each
@@ -941,7 +1066,8 @@ export class EurostatCatalogueService {
    * carries all of those words; then {@link searchTierOf} over the tokens the dataset's text
    * holds, in query order; then TOC order. `marks` holds, for each word found through
    * values, which labels carry it. `words` are the query's distinct tokens, at most
-   * {@link MAX_VALUE_SEARCH_WORDS}.
+   * {@link MAX_VALUE_SEARCH_WORDS}; `marksByToken` caches `labelsAtWordStart` results for
+   * reuse by {@link countWithoutEachWord} when this pass finds nothing.
    */
   private searchValues(
     index: DimensionValueIndex,
@@ -949,8 +1075,8 @@ export class EurostatCatalogueService {
     texts: (SearchText | undefined)[],
     tokens: string[],
     words: string[],
+    marksByToken: Map<string, Uint8Array | undefined>,
   ): Array<ValueRow & { marks: Uint8Array[] }> {
-    const marksOf = new Map<number, Uint8Array | undefined>();
     let live: ValueRow[] = [];
     toc.entries.forEach((e, i) => {
       const dataset = texts[i] && index.datasetOf(e.code);
@@ -963,8 +1089,8 @@ export class EurostatCatalogueService {
         if (texts[row.i]?.text.includes(word)) return true;
         let has = found.get(row.dataset);
         if (has === undefined) {
-          if (!marksOf.has(k)) marksOf.set(k, index.labelsAtWordStart(word));
-          const marks = marksOf.get(k);
+          if (!marksByToken.has(word)) marksByToken.set(word, index.labelsAtWordStart(word));
+          const marks = marksByToken.get(word);
           has = marks !== undefined && index.hasValue(row.dataset, marks);
           found.set(row.dataset, has);
         }
@@ -984,8 +1110,8 @@ export class EurostatCatalogueService {
     const tierOfThrough = new Map<number, ReturnType<typeof searchTierOf>>();
     return [...best.values()]
       .map((row) => {
-        const marks = words.flatMap((_, k) =>
-          row.through & (1 << k) ? [marksOf.get(k) as Uint8Array] : [],
+        const marks = words.flatMap((word, k) =>
+          row.through & (1 << k) ? [marksByToken.get(word) as Uint8Array] : [],
         );
         let tierOf = tierOfThrough.get(row.through);
         if (!tierOf) {
@@ -1051,10 +1177,11 @@ export class EurostatCatalogueService {
    * (`undisseminatedCodes`), so the caller can be told the collection is not
    * disseminated rather than to broaden the search, and — for two or more distinct
    * words — each word whose removal alone finds matches (`wordRemovalCounts`) and each
-   * word no dataset's search text contains (`unmatchedWords`, as first typed), with
-   * `allWordsUnmatched` when that is every word. `unmatchedWords` reads the first
-   * {@link MAX_UNMATCHED_WORD_CHECKS} distinct words; `unmatchedWordsPartial` flags a query
-   * with a later word that may be one no dataset carries. `comextListMissing` flags that the
+   * word no dataset matches (`unmatchedWords`, as first typed), with `allWordsUnmatched`
+   * when that is every word, and `valuesSearched` when the dimension value pass ran and
+   * participated in those checks. Without the value pass, `unmatchedWords` reads the first
+   * {@link MAX_UNMATCHED_WORD_CHECKS} distinct words and `unmatchedWordsPartial` flags a
+   * later word that may be one no dataset carries. `comextListMissing` flags that the
    * Comext list is not merged right now, so the `DS-*` collections were not searched and
    * absence from that list proves nothing; `catalogueLoadedAt` marks a catalogue a
    * failed refresh could not replace.
@@ -1076,6 +1203,7 @@ export class EurostatCatalogueService {
     unmatchedWords?: string[];
     unmatchedWordsPartial?: true;
     valuesNotSearched?: ValuesNotSearched;
+    valuesSearched?: true;
     wordRemovalCounts?: Array<{ totalMatches: number; word: string }>;
   }> {
     const tokens = foldForMatch(query).split(/\s+/).filter(Boolean);
@@ -1161,18 +1289,27 @@ export class EurostatCatalogueService {
     if (cursor && (walkedValueIndex === undefined || walkedValueIndex !== index?.loadedAt)) {
       throw invalidCursor();
     }
-    if (index && !valuesNotSearched) {
-      const rows = this.searchValues(index, toc, texts, tokens, distinct);
+    const marksByToken = new Map<string, Uint8Array | undefined>();
+    const valueSearch = index && !valuesNotSearched ? { index, marksByToken } : undefined;
+    if (valueSearch) {
+      const rows = this.searchValues(
+        valueSearch.index,
+        toc,
+        texts,
+        tokens,
+        distinct,
+        valueSearch.marksByToken,
+      );
       if (rows.length > 0) {
         return {
           datasets: rows.slice(offset, offset + pageSize).map(({ dataset, i, marks }) => ({
             ...this.toDatasetResult(toc.entries, toc.entries[i] as TocEntry, i),
-            matchedValues: index.valuesMarked(dataset, marks),
+            matchedValues: valueSearch.index.valuesMarked(dataset, marks),
           })),
           totalMatches: rows.length,
           matchedThroughValues: true,
           ...sources,
-          ...nextCursor(rows.length, index.loadedAt),
+          ...nextCursor(rows.length, valueSearch.index.loadedAt),
         };
       }
     }
@@ -1198,7 +1335,9 @@ export class EurostatCatalogueService {
       datasets: [],
       totalMatches: 0,
       ...(undisseminatedCodes.length > 0 && { undisseminatedCodes }),
-      ...(words.size > 1 && this.countWithoutEachWord(toc, texts, words)),
+      ...(seenWords.size > 1 &&
+        words.size > 1 &&
+        this.countWithoutEachWord(toc, texts, words, valueSearch)),
       ...(valuesNotSearched && { valuesNotSearched }),
       ...sources,
     };

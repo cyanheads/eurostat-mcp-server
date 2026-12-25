@@ -1826,9 +1826,203 @@ describe('EurostatCatalogueService — dimension value labels when no catalogue 
         ...today,
         valuesNotSearched: 'index_unavailable',
       });
-      // A pass over the loaded index that finds nothing leaves the result as it was.
-      expect(await search(loaded, query)).toEqual(today);
     }
+    // Single-word zero-match and catalogue-rescued queries keep their counts; 2+ word queries
+    // against a loaded index now mark valuesSearched and reflect value-label matches (#123).
+    expect(await search(loaded, 'zqxw')).toEqual({ datasets: [], totalMatches: 0 });
+    expect(await search(loaded, 'personnel zqxw')).toEqual({
+      datasets: [],
+      totalMatches: 0,
+      unmatchedWords: ['zqxw'],
+      wordRemovalCounts: [{ word: 'zqxw', totalMatches: 3 }],
+      valuesSearched: true,
+    });
+    expect(await search(loaded, 'pharmacists zqxw')).toEqual({
+      datasets: [],
+      totalMatches: 0,
+      unmatchedWords: ['zqxw'],
+      wordRemovalCounts: [{ word: 'zqxw', totalMatches: 5 }],
+      valuesSearched: true,
+    });
+    expect(await search(loaded, 'DS-056120 pharmacists')).toEqual({
+      datasets: [],
+      totalMatches: 0,
+      undisseminatedCodes: ['DS-056120'],
+      unmatchedWords: ['DS-056120'],
+      wordRemovalCounts: [{ word: 'DS-056120', totalMatches: 5 }],
+      valuesSearched: true,
+    });
+  });
+
+  it('uses value-label removal counts when catalogue text has 0 matches, and keeps catalogue counts when > 0 (#123)', async () => {
+    const svc = await ready();
+    // "GDP" matches 2 TOC datasets by catalogue text (nama_10_gdp + namq_10_fcs's second
+    // placement) and 3 if value labels (gov_10dd_edpt1) were counted — catalogue count (2) must win.
+    // "pharmacists" matches 0 by catalogue text and 5 via value labels.
+    expect(await search(svc, 'GDP pharmacists')).toEqual({
+      datasets: [],
+      totalMatches: 0,
+      wordRemovalCounts: [
+        { word: 'GDP', totalMatches: 5 },
+        { word: 'pharmacists', totalMatches: 2 },
+      ],
+      valuesSearched: true,
+    });
+    // Multi-placement deduplication: namq_10_fcs is listed twice in TOC (only placement 2 has "GDP").
+    // Removing "zqxw" leaves "GDP Poland", which matches 3 unique TOC datasets through values.
+    expect(await search(svc, 'GDP Poland zqxw')).toEqual({
+      datasets: [],
+      totalMatches: 0,
+      unmatchedWords: ['zqxw'],
+      wordRemovalCounts: [{ word: 'zqxw', totalMatches: 3 }],
+      valuesSearched: true,
+    });
+    // Exact equality with searching without each reported word.
+    for (const query of [
+      'GDP pharmacists',
+      'GDP Poland zqxw',
+      'pharmacists production',
+      'pharmacists zqxw',
+      'Zürich zqxw',
+    ]) {
+      const res = await search(svc, query);
+      expect(res.wordRemovalCounts?.length, query).toBeGreaterThan(0);
+      for (const { word, totalMatches } of res.wordRemovalCounts ?? []) {
+        const without = query
+          .split(' ')
+          .filter((w) => w !== word)
+          .join(' ');
+        expect((await search(svc, without)).totalMatches, `${query} without ${word}`).toBe(
+          totalMatches,
+        );
+      }
+    }
+  });
+
+  it('excludes value-matched TOC words from unmatchedWords, while keeping orphan metabase words unmatched (#123)', async () => {
+    const metabaseWithOrphan = [
+      METABASE,
+      'orphan_only_in_metabase\tmed_spec\tPHARM',
+      'orphan_only_in_metabase\tmed_spec\tORPH',
+    ].join('\n');
+    const codelistsWithOrphan = CODELIST_XML.replace(
+      '<s:Codelist id="MED_SPEC">',
+      '<s:Codelist id="MED_SPEC"><s:Code id="ORPH"><c:Name xml:lang="en">Orphanterm</c:Name></s:Code>',
+    );
+    const index = await buildDimensionValueIndex(
+      oneChunk(metabaseWithOrphan),
+      oneChunk(codelistsWithOrphan),
+    );
+    const svc = await serviceWith({ index });
+
+    // Orphan dataset holding PHARM does NOT inflate TOC removal count (stays 5, not 6).
+    expect(await search(svc, 'pharmacists zqxw')).toEqual({
+      datasets: [],
+      totalMatches: 0,
+      unmatchedWords: ['zqxw'],
+      wordRemovalCounts: [{ word: 'zqxw', totalMatches: 5 }],
+      valuesSearched: true,
+    });
+    // "pharmacists" matches TOC value labels, so only zqxw and qjxv are unmatched (not allWordsUnmatched).
+    expect(await search(svc, 'pharmacists zqxw qjxv')).toEqual({
+      datasets: [],
+      totalMatches: 0,
+      unmatchedWords: ['zqxw', 'qjxv'],
+      valuesSearched: true,
+    });
+    // All words truly unmatched keeps allWordsUnmatched: true.
+    expect(await search(svc, 'zqxw qjxv')).toEqual({
+      datasets: [],
+      totalMatches: 0,
+      unmatchedWords: ['zqxw', 'qjxv'],
+      allWordsUnmatched: true,
+      valuesSearched: true,
+    });
+    // DS-056120 + value-matched word + catalogue-matched word that never co-occur: only DS-056120 is unmatched.
+    expect(await search(svc, 'DS-056120 pharmacists production')).toEqual({
+      datasets: [],
+      totalMatches: 0,
+      undisseminatedCodes: ['DS-056120'],
+      unmatchedWords: ['DS-056120'],
+      valuesSearched: true,
+    });
+    // Word matching ONLY a metabase dataset absent from TOC stays unmatched and rescues nothing.
+    expect(await search(svc, 'orphanterm zqxw')).toEqual({
+      datasets: [],
+      totalMatches: 0,
+      unmatchedWords: ['orphanterm', 'zqxw'],
+      allWordsUnmatched: true,
+      valuesSearched: true,
+    });
+    expect(await search(svc, 'orphanterm zqxw qjxv')).toEqual({
+      datasets: [],
+      totalMatches: 0,
+      unmatchedWords: ['orphanterm', 'zqxw', 'qjxv'],
+      allWordsUnmatched: true,
+      valuesSearched: true,
+    });
+    // All words match some TOC dataset (via catalogue or values), no single removal rescues: no unmatchedWords.
+    expect(await search(svc, 'pharmacists essex production')).toEqual({
+      datasets: [],
+      totalMatches: 0,
+      valuesSearched: true,
+    });
+  });
+
+  it('preserves repeated words, punctuation, NFKD multi-token, shared tokens, comextListMissing, and mark sharing (#123)', async () => {
+    const index = await valueIndex();
+    const scanSpy = vi.spyOn(index, 'labelsAtWordStart');
+    const svc = await serviceWith({ index });
+
+    // Repeated words deduplicated as first typed; labelsAtWordStart runs at most once per distinct token.
+    scanSpy.mockClear();
+    expect(await search(svc, 'Pharmacists pharmacists ZQXW zqxw')).toEqual({
+      datasets: [],
+      totalMatches: 0,
+      unmatchedWords: ['ZQXW'],
+      wordRemovalCounts: [{ word: 'ZQXW', totalMatches: 5 }],
+      valuesSearched: true,
+    });
+    const scannedTokens = scanSpy.mock.calls.map(([token]) => token);
+    expect(new Set(scannedTokens).size).toBe(scannedTokens.length);
+
+    // Punctuated token does not match "Pharmacists" and is reported as unmatched.
+    expect(await search(svc, 'health pharmacists, production')).toEqual({
+      datasets: [],
+      totalMatches: 0,
+      unmatchedWords: ['pharmacists,'],
+      valuesSearched: true,
+    });
+
+    // NFKD multi-token word: removing "ﷺ" drops all 4 of its tokens and rescues 5 pharmacist datasets.
+    expect(await search(svc, 'pharmacists ﷺ')).toEqual({
+      datasets: [],
+      totalMatches: 0,
+      unmatchedWords: ['ﷺ'],
+      wordRemovalCounts: [{ word: 'ﷺ', totalMatches: 5 }],
+      valuesSearched: true,
+    });
+    // Shared NFKD token ("الله" has word === undefined): neither removal rescues.
+    expect(await search(svc, 'pharmacists ﷺ الله')).toEqual({
+      datasets: [],
+      totalMatches: 0,
+      unmatchedWords: ['ﷺ'],
+      valuesSearched: true,
+    });
+    // Single NFKD multi-token word alone is a 1-word query: no removal counts or unmatchedWords.
+    expect(await search(svc, 'ﷺ')).toEqual({ datasets: [], totalMatches: 0 });
+
+    // comextListMissing keeps positive value-pass removal counts alongside the flag.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (svc as any).cache.comextRetryAt = Date.now() + 60_000;
+    expect(await search(svc, 'pharmacists zqxw')).toEqual({
+      datasets: [],
+      totalMatches: 0,
+      comextListMissing: true,
+      unmatchedWords: ['zqxw'],
+      wordRemovalCounts: [{ word: 'zqxw', totalMatches: 5 }],
+      valuesSearched: true,
+    });
   });
 
   it(`skips the pass past ${MAX_VALUE_SEARCH_WORDS} distinct words, a repeated word counted once`, async () => {

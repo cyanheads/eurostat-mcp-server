@@ -990,4 +990,100 @@ describe('eurostatSearchDatasets — dimension value labels (#103)', () => {
     expect(errorOf(miss).data).toMatchObject({ reason: 'no_match', recovery: { hint } });
     expect(textOf(miss)).toContain(`Recovery: ${hint}`);
   });
+
+  it.each<[string, Found, string]>([
+    [
+      'HICP flash, estimate',
+      { unmatchedWords: ['flash,'], valuesSearched: true },
+      '"flash," matches no dataset label, theme breadcrumb, code, or dimension value label. Search again without it.',
+    ],
+    [
+      'flash zqxwvplk qjxvbnmw',
+      { unmatchedWords: ['zqxwvplk', 'qjxvbnmw'], valuesSearched: true },
+      '"zqxwvplk" and "qjxvbnmw" match no dataset label, theme breadcrumb, code, or dimension value label. Search again without them.',
+    ],
+    [
+      'zqxwvplk qjxvbnmw',
+      { unmatchedWords: ['zqxwvplk', 'qjxvbnmw'], allWordsUnmatched: true, valuesSearched: true },
+      `"zqxwvplk" and "qjxvbnmw" match no dataset label, theme breadcrumb, code, or dimension value label. ${BROADER}`,
+    ],
+    [
+      'DS-056120 flash estimate',
+      {
+        undisseminatedCodes: ['DS-056120'],
+        unmatchedWords: ['DS-056120'],
+        valuesSearched: true,
+      },
+      'Broadening will not find DS-056120: a collection on neither list is not disseminated. Search for its subject instead — "prodcom" or "CN8", for example — to find the DS-* collections Eurostat does disseminate. "DS-056120" matches no dataset label, theme breadcrumb, code, or dimension value label. Search again without it.',
+    ],
+    [
+      'prodcom flash zqxwvplk',
+      {
+        comextListMissing: true,
+        unmatchedWords: ['prodcom', 'zqxwvplk'],
+        valuesSearched: true,
+      },
+      `${COMEXT_UNSEARCHED} ${BROADER}`,
+    ],
+    [
+      'flash zqxwvplk',
+      {
+        comextListMissing: true,
+        unmatchedWords: ['zqxwvplk'],
+        wordRemovalCounts: [{ word: 'zqxw', totalMatches: 2 }],
+        valuesSearched: true,
+      },
+      `${COMEXT_UNSEARCHED} Without "zqxw": 2 matches. Search again without one of those words to see its matches.`,
+    ],
+  ])(
+    'includes dimension value label in the dead-word hint for "%s" when valuesSearched is set (#123)',
+    async (query, found, expectedHint) => {
+      serve({ datasets: [], totalMatches: 0, ...found });
+      const result = await run(query);
+      expect(errorOf(result).data.recovery.hint).toBe(expectedHint);
+      expect(textOf(result)).toContain(`Recovery: ${escapeMarkdownInline(expectedHint)}`);
+    },
+  );
+
+  it('surfaces value-aware removal counts and dead-word hints through the real service on both surfaces (#123)', async () => {
+    const index = await buildDimensionValueIndex(
+      oneChunk(
+        [
+          'hlth_rs_grd2\tmed_spec\tDENT',
+          'hlth_rs_prs2\tmed_spec\tPHARM',
+          'hlth_rs_prs2\tmed_spec\tPHYSIO',
+        ].join('\n'),
+      ),
+      oneChunk(
+        '<?xml version="1.0" encoding="UTF-8"?><m:Structure><m:Structures><s:Codelists><s:Codelist id="MED_SPEC"><s:Code id="DENT"><c:Name xml:lang="en">Dentists</c:Name></s:Code><s:Code id="PHARM"><c:Name xml:lang="en">Pharmacists</c:Name></s:Code><s:Code id="PHYSIO"><c:Name xml:lang="en">Physiotherapists</c:Name></s:Code></s:Codelist></s:Codelists></m:Structures></m:Structure>',
+      ),
+    );
+    await realService({ index });
+
+    const rescued = await run('pharmacists zqxw');
+    const rescuedHint =
+      'Without "zqxw": 1 match. Search again without one of those words to see its matches.';
+    expect(errorOf(rescued).data).toMatchObject({
+      reason: 'no_match',
+      recovery: { hint: rescuedHint },
+    });
+    expect(textOf(rescued)).toContain(`Recovery: ${rescuedHint}`);
+
+    const partialDead = await run('pharmacists zqxw qjxv');
+    const partialHint =
+      '"zqxw" and "qjxv" match no dataset label, theme breadcrumb, code, or dimension value label. Search again without them.';
+    expect(errorOf(partialDead).data).toMatchObject({
+      reason: 'no_match',
+      recovery: { hint: partialHint },
+    });
+    expect(textOf(partialDead)).toContain(`Recovery: ${partialHint}`);
+
+    const allDead = await run('zqxw qjxv');
+    const allDeadHint = `"zqxw" and "qjxv" match no dataset label, theme breadcrumb, code, or dimension value label. ${BROADER}`;
+    expect(errorOf(allDead).data).toMatchObject({
+      reason: 'no_match',
+      recovery: { hint: allDeadHint },
+    });
+    expect(textOf(allDead)).toContain(`Recovery: ${allDeadHint}`);
+  });
 });

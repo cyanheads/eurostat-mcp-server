@@ -37,10 +37,11 @@ const VALUES_NOT_SEARCHED: Record<ValuesNotSearched, string> = {
  * The `no_match` recovery: first what the catalogue could not answer for (the unmerged
  * Comext list, or a DS-* code no source lists), then the expired copy a failed refresh
  * left in service, then each word whose removal alone finds matches — or, when none
- * does, the words no dataset carries, unless the unmerged Comext list leaves that
- * unproven, and that only the first words were read for them when a later one may be
- * such a word — and the broaden hint only when neither a count, a word left to search,
- * nor a code points elsewhere. Last, that dimension value labels were not searched.
+ * does, the words no dataset carries (including dimension value labels when
+ * `valuesSearched` is set), unless the unmerged Comext list leaves that unproven, and
+ * that only the first words were read for them when a later one may be such a word — and
+ * the broaden hint only when neither a count, a word left to search, nor a code points
+ * elsewhere. Last, that dimension value labels were not searched.
  */
 function noMatchHint({
   allWordsUnmatched,
@@ -50,6 +51,7 @@ function noMatchHint({
   unmatchedWords,
   unmatchedWordsPartial,
   valuesNotSearched,
+  valuesSearched,
   wordRemovalCounts,
 }: {
   allWordsUnmatched?: true;
@@ -59,6 +61,7 @@ function noMatchHint({
   unmatchedWords?: string[];
   unmatchedWordsPartial?: true;
   valuesNotSearched?: ValuesNotSearched;
+  valuesSearched?: true;
   wordRemovalCounts?: Array<{ totalMatches: number; word: string }>;
 }): string {
   const codes = undisseminatedCodes?.join(', ');
@@ -90,9 +93,10 @@ function noMatchHint({
     const one = dead?.length === 1;
     if (dead?.length) {
       const named = one ? dead[0] : `${dead.slice(0, -1).join(', ')} and ${dead.at(-1)}`;
-      hint.push(
-        `${named} ${one ? 'matches' : 'match'} no dataset label, theme breadcrumb, or code.`,
-      );
+      const places = valuesSearched
+        ? 'dataset label, theme breadcrumb, code, or dimension value label'
+        : 'dataset label, theme breadcrumb, or code';
+      hint.push(`${named} ${one ? 'matches' : 'match'} no ${places}.`);
     }
     if (unmatchedWordsPartial && !comextListMissing) hint.push(UNMATCHED_WORDS_PARTIAL);
     if (dead?.length && !allWordsUnmatched)
