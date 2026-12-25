@@ -4,7 +4,7 @@ description: Use with eurostat_* tools to compare countries or regions, analyse 
 license: Apache-2.0
 metadata:
   author: "cyanheads"
-  version: "1.4.0"
+  version: "1.5.0"
 ---
 
 ## Scope
@@ -28,6 +28,7 @@ Keep codes as identifiers and labels as display text. Resolve codes within the c
 
 ## Gates
 
+- Before querying or reporting a dataset as current, inspect description and notes returned by eurostat_get_dataset_info: discontinued or replaced collections (such as ECOICOP ver. 1 HICP datasets) name their successor and explanatory notes there, not in search results.
 - Before comparing observations, fix the statistical measure and every dimension that could change its meaning: unit, frequency, geography and any indicator, adjustment, demographic or classification breakdown present in the dataset. Inspect the labels rather than guessing a code from its abbreviation.
 - Before interpreting a GDP comparison, distinguish economic size, per-inhabitant values and price-adjusted comparisons. For comparisons across countries, PPS removes price-level differences; changes in current-price PPS values are not automatically real growth. Consult [Eurostat's PPP guidance](https://ec.europa.eu/eurostat/en/web/purchasing-power-parities/information-data) when choosing the measure.
 - Before a regional time-series comparison, establish the NUTS classification used by the data. A matching code or label alone does not establish unchanged boundaries. Eurostat revises NUTS and historical reconstruction depends on feasibility; consult [NUTS history and changes](https://ec.europa.eu/eurostat/en/web/nuts/history) and the dataset metadata when classifications differ. This server does not supply a concordance operation.
@@ -44,7 +45,7 @@ Keep codes as identifiers and labels as display text. Resolve codes within the c
 
 eurostat_search_datasets needs every word somewhere in a dataset's label, theme breadcrumb or code, in any order, so "business demography NUTS 3" resolves without naming the label verbatim; search ignores case, accents, and spacing beside catalogue punctuation ("2015=100" finds "2015 = 100"). When no dataset holds every word, a missing word can match the start of a word in a dimension value's label: "pharmacist" finds "Pharmacists" (med_spec=PHARM), "sex" does not find "Essex". Those rows carry matchedValues, whose codes are filter values for eurostat_query_dataset.
 
-Within a dataset, eurostat_get_dimension_values filter matches substrings of a value's code and label together, ignoring accents ("palma frankfurt" finds DE_EDDF_ES_LEPA, "zurich" finds Zürich), and code_prefix lists the codes under a parent ("2204" on a CN list returns that heading and the codes beneath it). An aggregate outside the code tree, such as COICOP ELC_GAS or NRG, shares no parent's prefix: find it with filter.
+Within a dataset, eurostat_get_dimension_values filter matches substrings of a value's code and label together, ignoring accents ("palma frankfurt" finds DE_EDDF_ES_LEPA, "zurich" finds Zürich), code_prefix lists the codes under a parent ("2204" on a CN list returns that heading and the codes beneath it), and level filters non-geo classifications carrying SDMX LEVEL annotations case-insensitively (e.g. level ["1"] for ECOICOP divisions or NACE sections, ["0"] for individual citizenships without AGG/OTH). An aggregate outside the code tree, such as COICOP ELC_GAS or NRG, shares no parent's prefix: find it with filter or level.
 
 ### Compare countries or regions
 
@@ -66,7 +67,7 @@ Use eurostat_query_dataset for a filtered slice and eurostat_download_dataset fo
 
 When a call stages observations, the response carries canvasId and tableName. Call eurostat_dataframe_describe with that identifier as canvas_id for the staged table and column names before writing SQL, then eurostat_dataframe_query with a read-only query. Pass the same canvas_id back to a staging call to place further results beside the first; the tables expire with the canvas. Check that a table was actually returned rather than assuming every preview has a retained counterpart. Without the dataframe tools, narrow the request until the required observations can be obtained inline.
 
-Bulk observations carry dimension codes without their label columns. To label them, use eurostat_get_dimension_values to stage the relevant dimension's code/label list on the existing canvas, describe the new table, and join on codes. A staged geo table holds every level, with a level column, unless geo_level was passed; filter level to the observations' level before joining or aggregating, because aggregates and regions overlap the countries they contain. A filtered inline value list does not imply that its staged table contains only that filter's matches.
+Bulk observations carry dimension codes without their label columns. To label them, use eurostat_get_dimension_values to stage the relevant dimension's code/label list on the existing canvas, describe the new table, and join on codes. A staged geo table (without geo_level) or leveled non-geo classification table (without level) holds every level, with a level column; filter level before joining or aggregating, because aggregates and regions overlap the members they contain. A filtered inline value list does not imply that its staged table contains only that filter's matches.
 
 ### Join or aggregate observations
 

@@ -23,7 +23,7 @@ LEFT JOIN geographic_labels AS g ON d.geo = g.code AND g.level = 'country'
 ORDER BY d.geo, d.time
 ```
 
-The ordering is total only when the selected slice has one row per geo/time pair. Otherwise add the other identifying dimensions as tie-breakers. A value-list table has code and label, and a geo list also level; an observation table produced by the bulk path has no dimension-label companions. Describe both tables instead of assuming their shapes match.
+The ordering is total only when the selected slice has one row per geo/time pair. Otherwise add the other identifying dimensions as tie-breakers. A value-list table has code and label, and a geo or leveled classification list also level; an observation table produced by the bulk path has no dimension-label companions. Describe both tables instead of assuming their shapes match.
 
 Inspect missingness alongside an aggregate:
 

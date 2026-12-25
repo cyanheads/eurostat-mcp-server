@@ -7,7 +7,7 @@
 
 <div align="center">
 
-[![Version](https://img.shields.io/badge/Version-0.11.5-blue.svg?style=flat-square)](./CHANGELOG.md) [![License](https://img.shields.io/badge/License-Apache%202.0-orange.svg?style=flat-square)](./LICENSE) [![Docker](https://img.shields.io/badge/Docker-ghcr.io-2496ED?style=flat-square&logo=docker&logoColor=white)](https://github.com/users/cyanheads/packages/container/package/eurostat-mcp-server) [![MCP SDK](https://img.shields.io/badge/MCP%20SDK-^2.4.0-green.svg?style=flat-square)](https://modelcontextprotocol.io/) [![npm](https://img.shields.io/npm/v/@cyanheads/eurostat-mcp-server?style=flat-square&logo=npm&logoColor=white)](https://www.npmjs.com/package/@cyanheads/eurostat-mcp-server) [![TypeScript](https://img.shields.io/badge/TypeScript-^7.0.2-3178C6.svg?style=flat-square)](https://www.typescriptlang.org/) [![Bun](https://img.shields.io/badge/Bun-v1.4.4-blueviolet.svg?style=flat-square)](https://bun.sh/)
+[![Version](https://img.shields.io/badge/Version-0.11.5-blue.svg?style=flat-square)](./CHANGELOG.md) [![License](https://img.shields.io/badge/License-Apache%202.0-orange.svg?style=flat-square)](./LICENSE) [![Docker](https://img.shields.io/badge/Docker-ghcr.io-2496ED?style=flat-square&logo=docker&logoColor=white)](https://github.com/users/cyanheads/packages/container/package/eurostat-mcp-server) [![MCP SDK](https://img.shields.io/badge/MCP%20SDK-^2.5.0-green.svg?style=flat-square)](https://modelcontextprotocol.io/) [![npm](https://img.shields.io/npm/v/@cyanheads/eurostat-mcp-server?style=flat-square&logo=npm&logoColor=white)](https://www.npmjs.com/package/@cyanheads/eurostat-mcp-server) [![TypeScript](https://img.shields.io/badge/TypeScript-^7.1.2-3178C6.svg?style=flat-square)](https://www.typescriptlang.org/) [![Bun](https://img.shields.io/badge/Bun-v1.4.4-blueviolet.svg?style=flat-square)](https://bun.sh/)
 
 </div>
 
@@ -39,8 +39,8 @@ The three `eurostat_dataframe_*` tools need the dataframe canvas, which is on by
 |:---|:---|
 | `eurostat_search_datasets` | Search the Eurostat catalogue by keyword — returns codes, descriptions, period coverage, and theme breadcrumbs |
 | `eurostat_browse_themes` | Navigate the Eurostat theme hierarchy — list root themes or drill into subthemes and datasets |
-| `eurostat_get_dataset_info` | Fetch dimensions with sample values, time range, observation count, last-update date and the published dataset DOI |
-| `eurostat_get_dimension_values` | List all valid codes for one dataset dimension, paged, with a code/label word filter, a code-prefix filter and NUTS hierarchy filtering for `geo` |
+| `eurostat_get_dataset_info` | Fetch dataset description, explanatory notes, dimensions with sample values and classification levels, time range, observation count, last-update date and the published dataset DOI |
+| `eurostat_get_dimension_values` | List all valid codes for one dataset dimension, paged, with classification `level` filtering, a code/label word filter, a code-prefix filter and NUTS hierarchy filtering for `geo` |
 | `eurostat_query_dataset` | Fetch a bounded preview of decoded observations with dimension filters, NUTS geo-level, and time-range controls |
 | `eurostat_download_dataset` | Download a whole dataset via the SDMX bulk endpoint and stage every row on the dataframe canvas, within a 55 s time budget beside the 50 MiB byte budget; either keeps the rows read |
 | `eurostat_dataframe_describe` | List the tables staged on a dataframe canvas, with row counts and column types |
@@ -80,16 +80,16 @@ The same metadata is available through `eurostat_get_dataset_info` for tool-only
 
 ### `eurostat_get_dataset_info` <sub>tool</sub>
 
-- One `dataset_code`; returns every dimension with `valuesCount` and up to 10 `sampleValues`, plus `timeRange`, `obsCount`, `lastUpdated`, the ESMS `metadataUrl`, and the dataset `doi` when published. All four tools that take `dataset_code` also accept `code` and trim surrounding whitespace
+- One `dataset_code`; returns every dimension with `valuesCount` and up to 10 `sampleValues` (carrying `level` for non-`geo` codes with an SDMX `LEVEL` annotation), plus `description` (direct English dataflow description, HTML normalized to plain text), `notes` (English explanatory-note links), `timeRange`, `obsCount`, `lastUpdated`, the ESMS `metadataUrl`, and the dataset `doi` when published. All four tools that take `dataset_code` also accept `code` and trim surrounding whitespace
 - Fails as `not_found` for an unknown dataset, or `upstream_fault` when Eurostat refuses a structure request or returns unreadable metadata. The recovery hint identifies the failed read
 
 ---
 
 ### `eurostat_get_dimension_values` <sub>tool</sub>
 
-- `dataset_code` plus `dimension`, resolved exact-first then case-insensitively (`TIME_PERIOD` aliases `time`); returned value codes and labels stay unchanged. For `geo`, `geo_level` picks a NUTS level (`aggregate`, `country` by default, `nuts1`, `nuts2`, `nuts3`). `filter` keeps values whose code and label contain every word given, ignoring case and accents (`palma frankfurt` finds `DE_EDDF_ES_LEPA`); `code_prefix` keeps values whose code starts with the text, ignoring case (`geo_level` `nuts2` with `DE` lists the German NUTS 2 regions). Both apply before paging and are counted in `matchCount`
-- `limit` defaults to 25 and clamps to 1,000 with a notice. Pages contain that many values, fewer at the end, with `totalCount` for the full list; a page with more after it carries `truncated`, `nextCursor` (pass back as `cursor`), and a `notice`. Continuations retain the effective count and ignore a new `limit`; older cursors above 1,000 normalize to 1,000 with disclosure. Fails as `not_found`, `no_results`, `conflicting_params`, `invalid_cursor`, `upstream_fault` (retryable when the endpoint is down), or `canvas_not_found`
-- `canvas_id` stages the dimension's whole list on that canvas as a `code` / `label` table (`canvasId` / `tableName` / `stagedRowCount`), whatever `filter`, `code_prefix` or `limit` say, that labels a download's code columns through a join; it never starts a canvas of its own. A `geo` table adds a `level` column (NULL for a code with no NUTS level) and, without `geo_level`, holds every level, aggregates and regions overlapping the countries they contain: filter `level` before joining or aggregating. On a dataset that lists no country values (`tgs00010` is NUTS 2 only), omitting `geo_level` with `canvas_id` still stages every level it lists over an empty page, and the `notice` names the levels with their rows; without staging the call fails as `no_results`
+- `dataset_code` plus `dimension`, resolved exact-first then case-insensitively (`TIME_PERIOD` aliases `time`); returned value codes and labels stay unchanged. For `geo`, `geo_level` picks a NUTS level (`aggregate`, `country` by default, `nuts1`, `nuts2`, `nuts3`). For non-`geo` dimensions carrying SDMX `LEVEL` annotations (such as ECOICOP, NACE or citizenship), each value carries `level` and `level` filters by one or more tokens case-insensitively (e.g. `["1"]`, `["AGG"]`). `filter` keeps values whose code and label contain every word given, ignoring case and accents (`palma frankfurt` finds `DE_EDDF_ES_LEPA`); `code_prefix` keeps values whose code starts with the text, ignoring case (`geo_level` `nuts2` with `DE` lists the German NUTS 2 regions). All apply before paging; `filter` and `code_prefix` are counted in `matchCount`
+- `limit` defaults to 25 and clamps to 1,000 with a notice. Pages contain that many values, fewer at the end, with `totalCount` for the full list; a page with more after it carries `truncated`, `nextCursor` (pass back as `cursor`), and a `notice`. Continuations retain the effective count and ignore a new `limit`; older cursors above 1,000 normalize to 1,000 with disclosure. Fails as `not_found`, `no_results`, `conflicting_params`, `no_levels` (when `level` is passed for a dimension with no `LEVEL` annotations), `invalid_cursor`, `upstream_fault` (retryable when the endpoint is down), or `canvas_not_found`
+- `canvas_id` stages the dimension's whole list on that canvas as a `code` / `label` table (`canvasId` / `tableName` / `stagedRowCount`), whatever `filter`, `code_prefix` or `limit` say, narrowed only by explicit `geo_level` or `level`, to label a download's code columns through a join; it never starts a canvas of its own. A `geo` or leveled classification table adds a nullable `level` column and, without `geo_level`/`level`, holds every level, aggregates overlapping their members: filter `level` before joining or aggregating. On a dataset that lists no country values (`tgs00010` is NUTS 2 only), omitting `geo_level` with `canvas_id` still stages every level it lists over an empty page, and the `notice` names the levels with their rows; without staging the call fails as `no_results`
 
 ---
 
@@ -119,7 +119,7 @@ The same metadata is available through `eurostat_get_dataset_info` for tool-only
 ### `eurostat_dataframe_describe` <sub>tool</sub>
 
 - `canvas_id` from a staging response; lists each table's `name`, `rowCount`, typed columns, and `expiresAt` (sliding `CANVAS_TTL_MS`, default 24h); fails as `canvas_not_found` or `canvas_disabled`
-- Columns depend on the staging tool: `eurostat_query_dataset` writes a code and a `_label` column per dimension, `eurostat_download_dataset` codes only plus `time` (both share the `obs_*` and `conf_status*` measures), and `eurostat_get_dimension_values` writes `code` and `label` (plus `level` for `geo`)
+- Columns depend on the staging tool: `eurostat_query_dataset` writes a code and a `_label` column per dimension, `eurostat_download_dataset` codes only plus `time` (both share the `obs_*` and `conf_status*` measures), and `eurostat_get_dimension_values` writes `code` and `label` (plus `level` for `geo` and leveled classifications)
 
 ---
 
