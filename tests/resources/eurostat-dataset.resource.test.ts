@@ -10,6 +10,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eurostatDatasetResource } from '@/mcp-server/resources/definitions/eurostat-dataset.resource.js';
 import { eurostatGetDatasetInfo } from '@/mcp-server/tools/definitions/eurostat-get-dataset-info.tool.js';
 import {
+  LEVELED_CONSTRAINT_XML,
+  LEVELED_DATAFLOW_XML,
+} from '../fixtures/dimension-values/classification-levels.js';
+import {
+  dataflowWith,
+  HICP_MANR_DESCRIPTION_XML,
+  HICP_MANR_NOTES_XML,
+} from '../fixtures/eurostat-sdmx-descriptions.js';
+import {
   GDP_DOI_ANNOTATION,
   SDMX_CONSTRAINT_XML,
   SDMX_DATAFLOW_XML,
@@ -114,7 +123,54 @@ describe('eurostatDatasetResource', () => {
     });
     expect(parsed.obsCount).toBeUndefined();
     expect(parsed.lastUpdated).toBeUndefined();
+    expect(parsed.description).toBeUndefined();
+    expect(parsed.notes).toBeUndefined();
     expect(parsed.timeRange).toEqual({});
+  });
+
+  it('validates optional description and notes in the resource output schema (#121)', () => {
+    const parsed = eurostatDatasetResource.output!.parse({
+      code: 'prc_hicp_manr',
+      label: 'HICP',
+      description: 'Replaced by prc_hicp_minr',
+      dimensions: [],
+      timeRange: {},
+      notes: [{ label: 'Information note', url: 'https://example.test/note.pdf' }],
+    });
+    expect(parsed.description).toBe('Replaced by prc_hicp_minr');
+    expect(parsed.notes).toEqual([
+      { label: 'Information note', url: 'https://example.test/note.pdf' },
+    ]);
+  });
+
+  it('validates optional sampleValues[].level in the resource output schema (#122)', () => {
+    const parsed = eurostatDatasetResource.output!.parse({
+      code: 'prc_hicp_minr',
+      label: 'HICP',
+      dimensions: [
+        {
+          code: 'coicop18',
+          label: 'COICOP 2018',
+          valuesCount: 2,
+          sampleValues: [
+            { code: 'TOTAL', label: 'All-items HICP', level: 'AGG' },
+            { code: 'CP01', label: 'Food', level: '1' },
+          ],
+        },
+        {
+          code: 'geo',
+          label: 'Geo',
+          valuesCount: 1,
+          sampleValues: [{ code: 'DE', label: 'Germany' }],
+        },
+      ],
+      timeRange: {},
+    });
+    expect(parsed.dimensions[0]?.sampleValues).toEqual([
+      { code: 'TOTAL', label: 'All-items HICP', level: 'AGG' },
+      { code: 'CP01', label: 'Food', level: '1' },
+    ]);
+    expect(parsed.dimensions[1]?.sampleValues?.[0]).not.toHaveProperty('level');
   });
 
   it('omits annotation-derived fields absent from the upstream metadata', async () => {
@@ -298,6 +354,35 @@ describe('eurostatDatasetResource — read failures through resources/read (#91)
       obsCount: 6160543,
     });
     expect(JSON.parse(contents[0]?.text ?? '{}')).not.toHaveProperty('doi');
+    expect(JSON.parse(contents[0]?.text ?? '{}')).not.toHaveProperty('description');
+    expect(JSON.parse(contents[0]?.text ?? '{}')).not.toHaveProperty('notes');
+  });
+
+  it('returns description and notes in JSON from resources/read (#121)', async () => {
+    const dataflow = dataflowWith({
+      code: 'prc_hicp_manr',
+      descriptionsXml: HICP_MANR_DESCRIPTION_XML,
+      annotationsXml: HICP_MANR_NOTES_XML,
+    });
+    serve(async (path) =>
+      path.includes('/dataflow/') ? new Response(dataflow) : new Response(SDMX_CONSTRAINT_XML),
+    );
+    const reply = await read('eurostat://dataset/prc_hicp_manr');
+    expect(reply.error).toBeUndefined();
+    const { contents } = reply.result as { contents: Array<{ text: string; mimeType: string }> };
+    expect(contents[0]?.mimeType).toBe('application/json');
+    expect(JSON.parse(contents[0]?.text ?? '{}')).toMatchObject({
+      code: 'prc_hicp_manr',
+      description: expect.stringContaining(
+        'no longer updated and replaced by dataset prc_hicp_minr (https://ec.europa.eu/eurostat/databrowser/bookmark/60ebcdf2-9eb8-4901-b98e-46b62b318ea4?lang=en&createdAt=2026-05-20T13:19:44Z)',
+      ),
+      notes: [
+        {
+          label: 'Information note',
+          url: 'https://ec.europa.eu/eurostat/databrowser-backend/api/public/explanatory-notes/get/Info_note_HICP_COICOP18_20260128.pdf',
+        },
+      ],
+    });
   });
 
   it('returns the published DOI in JSON from resources/read', async () => {
@@ -313,6 +398,39 @@ describe('eurostatDatasetResource — read failures through resources/read (#91)
     const { contents } = reply.result as { contents: Array<{ text: string; mimeType: string }> };
     expect(contents[0]?.mimeType).toBe('application/json');
     expect(JSON.parse(contents[0]?.text ?? '{}')).toHaveProperty('doi', '10.2908/NAMA_10_GDP');
+  });
+
+  it('returns sampleValues[].level on non-geo leveled dimensions from resources/read and omits it on geo and flat dimensions (#122)', async () => {
+    serve(async (path) =>
+      path.includes('/dataflow/')
+        ? new Response(LEVELED_DATAFLOW_XML)
+        : new Response(LEVELED_CONSTRAINT_XML),
+    );
+    const reply = await read('eurostat://dataset/prc_hicp_minr');
+    expect(reply.error).toBeUndefined();
+    const { contents } = reply.result as { contents: Array<{ text: string; mimeType: string }> };
+    const parsed = JSON.parse(contents[0]?.text ?? '{}') as {
+      dimensions: Array<{
+        code: string;
+        sampleValues?: Array<{ code: string; label: string; level?: string }>;
+      }>;
+    };
+    const coicop = parsed.dimensions.find(({ code }) => code === 'coicop18');
+    expect(coicop?.sampleValues?.slice(0, 3)).toEqual([
+      { code: 'TOTAL', label: 'All-items HICP', level: 'AGG' },
+      { code: 'NRG', label: 'Energy', level: 'AGG' },
+      { code: 'CP01', label: 'Food and non-alcoholic beverages', level: '1' },
+    ]);
+    expect(
+      parsed.dimensions
+        .find(({ code }) => code === 'geo')
+        ?.sampleValues?.every((v) => !('level' in v)),
+    ).toBe(true);
+    expect(
+      parsed.dimensions
+        .find(({ code }) => code === 'unit')
+        ?.sampleValues?.every((v) => !('level' in v)),
+    ).toBe(true);
   });
 
   it('fails an unknown code as not_found with the discovery hint', async () => {

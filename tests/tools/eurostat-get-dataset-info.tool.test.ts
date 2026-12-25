@@ -8,6 +8,15 @@ import { createMockContext, runToolContract } from '@cyanheads/mcp-ts-core/testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eurostatGetDatasetInfo } from '@/mcp-server/tools/definitions/eurostat-get-dataset-info.tool.js';
 import {
+  LEVELED_CONSTRAINT_XML,
+  LEVELED_DATAFLOW_XML,
+} from '../fixtures/dimension-values/classification-levels.js';
+import {
+  dataflowWith,
+  HICP_MANR_DESCRIPTION_XML,
+  HICP_MANR_NOTES_XML,
+} from '../fixtures/eurostat-sdmx-descriptions.js';
+import {
   GDP_DOI_ANNOTATION,
   SDMX_CONSTRAINT_XML,
   SDMX_DATAFLOW_XML,
@@ -566,5 +575,128 @@ describe('eurostatGetDatasetInfo — the metadata path through the real data ser
       'not_found',
       'upstream_fault',
     ]);
+  });
+
+  it('keeps output without description or notes free of both fields and markdown sections (characterization)', async () => {
+    const result = await runToolContract(eurostatGetDatasetInfo, {
+      dataset_code: 'earn_ses_annual',
+    });
+    expect(result.isError).not.toBe(true);
+    expect(result.structuredContent).not.toHaveProperty('description');
+    expect(result.structuredContent).not.toHaveProperty('notes');
+    const text = textOf(result);
+    expect(text).toContain(
+      '# Structure of earnings survey: annual earnings\n**Code:** earn_ses_annual',
+    );
+    expect(text).not.toContain('**Notes:**');
+  });
+
+  it('surfaces description under the heading and notes as markdown links on both surfaces (#121)', async () => {
+    const body = dataflowWith({
+      code: 'prc_hicp_manr',
+      descriptionsXml: HICP_MANR_DESCRIPTION_XML,
+      annotationsXml: `${GDP_DOI_ANNOTATION.replaceAll('NAMA_10_GDP', 'PRC_HICP_MANR')}${HICP_MANR_NOTES_XML}`,
+    });
+    serve({ dataflow: { body } });
+    const result = await runToolContract(eurostatGetDatasetInfo, {
+      dataset_code: 'prc_hicp_manr',
+    });
+    expect(result.isError).not.toBe(true);
+    expect(result.structuredContent).toMatchObject({
+      code: 'prc_hicp_manr',
+      description: expect.stringContaining(
+        'no longer updated and replaced by dataset prc_hicp_minr (https://ec.europa.eu/eurostat/databrowser/bookmark/60ebcdf2-9eb8-4901-b98e-46b62b318ea4?lang=en&createdAt=2026-05-20T13:19:44Z)',
+      ),
+      notes: [
+        {
+          label: 'Information note',
+          url: 'https://ec.europa.eu/eurostat/databrowser-backend/api/public/explanatory-notes/get/Info_note_HICP_COICOP18_20260128.pdf',
+        },
+      ],
+    });
+    const text = textOf(result);
+    const headingIdx = text.indexOf('# Structure of earnings survey: annual earnings');
+    const descIdx = text.indexOf('no longer updated and replaced by dataset prc_hicp_minr');
+    const codeIdx = text.indexOf('**Code:** prc_hicp_manr');
+    const doiIdx = text.indexOf('**DOI:**');
+    const notesIdx = text.indexOf('**Notes:**');
+    const dimsIdx = text.indexOf('## Dimensions');
+    expect(headingIdx).toBeGreaterThanOrEqual(0);
+    expect(descIdx).toBeGreaterThan(headingIdx);
+    expect(codeIdx).toBeGreaterThan(descIdx);
+    expect(notesIdx).toBeGreaterThan(doiIdx);
+    expect(dimsIdx).toBeGreaterThan(notesIdx);
+    expect(text).toContain(
+      '- [Information note](<https://ec.europa.eu/eurostat/databrowser-backend/api/public/explanatory-notes/get/Info_note_HICP_COICOP18_20260128.pdf>)',
+    );
+  });
+
+  it('keeps structuredContent raw while escaping note labels and preserving list descriptions in format() (#121)', () => {
+    const richMeta = {
+      ...mockMeta,
+      metadataUrl: undefined,
+      description: 'Overview [v2] *check*:\n- first item\n- second item',
+      notes: [
+        { label: 'Note [2026]', url: 'https://example.test/a(1)?x=1&y=2' },
+        { label: 'Second note', url: 'https://example.test/b.pdf' },
+      ],
+    };
+    const parsed = eurostatGetDatasetInfo.output.parse(richMeta);
+    expect(parsed.description).toBe(richMeta.description);
+    expect(parsed.notes).toEqual(richMeta.notes);
+
+    const blocks = eurostatGetDatasetInfo.format!(parsed);
+    const text = blocks.map((b) => (b.type === 'text' ? b.text : '')).join('\n');
+    expect(text).toContain(
+      '# GDP and main components (output, expenditure and income)\n\nOverview [v2] *check*:\n- first item\n- second item\n\n**Code:** nama_10_gdp',
+    );
+    expect(text).toContain(
+      '**Notes:**\n- [Note \\[2026\\]](<https://example.test/a(1)?x=1&y=2>)\n- [Second note](<https://example.test/b.pdf>)',
+    );
+  });
+
+  it('includes level on non-geo sampleValues and renders [<v>] in content[], omitting it on geo and flat dimensions (#122)', async () => {
+    serve({
+      dataflow: { body: LEVELED_DATAFLOW_XML },
+      constraint: { body: LEVELED_CONSTRAINT_XML },
+    });
+    const result = await runToolContract(eurostatGetDatasetInfo, {
+      dataset_code: 'prc_hicp_minr',
+    });
+    expect(result.isError).not.toBe(true);
+    const structured = result.structuredContent as {
+      dimensions: Array<{
+        code: string;
+        sampleValues?: Array<{ code: string; label: string; level?: string }>;
+      }>;
+    };
+    const coicop = structured.dimensions.find(({ code }) => code === 'coicop18');
+    expect(coicop?.sampleValues?.slice(0, 3)).toEqual([
+      { code: 'TOTAL', label: 'All-items HICP', level: 'AGG' },
+      { code: 'NRG', label: 'Energy', level: 'AGG' },
+      { code: 'CP01', label: 'Food and non-alcoholic beverages', level: '1' },
+    ]);
+    const citizen = structured.dimensions.find(({ code }) => code === 'citizen');
+    expect(citizen?.sampleValues?.find(({ code }) => code === 'STLS')).toEqual({
+      code: 'STLS',
+      label: 'Stateless',
+      level: 'OTH',
+    });
+    expect(citizen?.sampleValues?.find(({ code }) => code === 'UNANN')).not.toHaveProperty('level');
+    const geo = structured.dimensions.find(({ code }) => code === 'geo');
+    expect(geo?.sampleValues?.every((v) => !('level' in v))).toBe(true);
+    const unit = structured.dimensions.find(({ code }) => code === 'unit');
+    expect(unit?.sampleValues?.every((v) => !('level' in v))).toBe(true);
+
+    const text = textOf(result);
+    expect(text).toContain(
+      '`TOTAL` All-items HICP [AGG], `NRG` Energy [AGG], `CP01` Food and non-alcoholic beverages [1]',
+    );
+    expect(text).toContain('`DE` Germany [0], `FR` France [0], `STLS` Stateless [OTH]');
+    expect(text).toContain('`UNANN` Unannotated citizen code');
+    expect(text).not.toContain('`UNANN` Unannotated citizen code [');
+    expect(text).toContain(
+      '### Geopolitical entity (reporting) (`geo`) — 7 values\nSample: `EU27_2020` European Union - 27 countries, `EA20` Euro area - 20 countries, `DE` Germany, `FR` France, `DE1` Baden-Württemberg, `DE11` Stuttgart, `DE111` Stuttgart, Stadtkreis',
+    );
   });
 });

@@ -26,6 +26,10 @@ export const eurostatGetDatasetInfo = tool('eurostat_get_dataset_info', {
   }),
   output: z.object({
     code: z.string().describe('Dataset code with surrounding whitespace removed.'),
+    description: z
+      .string()
+      .optional()
+      .describe('Dataset description and replacement notice; omitted when absent.'),
     label: z.string().describe('Dataset title.'),
     dimensions: z
       .array(
@@ -49,6 +53,10 @@ export const eurostatGetDatasetInfo = tool('eurostat_get_dataset_info', {
                   .object({
                     code: z.string().describe('Value code.'),
                     label: z.string().describe('Value label.'),
+                    level: z
+                      .string()
+                      .optional()
+                      .describe('Classification LEVEL; omitted on geo and flat codes.'),
                   })
                   .describe('A dimension value code and label pair.'),
               )
@@ -87,6 +95,17 @@ export const eurostatGetDatasetInfo = tool('eurostat_get_dataset_info', {
       .optional()
       .describe('ESMS metadata page URL; omitted when Eurostat gives none.'),
     doi: z.string().optional().describe('Dataset DOI for citation, when Eurostat publishes one.'),
+    notes: z
+      .array(
+        z
+          .object({
+            label: z.string().describe('Note title.'),
+            url: z.string().describe('Note URL.'),
+          })
+          .describe('Explanatory note link.'),
+      )
+      .optional()
+      .describe('Explanatory note links; omitted when absent.'),
   }),
   errors: [
     {
@@ -166,16 +185,23 @@ export const eurostatGetDatasetInfo = tool('eurostat_get_dataset_info', {
     // zero or a blank, so content[] carries the same uncertainty structuredContent does.
     const UNREPORTED = 'not reported by Eurostat';
     const { start, end } = result.timeRange;
-    const lines: string[] = [
-      `# ${result.label}`,
+    const lines: string[] = [`# ${result.label}`];
+    if (result.description) lines.push(`\n${result.description}\n`);
+    lines.push(
       `**Code:** ${result.code}`,
       `**Period:** ${start || end ? `${start ?? UNREPORTED} – ${end ?? UNREPORTED}` : UNREPORTED}`,
       `**Observations:** ${result.obsCount?.toLocaleString('en-US') ?? UNREPORTED}`,
       `**Last updated:** ${result.lastUpdated ?? UNREPORTED}`,
-    ];
+    );
     if (result.metadataUrl) lines.push(`**Metadata:** ${result.metadataUrl}`);
     if (result.doi)
       lines.push(`**DOI:** ${markdownLink(result.doi, `https://doi.org/${result.doi}`)}`);
+    if (result.notes && result.notes.length > 0) {
+      lines.push('**Notes:**');
+      for (const note of result.notes) {
+        lines.push(`- ${markdownLink(note.label, note.url)}`);
+      }
+    }
     lines.push(`\n## Dimensions (${result.dimensions.length})`);
     for (const dim of result.dimensions) {
       const count =
@@ -185,7 +211,9 @@ export const eurostatGetDatasetInfo = tool('eurostat_get_dataset_info', {
       lines.push(`\n### ${dim.label} (\`${dim.code}\`) — ${count}`);
       const samples = dim.sampleValues ?? [];
       if (samples.length > 0) {
-        lines.push(`Sample: ${samples.map((v) => `\`${v.code}\` ${v.label}`).join(', ')}`);
+        lines.push(
+          `Sample: ${samples.map((v) => `\`${v.code}\` ${v.label}${v.level ? ` [${v.level}]` : ''}`).join(', ')}`,
+        );
         if (dim.valuesCount !== undefined && dim.valuesCount > samples.length) {
           lines.push(
             `_(${dim.valuesCount - samples.length} more — use eurostat_get_dimension_values for the full list)_`,

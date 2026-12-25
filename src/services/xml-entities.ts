@@ -17,8 +17,8 @@ const PREDEFINED_ENTITY: Readonly<Record<string, string>> = {
 /**
  * `text` with XML's five predefined entities and its numeric character references
  * (`&#233;`, `&#xE9;`) decoded in one pass, so `&amp;lt;` reads `&lt;`. Names match in any
- * case. A reference past U+10FFFF and any other entity stay as written; DTD-declared
- * entities are not supported.
+ * case. References to U+0000, UTF-16 surrogates, code points past U+10FFFF, and any other
+ * entity stay as written; DTD-declared entities are not supported.
  */
 export function decodeXmlEntities(text: string): string {
   if (!text.includes('&')) return text;
@@ -26,6 +26,8 @@ export function decodeXmlEntities(text: string): string {
     if (token[0] !== '#') return PREDEFINED_ENTITY[token.toLowerCase()] ?? entity;
     const hex = token[1] === 'x' || token[1] === 'X';
     const codePoint = Number.parseInt(token.slice(hex ? 2 : 1), hex ? 16 : 10);
-    return codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : entity;
+    return codePoint > 0 && codePoint <= 0x10ffff && (codePoint < 0xd800 || codePoint > 0xdfff)
+      ? String.fromCodePoint(codePoint)
+      : entity;
   });
 }

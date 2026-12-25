@@ -57,6 +57,7 @@ import {
 } from './sdmx-metadata.js';
 import {
   type DatasetMeta,
+  type DimensionValue,
   type DimensionValuesResult,
   GEO_LEVEL_VALUES,
   type GeoLevel,
@@ -161,10 +162,16 @@ const METADATA_CACHE_MAX_BYTES = 64 * 1024 * 1024;
  * code and label (a label outside Latin-1 is stored at two bytes a character), plus
  * a fixed cost per value and per entry for the objects that hold them.
  */
-function estimateMetadataBytes({ valuesByDimension }: SdmxDatasetMetadata): number {
+function estimateMetadataBytes({ meta, valuesByDimension }: SdmxDatasetMetadata): number {
   let bytes = 4_096;
+  if (meta.description) bytes += 2 * meta.description.length;
+  if (meta.notes) {
+    for (const { label, url } of meta.notes) bytes += 2 * (label.length + url.length) + 100;
+  }
   for (const values of Object.values(valuesByDimension)) {
-    for (const { code, label } of values) bytes += 2 * (code.length + label.length) + 100;
+    for (const { code, label, level } of values) {
+      bytes += 2 * (code.length + label.length + (level?.length ?? 0)) + 100;
+    }
   }
   return bytes;
 }
@@ -1176,8 +1183,15 @@ export class EurostatDataService {
     dimension: string,
     geoLevel: GeoLevel | undefined,
     ctx: Context,
+    levels?: readonly string[],
   ): Promise<DimensionValuesResult> {
-    ctx.log.info('Fetching dimension values', { datasetCode, dimension, geoLevel });
+    const requestedLevels = normalizeLevels(levels);
+    ctx.log.info('Fetching dimension values', {
+      datasetCode,
+      dimension,
+      geoLevel,
+      ...(requestedLevels && { levels: requestedLevels }),
+    });
 
     const metadata = await this.getSdmxMetadata(datasetCode, ctx);
     const dimensions = metadata.meta.dimensions;
@@ -1204,40 +1218,106 @@ export class EurostatDataService {
       );
     }
 
-    // A fresh array either way: the cached list is frozen and shared across calls.
-    const effectiveGeoLevel = dimension === 'geo' ? (geoLevel ?? 'country') : undefined;
-    const filteredValues = effectiveGeoLevel
-      ? values.filter(({ code }) => metadata.geoLevelsByCode[code] === effectiveGeoLevel)
-      : [...values];
-    /**
-     * Only an explicit level that lists nothing fails here. An empty `country` default
-     * comes back as an empty page beside every level, which a caller can still stage;
-     * one with nothing to stage fails it with {@link geoLevelMiss}.
-     */
-    if (geoLevel && filteredValues.length === 0) {
-      // Read from the constrained `values`: the dataset's codelist can hold codes it has no data for.
-      throw geoLevelMiss(
-        datasetCode,
-        geoLevel,
-        values.map(({ code }) => metadata.geoLevelsByCode[code]),
+    if (requestedLevels && dimension === 'geo') {
+      throw validationError(
+        `"level" filters non-geo classification levels and cannot be used with "geo". Use geo_level instead.`,
+        { reason: 'conflicting_params', dimension, level: requestedLevels },
       );
     }
 
-    const listedValues: ListedValue[] =
-      dimension === 'geo'
-        ? (geoLevel ? filteredValues : values).map(({ code, label }) => ({
-            code,
-            label,
-            level: metadata.geoLevelsByCode[code] ?? null,
-          }))
-        : filteredValues;
+    if (dimension === 'geo') {
+      // A fresh array either way: the cached list is frozen and shared across calls.
+      const effectiveGeoLevel = geoLevel ?? 'country';
+      const filteredValues = values.filter(
+        ({ code }) => metadata.geoLevelsByCode[code] === effectiveGeoLevel,
+      );
+      /**
+       * Only an explicit level that lists nothing fails here. An empty `country` default
+       * comes back as an empty page beside every level, which a caller can still stage;
+       * one with nothing to stage fails it with {@link geoLevelMiss}.
+       */
+      if (geoLevel && filteredValues.length === 0) {
+        // Read from the constrained `values`: the dataset's codelist can hold codes it has no data for.
+        throw geoLevelMiss(
+          datasetCode,
+          geoLevel,
+          values.map(({ code }) => metadata.geoLevelsByCode[code]),
+        );
+      }
+
+      const listedValues: ListedValue[] = (geoLevel ? filteredValues : values).map(
+        ({ code, label }) => ({
+          code,
+          label,
+          level: metadata.geoLevelsByCode[code] ?? null,
+        }),
+      );
+      return {
+        dimensionCode: dimension,
+        dimensionLabel: dimDef.label,
+        geoLevel: effectiveGeoLevel,
+        values: filteredValues,
+        totalCount: filteredValues.length,
+        listedValues,
+      };
+    }
+
+    const distinctLevels = new Set<string>();
+    for (const value of values) {
+      if (value.level !== undefined) distinctLevels.add(value.level);
+    }
+    const availableLevels = sortLevels(distinctLevels);
+    const hasLevels = availableLevels.length > 0;
+
+    if (requestedLevels && !hasLevels) {
+      throw validationError(
+        `Dimension "${dimension}" of dataset "${datasetCode}" carries no LEVEL annotations, so "level" cannot filter it.`,
+        { reason: 'no_levels', datasetCode, dimension, level: requestedLevels },
+      );
+    }
+
+    let resultValues: DimensionValue[];
+    let unmatchedLevels: string[] | undefined;
+    if (requestedLevels) {
+      const availableFolded = new Set(availableLevels.map((l) => l.toLowerCase()));
+      const requestedFolded = new Set(requestedLevels.map((l) => l.toLowerCase()));
+      const missed = requestedLevels.filter((l) => !availableFolded.has(l.toLowerCase()));
+      resultValues = values.filter(
+        (v) => v.level !== undefined && requestedFolded.has(v.level.toLowerCase()),
+      );
+      if (resultValues.length === 0) {
+        throw notFound(
+          `Dataset "${datasetCode}" has no "${dimension}" values at level ${requestedLevels.map((l) => `"${l}"`).join(', ')}. Available levels: ${availableLevels.join(', ')}.`,
+          {
+            reason: 'no_results',
+            datasetCode,
+            dimension,
+            level: requestedLevels,
+            availableLevels,
+          },
+        );
+      }
+      if (missed.length > 0) unmatchedLevels = missed;
+    } else {
+      // A fresh array either way: the cached list is frozen and shared across calls.
+      resultValues = [...values];
+    }
+
+    const listedValues: ListedValue[] = hasLevels
+      ? resultValues.map(({ code, label, level }) => ({
+          code,
+          label,
+          level: level ?? null,
+        }))
+      : resultValues;
     return {
       dimensionCode: dimension,
       dimensionLabel: dimDef.label,
-      ...(effectiveGeoLevel && { geoLevel: effectiveGeoLevel }),
-      values: filteredValues,
-      totalCount: filteredValues.length,
+      values: resultValues,
+      totalCount: resultValues.length,
       listedValues,
+      ...(hasLevels && { hasLevels: true, availableLevels }),
+      ...(unmatchedLevels && { unmatchedLevels }),
     };
   }
 
@@ -1512,6 +1592,44 @@ export function observationRowSchema(dimensionsUsed: string[], valueText = false
 }
 
 /**
+ * Trim, drop blank entries, and deduplicate a caller's `level` array case-insensitively,
+ * preserving first-seen trimmed spelling. Returns `undefined` when nothing remains.
+ */
+export function normalizeLevels(levels: readonly string[] | undefined): string[] | undefined {
+  if (!levels || levels.length === 0) return undefined;
+  const seen = new Set<string>();
+  const normalized: string[] = [];
+  for (const raw of levels) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const folded = trimmed.toLowerCase();
+    if (seen.has(folded)) continue;
+    seen.add(folded);
+    normalized.push(trimmed);
+  }
+  return normalized.length > 0 ? normalized : undefined;
+}
+
+function levelSortRank(level: string): [number, number] {
+  const upper = level.toUpperCase();
+  if (upper === 'AGG') return [0, 0];
+  if (/^\d+$/.test(level)) return [1, Number(level)];
+  if (upper === 'OTH') return [2, 0];
+  return [3, 0];
+}
+
+/** Sort SDMX classification `LEVEL` tokens canonically: `AGG`, numeric ascending, `OTH`, then lexicographic. */
+function sortLevels(levels: Iterable<string>): string[] {
+  return [...levels].sort((left, right) => {
+    const [leftGroup, leftNum] = levelSortRank(left);
+    const [rightGroup, rightNum] = levelSortRank(right);
+    if (leftGroup !== rightGroup) return leftGroup - rightGroup;
+    if (leftNum !== rightNum) return leftNum - rightNum;
+    return left < right ? -1 : left > right ? 1 : 0;
+  });
+}
+
+/**
  * The `no_results` of a `geo` level that lists no value of `datasetCode`. Its message
  * and `availableGeoLevels` name the levels the dataset does list, in `GEO_LEVEL_VALUES`
  * order, from the level of each `geo` code it lists. `getDimensionValues` throws it for
@@ -1521,7 +1639,7 @@ export function observationRowSchema(dimensionsUsed: string[], valueText = false
 export function geoLevelMiss(
   datasetCode: string,
   level: GeoLevel,
-  listedLevels: readonly (GeoLevel | null | undefined)[],
+  listedLevels: readonly (string | null | undefined)[],
 ): McpError {
   const listed = new Set(listedLevels);
   const availableGeoLevels = GEO_LEVEL_VALUES.filter((l) => listed.has(l));

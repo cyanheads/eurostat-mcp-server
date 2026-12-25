@@ -23,6 +23,7 @@ import {
 import {
   geoLevelMiss,
   getEurostatDataService,
+  normalizeLevels,
 } from '@/services/eurostat-data/eurostat-data-service.js';
 import {
   GEO_LEVEL_VALUES,
@@ -57,11 +58,10 @@ const VALUE_TABLE_SCHEMA: ColumnSchema[] = [
 ];
 
 /**
- * A staged `geo` list adds each code's NUTS level, whether or not geo_level was
- * passed, so every `geo` table has one shape. Null for a code with no level the
- * server maps.
+ * A staged `geo` or leveled classification list adds each code's `level`, nullable for
+ * codes that carry no mapped/annotated `LEVEL`.
  */
-const GEO_VALUE_TABLE_SCHEMA: ColumnSchema[] = [
+const LEVELED_VALUE_TABLE_SCHEMA: ColumnSchema[] = [
   ...VALUE_TABLE_SCHEMA,
   { name: 'level', type: 'VARCHAR', nullable: true },
 ];
@@ -84,16 +84,34 @@ const blankAsUnset = <T extends z.ZodType>(schema: T) =>
 
 const formatCount = (n: number) => n.toLocaleString('en-US');
 
-/** A staged geo list's rows per NUTS level, in hierarchy order: "aggregate 1, country 34, NULL 2". */
-function levelCounts(values: readonly ListedValue[]): string {
-  const counts = new Map<GeoLevel | null, number>();
+const quoteLevels = (levels: readonly string[]) => levels.map((l) => `"${l}"`).join(', ');
+
+/** A staged list's rows per level in `order`, ending with `NULL` if any: "aggregate 1, country 34, NULL 2". */
+function levelCounts(values: readonly ListedValue[], order: readonly string[]): string {
+  const counts = new Map<string | null, number>();
   for (const { level = null } of values) counts.set(level, (counts.get(level) ?? 0) + 1);
-  return [...GEO_LEVEL_VALUES, null]
+  return [...order, null]
     .flatMap((level) => {
       const count = counts.get(level);
       return count === undefined ? [] : [`${level ?? 'NULL'} ${formatCount(count)}`];
     })
     .join(', ');
+}
+
+/**
+ * The notice of a leveled non-geo table staged without `level`: every level is in the table,
+ * with each code's level in the `level` column so callers filter before joining or aggregating.
+ */
+function classificationEveryLevelNotice(
+  datasetCode: string,
+  dimensionCode: string,
+  table: { canvasId: string; tableName: string },
+  listed: readonly ListedValue[],
+  availableLevels: readonly string[],
+): string {
+  const exampleLevel =
+    availableLevels.find((l) => l !== 'AGG' && l !== 'OTH') ?? availableLevels[0];
+  return `Table \`${table.tableName}\` on canvas \`${table.canvasId}\` holds every "${dimensionCode}" level "${datasetCode}" lists — ${levelCounts(listed, availableLevels)} — with each code's level in a level column (NULL when unannotated). Hierarchy levels and aggregates overlap, so filter level (e.g. WHERE t.level = '${exampleLevel}') before joining or aggregating, or pass level to stage specific levels. Inspect it with eurostat_dataframe_describe, then search or join it with eurostat_dataframe_query.`;
 }
 
 /**
@@ -113,7 +131,7 @@ function everyLevelNotice(
   const holds = `Table \`${table.tableName}\` on canvas \`${table.canvasId}\` holds every "geo" level "${datasetCode}" lists`;
   const level = "with each code's level in a level column (NULL for a code with no NUTS level).";
   if (inlineCount > 0) {
-    return `${holds}, not only the ${inline} values listed here — ${levelCounts(listed)} — ${level} Aggregates and regions overlap the countries they contain, so a JOIN on this table keeps them beside the countries: filter g.level (e.g. WHERE g.level = 'country') before summing or averaging, or pass geo_level to stage one level. Inspect it with eurostat_dataframe_describe, then search or join it with eurostat_dataframe_query.`;
+    return `${holds}, not only the ${inline} values listed here — ${levelCounts(listed, GEO_LEVEL_VALUES)} — ${level} Aggregates and regions overlap the countries they contain, so a JOIN on this table keeps them beside the countries: filter g.level (e.g. WHERE g.level = 'country') before summing or averaging, or pass geo_level to stage one level. Inspect it with eurostat_dataframe_describe, then search or join it with eurostat_dataframe_query.`;
   }
   const levels = GEO_LEVEL_VALUES.filter((l) => listed.some((v) => v.level === l));
   const overlap =
@@ -124,10 +142,8 @@ function everyLevelNotice(
     levels.length > 0
       ? `: pass geo_level (${levels.join(', ')}) to list one level inline.`
       : ', and none of its "geo" codes carries a NUTS level, so no geo_level lists them inline.';
-  return `${holds} — ${levelCounts(listed)} — ${level}${overlap} "${datasetCode}" lists no ${inline} values, so none are listed here${route} Inspect the table with eurostat_dataframe_describe, then search or join it with eurostat_dataframe_query.`;
+  return `${holds} — ${levelCounts(listed, GEO_LEVEL_VALUES)} — ${level}${overlap} "${datasetCode}" lists no ${inline} values, so none are listed here${route} Inspect the table with eurostat_dataframe_describe, then search or join it with eurostat_dataframe_query.`;
 }
-
-type Value = { code: string; label: string };
 
 /** What a cursor is bound to: a cursor replayed with any of these changed is refused. */
 interface CursorBinding {
@@ -136,6 +152,8 @@ interface CursorBinding {
   /** The folded filter words, sorted and space-joined; empty without a filter. */
   filter: string;
   geoLevel: string | null;
+  /** The folded level values, sorted and comma-joined; empty without level. Legacy cursors omit it. */
+  levels: string;
   /** The folded code_prefix; empty without one. A cursor with no such field reads as empty. */
   prefix: string;
 }
@@ -150,7 +168,7 @@ interface DimensionValuesOutput {
   stagedRowCount?: number | undefined;
   tableName?: string | undefined;
   totalCount: number;
-  values: Value[];
+  values: Array<{ code: string; label: string; level?: string | undefined }>;
 }
 
 /** The enrichment one page carries. */
@@ -170,7 +188,15 @@ function stagedLine(result: DimensionValuesOutput): string {
   const table = `**Staged:** table \`${result.tableName}\` on canvas \`${result.canvasId}\` (stagedRowCount ${result.stagedRowCount})`;
   const next =
     'inspect it with eurostat_dataframe_describe first, then join it in eurostat_dataframe_query';
-  if (!result.geoLevel) return `${table}, columns code and label — ${next}`;
+  if (!result.geoLevel) {
+    if (result.values.some((v) => v.level !== undefined)) {
+      return `${table}, columns code, label and level (classification level, NULL when unannotated) — ${next}`;
+    }
+    if (result.values.length === 0 || result.values.length < result.totalCount) {
+      return `${table} — ${next}`;
+    }
+    return `${table}, columns code and label — ${next}`;
+  }
   const everyLevel =
     result.stagedRowCount === undefined || result.stagedRowCount <= result.totalCount
       ? ''
@@ -195,7 +221,7 @@ function renderText(result: DimensionValuesOutput): string {
     '',
   ];
   for (const v of result.values) {
-    lines.push(`- \`${v.code}\` — ${v.label}`);
+    lines.push(`- \`${v.code}\` — ${v.label}${v.level ? ` [level ${v.level}]` : ''}`);
   }
   return lines.join('\n');
 }
@@ -209,7 +235,7 @@ function renderText(result: DimensionValuesOutput): string {
  */
 function readCursor(
   cursor: string,
-  binding: Pick<CursorBinding, 'dataset' | 'filter' | 'prefix'>,
+  binding: Pick<CursorBinding, 'dataset' | 'filter' | 'levels' | 'prefix'>,
   ctx: Context,
 ): { after: string; dimension: unknown; geoLevel: unknown; limit: number } | undefined {
   try {
@@ -218,6 +244,7 @@ function readCursor(
       typeof state.after === 'string' &&
       state.dataset === binding.dataset &&
       state.filter === binding.filter &&
+      (state.levels === undefined ? '' : state.levels) === binding.levels &&
       (state.prefix === undefined ? '' : state.prefix) === binding.prefix
     ) {
       return {
@@ -235,7 +262,7 @@ function readCursor(
 
 /** The refusal of a cursor that is malformed or belongs to another call. */
 const UNUSABLE_CURSOR =
-  'Unusable cursor: it is malformed, or was issued for a different dataset_code, dimension, geo_level, filter or code_prefix.';
+  'Unusable cursor: it is malformed, or was issued for a different dataset_code, dimension, geo_level, level, filter or code_prefix.';
 
 /**
  * Recovery for a `geo_level` that holds no value. `levels` are the ones the dataset
@@ -256,7 +283,7 @@ export const createEurostatGetDimensionValues = (clampLimits: boolean) =>
   tool('eurostat_get_dimension_values', {
     title: 'Get Eurostat Dimension Values',
     description:
-      "List every value a Eurostat dataset carries in one dimension, with codes and labels exactly as published: when eurostat_get_dataset_info's sample is not enough, or to confirm filter codes before querying. Narrow a long list with filter (words in a code or label) or code_prefix (the codes under a parent, such as one country's regions), and page with cursor. Pass canvas_id to also stage the whole list as a table, to label a download's codes through a join.",
+      "List every value a Eurostat dataset carries in one dimension, with codes and labels as published: when eurostat_get_dataset_info's sample is not enough, or to confirm filter codes before querying. Narrow with level (non-geo classification depth), filter (words in code or label), or code_prefix (codes under a parent), and page with cursor. Pass canvas_id to stage the whole list as a table for joins.",
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
     inputAliases: { code: 'dataset_code' },
     input: z.object({
@@ -277,11 +304,18 @@ export const createEurostatGetDimensionValues = (clampLimits: boolean) =>
         .describe(
           'NUTS level, for the "geo" dimension only (rejected with any other): "aggregate" (EU/EA codes), "country" (2-letter codes, the inline default), "nuts1", "nuts2", "nuts3".',
         ),
+      level: z
+        .array(z.string().max(32))
+        .max(20)
+        .optional()
+        .describe(
+          'Keep non-geo codes at these SDMX LEVEL values (e.g. ["1"], ["AGG"]), case-insensitive; use geo_level for geo. Applies before filter, code_prefix, paging and staging.',
+        ),
       filter: blankAsUnset(z.string().max(FILTER_MAX_CHARS).optional()).describe(
-        `Words to find, up to ${FILTER_MAX_CHARS} characters: keeps values whose code and label, joined by a space, contain every word as a substring, in any order, ignoring case and accents. Punctuation is part of a word; spellings are not transliterated ("münchen" does not find MUENCHEN). Applies to the whole list at the effective geo_level before paging, in Eurostat's order.`,
+        `Words to find, up to ${FILTER_MAX_CHARS} characters: keeps values whose code and label, joined by a space, contain every word as a substring, in any order, ignoring case and accents. Punctuation is part of a word; spellings are not transliterated ("münchen" does not find MUENCHEN). Applies to the whole list at the effective geo_level or level before paging, in Eurostat's order.`,
       ),
       code_prefix: blankAsUnset(z.string().max(CODE_PREFIX_MAX_CHARS).optional()).describe(
-        `Keep values whose code starts with this text, ignoring case: the codes under a parent where codes nest by prefix ("DE" with geo_level "nuts2" lists the German NUTS 2 regions; a CN heading lists its codes, itself included). Aggregates outside the code tree are not reached. Up to ${CODE_PREFIX_MAX_CHARS} characters, no wildcards. Applies at the effective geo_level, with filter, before paging.`,
+        `Keep values whose code starts with this text, ignoring case: the codes under a parent where codes nest by prefix ("DE" with geo_level "nuts2" lists the German NUTS 2 regions; a CN heading lists its codes, itself included). Aggregates outside the code tree are not reached. Up to ${CODE_PREFIX_MAX_CHARS} characters, no wildcards. Applies at the effective geo_level or level, with filter, before paging.`,
       ),
       limit: (clampLimits
         ? z.number().multipleOf(1).min(1)
@@ -292,10 +326,10 @@ export const createEurostatGetDimensionValues = (clampLimits: boolean) =>
           `Values per page, default 25; ${clampLimits ? 'values above 1,000 clamp to 1,000 with a notice' : 'maximum 1,000, larger values are rejected'}. Fixed by the first call and ignored with cursor.`,
         ),
       cursor: blankAsUnset(z.string().optional()).describe(
-        'Opaque nextCursor from the previous page; omit for the first. Bound to dataset_code, dimension (any accepted spelling), geo_level, filter and code_prefix, so send those unchanged.',
+        'Opaque nextCursor from the previous page; omit for the first. Bound to dataset_code, dimension (any accepted spelling), geo_level, level, filter and code_prefix, so send those unchanged.',
       ),
       canvas_id: CanvasIdSchema.optional().describe(
-        "Also stage the dimension's whole list on this canvas, whatever filter, code_prefix and limit, narrowed only by an explicit geo_level: columns code and label, plus level for geo (NULL for a code with no NUTS level). Without geo_level a geo table holds every level, aggregates and regions beside the countries they contain, so filter level before summing or averaging. Pass the canvasId of a eurostat_query_dataset or eurostat_download_dataset response; this tool never starts a canvas. First call only, not with cursor. Ignored without a dataframe canvas.",
+        "Also stage the dimension's whole list on this canvas, whatever filter, code_prefix and limit, narrowed only by explicit geo_level or level: code and label, plus level for geo and leveled classifications (NULL when unannotated). Without geo_level or level, a leveled table holds every level (aggregates beside members), so filter level before aggregating. Pass a canvasId from eurostat_query_dataset or eurostat_download_dataset; this tool never starts a canvas. First call only, not with cursor. Ignored without a canvas.",
       ),
     }),
     output: z.object({
@@ -317,6 +351,10 @@ export const createEurostatGetDimensionValues = (clampLimits: boolean) =>
                   'Value code, the filter value in eurostat_query_dataset and eurostat_download_dataset.',
                 ),
               label: z.string().describe('Value label.'),
+              level: z
+                .string()
+                .optional()
+                .describe('Classification LEVEL; omitted on geo and flat codes.'),
             })
             .describe('A dimension value code and label pair.'),
         )
@@ -326,7 +364,7 @@ export const createEurostatGetDimensionValues = (clampLimits: boolean) =>
       totalCount: z
         .number()
         .describe(
-          'Values the dimension lists, at geoLevel for geo, before filter, code_prefix and paging. 0 only when the dataset lists no country values and an every-level geo table was staged.',
+          'Values the dimension lists, at geoLevel for geo or requested level, before filter, code_prefix and paging. 0 only when the dataset lists no country values and an every-level geo table was staged.',
         ),
       matchCount: z
         .number()
@@ -342,7 +380,7 @@ export const createEurostatGetDimensionValues = (clampLimits: boolean) =>
         .string()
         .optional()
         .describe(
-          'Staged table (VARCHAR code and label, plus level for geo). Call eurostat_dataframe_describe with canvasId, then join it in eurostat_dataframe_query.',
+          'Staged table (VARCHAR code, label, plus level on geo and leveled dimensions). Call eurostat_dataframe_describe with canvasId, then join in eurostat_dataframe_query.',
         ),
       stagedRowCount: z
         .number()
@@ -364,7 +402,7 @@ export const createEurostatGetDimensionValues = (clampLimits: boolean) =>
         .string()
         .optional()
         .describe(
-          'Clamp disclosure, continuation routes, why a filter or code_prefix matched nothing, and, for a geo table staged without geo_level, its rows per level and the overlap warning, or the geo_level that lists one of its levels inline.',
+          'Clamp disclosure, continuation routes, partial level misses, empty filter/prefix notes, and overlap warnings for every-level staged tables.',
         ),
     },
     errors: [
@@ -378,23 +416,29 @@ export const createEurostatGetDimensionValues = (clampLimits: boolean) =>
       {
         reason: 'no_results',
         code: JsonRpcErrorCode.NotFound,
-        when: 'The dataset has no geo values at the geo_level passed, or at the country default when nothing was staged.',
+        when: 'No geo values at geo_level (or country default without staging), or no values at level.',
         recovery:
-          'Choose a geo_level the error names, each holding at least one code of this dataset; when it names none, eurostat_get_dataset_info lists sample geo codes.',
+          'Choose a geo_level or level the error names, each holding at least one code of this dataset; when it names none, eurostat_get_dataset_info lists sample codes.',
+      },
+      {
+        reason: 'no_levels',
+        code: JsonRpcErrorCode.ValidationError,
+        when: 'level was passed for a dimension whose codes carry no LEVEL annotations.',
+        recovery: 'Drop level and use filter or code_prefix to narrow this dimension instead.',
       },
       {
         reason: 'conflicting_params',
         code: JsonRpcErrorCode.ValidationError,
-        when: 'geo_level was passed for a dimension other than "geo", or canvas_id with cursor where a canvas runs.',
+        when: 'geo_level on non-geo, level on geo, or canvas_id with cursor where a canvas runs.',
         recovery:
-          'Drop geo_level for a dimension other than "geo"; when paging with cursor, drop canvas_id — a first call that carried canvas_id staged every value.',
+          'Drop geo_level on non-geo or use geo_level instead of level on geo; drop canvas_id when paging with cursor.',
       },
       {
         reason: 'invalid_cursor',
         code: JsonRpcErrorCode.InvalidParams,
-        when: 'The cursor is malformed, belongs to another dataset_code, dimension, geo_level, filter or code_prefix, or resumes after a code the list no longer holds.',
+        when: 'The cursor is malformed, belongs to another dataset_code, dimension, geo_level, level, filter or code_prefix, or resumes after a code the list no longer holds.',
         recovery:
-          'Call again without cursor, keeping dataset_code, dimension, geo_level, filter and code_prefix, then page with the nextCursor that call returns.',
+          'Call again without cursor, keeping dataset_code, dimension, geo_level, level, filter and code_prefix, then page with the nextCursor that call returns.',
       },
       {
         reason: 'upstream_fault',
@@ -438,18 +482,39 @@ export const createEurostatGetDimensionValues = (clampLimits: boolean) =>
       const filtered = tokens.length > 0;
       const prefix = input.code_prefix ? foldCodePrefix(input.code_prefix) : '';
       const narrowed = filtered || prefix !== '';
+      const normalizedLevels = normalizeLevels(input.level);
+      const levelsKey = normalizedLevels
+        ? normalizedLevels
+            .map((l) => l.toLowerCase())
+            .sort()
+            .join(',')
+        : '';
       const binding: Omit<CursorBinding, 'geoLevel'> = {
         dataset: input.dataset_code.toLowerCase(),
         dimension: input.dimension,
         filter: [...tokens].sort().join(' '),
+        levels: levelsKey,
         prefix,
       };
       const resume = input.cursor ? readCursor(input.cursor, binding, ctx) : undefined;
       if (input.cursor && !resume) throw ctx.fail('invalid_cursor', UNUSABLE_CURSOR);
 
       /** A level that lists no value, with the recovery built from the levels its error names. */
-      const noResults = (err: McpError) =>
-        ctx.fail('no_results', err.message, {
+      const noResults = (err: McpError) => {
+        const availableLevels = err.data?.availableLevels as string[] | undefined;
+        if (availableLevels) {
+          const dim = (err.data?.dimension as string | undefined) ?? input.dimension;
+          const requested = quoteLevels(
+            (err.data?.level as string[] | undefined) ?? normalizedLevels ?? [],
+          );
+          return ctx.fail('no_results', err.message, {
+            availableLevels,
+            recovery: {
+              hint: `Dataset "${input.dataset_code}" has no "${dim}" values at level ${requested}. Choose level from: ${availableLevels.join(', ')}, or omit level to list all values.`,
+            },
+          });
+        }
+        return ctx.fail('no_results', err.message, {
           recovery: {
             hint: geoLevelHint(
               input.dataset_code,
@@ -458,16 +523,20 @@ export const createEurostatGetDimensionValues = (clampLimits: boolean) =>
             ),
           },
         });
+      };
 
       const svc = getEurostatDataService();
       let result: Awaited<ReturnType<typeof svc.getDimensionValues>>;
       try {
-        result = await svc.getDimensionValues(
-          input.dataset_code,
-          input.dimension,
-          input.geo_level,
-          ctx,
-        );
+        result = normalizedLevels
+          ? await svc.getDimensionValues(
+              input.dataset_code,
+              input.dimension,
+              input.geo_level,
+              ctx,
+              normalizedLevels,
+            )
+          : await svc.getDimensionValues(input.dataset_code, input.dimension, input.geo_level, ctx);
       } catch (err) {
         const { reason, retryable, status } = (err as McpError).data ?? {};
         const httpRefusal = typeof status === 'number' && status >= 400 && status < 500;
@@ -480,11 +549,20 @@ export const createEurostatGetDimensionValues = (clampLimits: boolean) =>
           });
         }
         if (reason === 'no_results') throw noResults(err as McpError);
-        if (reason === 'conflicting_params') {
-          throw ctx.fail('conflicting_params', (err as Error).message, {
+        if (reason === 'no_levels') {
+          const dim = ((err as McpError).data?.dimension as string | undefined) ?? input.dimension;
+          throw ctx.fail('no_levels', (err as Error).message, {
             recovery: {
-              hint: `geo_level applies only to the "geo" dimension and had no effect on "${input.dimension}". Re-send without geo_level, or set dimension to "geo".`,
+              hint: `Dimension "${dim}" of "${input.dataset_code}" carries no LEVEL annotations. Drop level and use filter or code_prefix to narrow it.`,
             },
+          });
+        }
+        if (reason === 'conflicting_params') {
+          const hint = (err as McpError).data?.level
+            ? 'Use geo_level ("aggregate", "country", "nuts1", "nuts2", "nuts3") instead of level for the "geo" dimension, and omit level.'
+            : `geo_level applies only to the "geo" dimension and had no effect on "${input.dimension}". Re-send without geo_level, or set dimension to "geo".`;
+          throw ctx.fail('conflicting_params', (err as Error).message, {
+            recovery: { hint },
           });
         }
         if (reason === 'upstream_fault' && httpRefusal) {
@@ -545,8 +623,9 @@ export const createEurostatGetDimensionValues = (clampLimits: boolean) =>
           }
           throw err;
         });
+        const hasLevelColumn = Boolean(result.geoLevel || result.hasLevels);
         const handle = await instance.registerTable(newTableName(), result.listedValues, {
-          schema: result.geoLevel ? GEO_VALUE_TABLE_SCHEMA : VALUE_TABLE_SCHEMA,
+          schema: hasLevelColumn ? LEVELED_VALUE_TABLE_SCHEMA : VALUE_TABLE_SCHEMA,
           signal: ctx.signal,
         });
         staged = {
@@ -571,9 +650,8 @@ export const createEurostatGetDimensionValues = (clampLimits: boolean) =>
       }
       /**
        * A geo table staged without geo_level that holds more rows than the country
-       * default lists holds other levels, so a JOIN on it stops acting as the country
-       * filter the inline default suggests: said on every such call, whatever page it
-       * returns, and never for a list that holds countries alone.
+       * default lists holds other levels, and a leveled classification staged without
+       * level holds every level, so a JOIN on it keeps overlapping levels side by side.
        */
       const levelNotice =
         staged && result.geoLevel && !input.geo_level && staged.stagedRowCount > result.totalCount
@@ -584,6 +662,18 @@ export const createEurostatGetDimensionValues = (clampLimits: boolean) =>
               staged,
               result.listedValues,
             )
+          : staged && result.hasLevels && !normalizedLevels && result.availableLevels
+            ? classificationEveryLevelNotice(
+                input.dataset_code,
+                result.dimensionCode,
+                staged,
+                result.listedValues,
+                result.availableLevels,
+              )
+            : undefined;
+      const partialLevelNotice =
+        result.unmatchedLevels && result.unmatchedLevels.length > 0 && result.availableLevels
+          ? `No "${result.dimensionCode}" value of "${input.dataset_code}" has level ${quoteLevels(result.unmatchedLevels)}. Available levels: ${result.availableLevels.join(', ')}.`
           : undefined;
 
       const prefixed = prefix ? matchCodePrefix(result.values, prefix) : result.values;
@@ -630,7 +720,9 @@ export const createEurostatGetDimensionValues = (clampLimits: boolean) =>
           ? ` Or, on a call without cursor, pass canvas_id — the canvasId of a eurostat_query_dataset or eurostat_download_dataset response — to stage all ${
               result.geoLevel
                 ? `${formatCount(result.listedValues.length)} "geo" values${input.geo_level ? ` at geo_level "${input.geo_level}"` : ', every level,'} as a code/label/level table`
-                : `${formatCount(result.listedValues.length)} as a code/label table`
+                : result.hasLevels
+                  ? `${formatCount(result.listedValues.length)} "${result.dimensionCode}" values${normalizedLevels ? ` at level ${normalizedLevels.join(', ')}` : ', every level,'} as a code/label/level table`
+                  : `${formatCount(result.listedValues.length)} as a code/label table`
             } to search with eurostat_dataframe_query.`
           : '';
 
@@ -670,13 +762,19 @@ export const createEurostatGetDimensionValues = (clampLimits: boolean) =>
         if (input.cursor) {
           return `No "${input.dimension}" values of "${input.dataset_code}" follow the code this cursor resumes after: the list ends there.`;
         }
-        const atLevel = result.geoLevel ? ` at geo_level "${result.geoLevel}"` : '';
+        const atLevel = result.geoLevel
+          ? ` at geo_level "${result.geoLevel}"`
+          : normalizedLevels
+            ? ` at level ${quoteLevels(normalizedLevels)}`
+            : '';
         const searchStaged = (table: NonNullable<typeof staged>) =>
           `search all ${formatCount(table.stagedRowCount)} values, staged as table \`${table.tableName}\` on canvas \`${table.canvasId}\`: inspect it with eurostat_dataframe_describe, then query it with eurostat_dataframe_query`;
         if (!prefix) {
           const filterRoute = result.geoLevel
             ? ` filter applies within geo_level "${result.geoLevel}": pass another geo_level to search the codes of that level.`
-            : '';
+            : normalizedLevels
+              ? ` filter applies within level ${quoteLevels(normalizedLevels)}: drop or change level to search other levels.`
+              : '';
           return `No "${input.dimension}" value${atLevel} of "${input.dataset_code}" matched filter "${filterEcho}": every word must appear in a value's code or label, in any order, ignoring case and accents.${filterRoute} Drop or shorten a word, or ${
             staged
               ? `${searchStaged(staged)} (e.g. \`SELECT code, label FROM ${staged.tableName} WHERE label ILIKE '%term%'\`).`
@@ -685,7 +783,9 @@ export const createEurostatGetDimensionValues = (clampLimits: boolean) =>
         }
         const levelRoute = result.geoLevel
           ? ` code_prefix applies within geo_level "${result.geoLevel}": pass another geo_level to list the codes of that level.`
-          : '';
+          : normalizedLevels
+            ? ` code_prefix applies within level ${quoteLevels(normalizedLevels)}: drop or change level to list other levels.`
+            : '';
         return `No "${input.dimension}" value${atLevel} of "${input.dataset_code}" has a code starting with code_prefix "${prefixEcho}"${filtered ? ` and matches filter "${filterEcho}"` : ''}, ignoring case.${dottedPrefixAdvice(input.dataset_code, prefixEcho)}${levelRoute} Shorten or drop code_prefix${filtered ? ' or filter' : ''}, or ${
           staged
             ? `${searchStaged(staged)}.`
@@ -695,7 +795,7 @@ export const createEurostatGetDimensionValues = (clampLimits: boolean) =>
       const { output, enrichment } = page(Math.min(pageLimit, matched.length - start));
       const { notice, ...fields } = enrichment;
       ctx.enrich(fields);
-      const notices = [applied.notice, notice, levelNotice].filter(Boolean);
+      const notices = [applied.notice, partialLevelNotice, notice, levelNotice].filter(Boolean);
       if (notices.length > 0) ctx.enrich.notice(notices.join(' '));
 
       ctx.log.info('Dimension values fetched', {

@@ -82,6 +82,12 @@ export interface Observation {
  */
 export type ObservationRow = Record<string, string | number | null>;
 
+/** An explanatory note link published as an English `DISSEMINATION_EXPLANATORY_LINK` annotation. */
+export interface DatasetNote {
+  label: string;
+  url: string;
+}
+
 /**
  * Metadata about a dataset extracted from its dataset-scoped SDMX structures.
  *
@@ -90,15 +96,27 @@ export type ObservationRow = Record<string, string | number | null>;
  */
 export interface DatasetMeta {
   code: string;
+  /** English dataflow description with Eurostat HTML normalized to plain text. */
+  description?: string;
   dimensions: DimensionInfo[];
   /** DOI published in the dataset's SDMX dataflow citation annotation. */
   doi?: string;
   label: string;
   lastUpdated?: string;
   metadataUrl?: string;
+  /** English explanatory note links published on the dataflow. */
+  notes?: DatasetNote[];
   obsCount?: number;
   timeRange: { start?: string; end?: string };
 }
+
+/** A dimension value code and label, with optional verbatim `LEVEL` on non-`geo` classifications. */
+export type DimensionValue = {
+  code: string;
+  label: string;
+  /** Verbatim SDMX `LEVEL` annotation on non-`geo` classification codes; omitted on `geo` and flat codes. */
+  level?: string;
+};
 
 /**
  * One dimension of a dataset.
@@ -112,7 +130,7 @@ export interface DimensionInfo {
   code: string;
   label: string;
   /** First 10 values as orientation. Absent when the value set was not measured. */
-  sampleValues?: Array<{ code: string; label: string }>;
+  sampleValues?: DimensionValue[];
   /**
    * Distinct values permitted by the dataset-scoped content constraint, falling back to the
    * referenced codelist when the constraint omits the dimension. Absent when neither source
@@ -122,31 +140,38 @@ export interface DimensionInfo {
 }
 
 export interface DimensionValuesResult {
+  /** Distinct `LEVEL` values present on a leveled non-`geo` dimension, in canonical order. */
+  availableLevels?: string[];
   dimensionCode: string;
   dimensionLabel: string;
   /** Effective hierarchy level for `geo`, including the omitted-input default. */
   geoLevel?: GeoLevel;
+  /** True when a non-`geo` dimension carries at least one `LEVEL` annotation. */
+  hasLevels?: boolean;
   /**
-   * The dimension's whole list, narrowed only by an explicit geo level: for `geo`
-   * without one, every level, beside the `country` default `values` holds.
+   * The dimension's whole list, narrowed only by an explicit `geo_level` or `level`: for
+   * `geo` without one, every level, beside the `country` default `values` holds.
    */
   listedValues: ListedValue[];
   totalCount: number;
-  values: Array<{ code: string; label: string }>;
+  /** Requested `level` entries that matched no value on a leveled non-`geo` dimension. */
+  unmatchedLevels?: string[];
+  values: DimensionValue[];
 }
 
 /**
- * A dimension value as the dataset lists it; a `geo` value also carries its NUTS
- * level. A type alias, not an interface, so a list of them stages as canvas rows.
+ * A dimension value as the dataset lists it; `geo` and leveled non-`geo` values also carry
+ * their level. A type alias, not an interface, so a list of them stages as canvas rows.
  */
 export type ListedValue = {
   code: string;
   label: string;
   /**
-   * Set on `geo` values only. Null when the code's codelist entry has no LEVEL
-   * annotation, or one no {@link GeoLevel} maps (`5` capital regions, `OTH` groupings).
+   * Set on `geo` values (`GeoLevel | null`) and on leveled non-`geo` dimensions
+   * (`string | null`, verbatim). Null when a code carries no mapped/annotated `LEVEL`;
+   * omitted on flat dimensions with no `LEVEL` annotations.
    */
-  level?: GeoLevel | null;
+  level?: string | null;
 };
 
 /**

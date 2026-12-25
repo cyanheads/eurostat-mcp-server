@@ -30,6 +30,10 @@ import {
   type ObservationRow,
 } from '@/services/eurostat-data/types.js';
 import {
+  LEVELED_CONSTRAINT_XML,
+  LEVELED_DATAFLOW_XML,
+} from '../fixtures/dimension-values/classification-levels.js';
+import {
   CONSTRAINT_WITH_UNMAPPED_LEVELS_XML,
   DATAFLOW_WITH_UNMAPPED_LEVELS_XML,
   UNMAPPED_GEO_CODES,
@@ -1083,6 +1087,138 @@ describe('EurostatDataService — dataset-scoped SDMX metadata (#44)', () => {
     await expect(
       svc().getDatasetInfo('nonexistent_xyz', createMockContext()),
     ).rejects.toMatchObject({ data: { reason: 'not_found' } });
+  });
+
+  describe('non-geo classification LEVEL filtering (#122)', () => {
+    beforeEach(() => {
+      fetchMock.mockImplementation(async (input: string | URL) =>
+        new URL(String(input)).pathname.includes('/dataflow/')
+          ? xmlResponse(LEVELED_DATAFLOW_XML)
+          : xmlResponse(LEVELED_CONSTRAINT_XML),
+      );
+    });
+
+    it('returns verbatim level on non-geo values, lists availableLevels canonically, and sets null for unannotated codes in listedValues', async () => {
+      const result = await svc().getDimensionValues(
+        'prc_hicp_minr',
+        'citizen',
+        undefined,
+        createMockContext(),
+      );
+      expect(result.hasLevels).toBe(true);
+      expect(result.availableLevels).toEqual(['AGG', '0', '10', 'OTH', 'ZZ']);
+      expect(result.values.find(({ code }) => code === 'UNANN')).not.toHaveProperty('level');
+      expect(result.listedValues.find(({ code }) => code === 'UNANN')).toEqual({
+        code: 'UNANN',
+        label: 'Unannotated citizen code',
+        level: null,
+      });
+      expect(result.listedValues.find(({ code }) => code === 'BE')).toEqual({
+        code: 'BE',
+        label: 'Belgium',
+        level: '0',
+      });
+    });
+
+    it('filters case-insensitively, trims/deduplicates, treats empty/blank arrays as unset, and excludes unannotated codes when active', async () => {
+      const service = svc();
+      const level1 = await service.getDimensionValues(
+        'prc_hicp_minr',
+        'coicop18',
+        undefined,
+        createMockContext(),
+        [' 1 ', '1'],
+      );
+      expect(level1.totalCount).toBe(4);
+      expect(level1.values.map(({ code }) => code)).toEqual(['CP01', 'CP02', 'CP03', 'CP04']);
+      expect(level1.values.every(({ level }) => level === '1')).toBe(true);
+      expect(level1.listedValues).toHaveLength(4);
+
+      const agg = await service.getDimensionValues(
+        'prc_hicp_minr',
+        'COICOP18',
+        undefined,
+        createMockContext(),
+        ['agg', 'AGG'],
+      );
+      expect(agg.dimensionCode).toBe('coicop18');
+      expect(agg.values.map(({ code }) => code)).toEqual(['TOTAL', 'NRG']);
+
+      // Empty and all-blank arrays behave identically to undefined.
+      for (const empty of [[], ['  ', '\t']]) {
+        const unset = await service.getDimensionValues(
+          'prc_hicp_minr',
+          'coicop18',
+          undefined,
+          createMockContext(),
+          empty,
+        );
+        expect(unset.totalCount).toBe(12);
+      }
+
+      // Active level filter excludes unannotated codes in a mixed dimension.
+      const zero = await service.getDimensionValues(
+        'prc_hicp_minr',
+        'citizen',
+        undefined,
+        createMockContext(),
+        ['0'],
+      );
+      expect(zero.values.map(({ code }) => code)).toEqual(['BE', 'DE', 'FR']);
+      expect(zero.listedValues.map(({ code }) => code)).toEqual(['BE', 'DE', 'FR']);
+    });
+
+    it('rejects non-empty level on geo as conflicting_params, while allowing empty/blank arrays', async () => {
+      const service = svc();
+      for (const dim of ['geo', 'GEO']) {
+        await expect(
+          service.getDimensionValues('prc_hicp_minr', dim, undefined, createMockContext(), ['0']),
+        ).rejects.toMatchObject({ data: { reason: 'conflicting_params', dimension: 'geo' } });
+      }
+      const allowed = await service.getDimensionValues(
+        'prc_hicp_minr',
+        'geo',
+        undefined,
+        createMockContext(),
+        ['  '],
+      );
+      expect(allowed.geoLevel).toBe('country');
+      expect(allowed.values.map(({ code }) => code)).toEqual(['DE', 'FR']);
+    });
+
+    it('rejects level on a flat dimension as no_levels', async () => {
+      await expect(
+        svc().getDimensionValues('prc_hicp_minr', 'unit', undefined, createMockContext(), ['1']),
+      ).rejects.toMatchObject({
+        data: { reason: 'no_levels', dimension: 'unit' },
+      });
+    });
+
+    it('rejects all-unmatched levels as no_results carrying canonical availableLevels and flags partial misses', async () => {
+      const service = svc();
+      await expect(
+        service.getDimensionValues('prc_hicp_minr', 'coicop18', undefined, createMockContext(), [
+          '99',
+        ]),
+      ).rejects.toMatchObject({
+        data: {
+          reason: 'no_results',
+          dimension: 'coicop18',
+          availableLevels: ['AGG', '1', '2', '3', '4', '5'],
+        },
+      });
+
+      const partial = await service.getDimensionValues(
+        'prc_hicp_minr',
+        'coicop18',
+        undefined,
+        createMockContext(),
+        ['1', '99'],
+      );
+      expect(partial.totalCount).toBe(4);
+      expect(partial.unmatchedLevels).toEqual(['99']);
+      expect(partial.availableLevels).toEqual(['AGG', '1', '2', '3', '4', '5']);
+    });
   });
 });
 
@@ -4376,5 +4512,82 @@ describe("EurostatDataService — periods outside a frequency's populated span (
     );
     expect(lfsa.result).toMatchObject({ absentCellCount: 27, missingObsCount: 50 });
     expect(lfsa.result).not.toHaveProperty('outsideSpans');
+  });
+});
+
+describe('EurostatDataService — metadata cache budget accounts for description and notes (#121)', () => {
+  const BUDGET = 64 * 1024 * 1024;
+  const sizedConstraint = (share: number) => {
+    const code = 'U'.repeat(996);
+    const count = Math.round((share * BUDGET) / 4_000);
+    const units = Array.from(
+      { length: count },
+      (_, i) => `<c:Value>${code}${String(i).padStart(4, '0')}</c:Value>`,
+    ).join('');
+    return SDMX_CONSTRAINT_XML.replace(
+      /<c:KeyValue id="unit">.*?<\/c:KeyValue>/s,
+      `<c:KeyValue id="unit">${units}</c:KeyValue>`,
+    );
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('charges meta.description and meta.notes bytes against the 64 MiB metadata cache budget', async () => {
+    const dataflowCalls = new Map<string, number>();
+    const nearA = sizedConstraint(0.45);
+    const nearB = sizedConstraint(0.45);
+    // ~8 MB estimated (2 bytes/char × 4M chars), pushing total past 64 MiB when near_a + near_b occupy ~57.6 MiB.
+    const bigDescDataflow = SDMX_DATAFLOW_XML.replaceAll('EARN_SES_ANNUAL', 'DESC_HEAVY').replace(
+      '</s:Dataflow>',
+      `<c:Description xml:lang="en">${'D'.repeat(4_000_000)}</c:Description></s:Dataflow>`,
+    );
+    // 2,000 notes × ~2,000-char URL (~8 MB estimated), also pushing past the remaining headroom.
+    const bigNotesXml = Array.from(
+      { length: 2_000 },
+      (_, i) =>
+        `<c:Annotation><c:AnnotationType>DISSEMINATION_EXPLANATORY_LINK</c:AnnotationType><c:AnnotationURL>https://example.test/${String(i).padStart(4, '0')}/${'x'.repeat(1_970)}</c:AnnotationURL><c:AnnotationText xml:lang="en">Information note</c:AnnotationText></c:Annotation>`,
+    ).join('');
+    const bigNotesDataflow = SDMX_DATAFLOW_XML.replaceAll('EARN_SES_ANNUAL', 'NOTES_HEAVY').replace(
+      '</c:Annotations>',
+      `${bigNotesXml}</c:Annotations>`,
+    );
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: unknown) => {
+        const { pathname } = new URL(String(input));
+        const code = pathname.split('/').at(-2)?.toLowerCase() ?? '';
+        if (pathname.includes('/dataflow/')) {
+          dataflowCalls.set(code, (dataflowCalls.get(code) ?? 0) + 1);
+          if (code === 'desc_heavy') return new Response(bigDescDataflow);
+          if (code === 'notes_heavy') return new Response(bigNotesDataflow);
+          return new Response(SDMX_DATAFLOW_XML.replaceAll('EARN_SES_ANNUAL', code.toUpperCase()));
+        }
+        if (code === 'near_a') return new Response(nearA);
+        if (code === 'near_b') return new Response(nearB);
+        return new Response(SDMX_CONSTRAINT_XML);
+      }),
+    );
+
+    const ctx = createMockContext();
+
+    // 1) meta.description pushes total past 64 MiB and evicts LRU near_a.
+    const descService = new EurostatDataService(mockConfig, mockStorage);
+    await descService.getDatasetInfo('near_a', ctx);
+    await descService.getDatasetInfo('near_b', ctx);
+    await descService.getDatasetInfo('desc_heavy', ctx);
+    await descService.getDatasetInfo('near_a', ctx);
+    expect(dataflowCalls.get('near_a')).toBe(2);
+
+    // 2) meta.notes pushes total past 64 MiB and evicts LRU near_a.
+    dataflowCalls.clear();
+    const notesService = new EurostatDataService(mockConfig, mockStorage);
+    await notesService.getDatasetInfo('near_a', ctx);
+    await notesService.getDatasetInfo('near_b', ctx);
+    await notesService.getDatasetInfo('notes_heavy', ctx);
+    await notesService.getDatasetInfo('near_a', ctx);
+    expect(dataflowCalls.get('near_a')).toBe(2);
   });
 });

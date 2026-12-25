@@ -4,7 +4,7 @@
  */
 
 import { decodeXmlEntities } from '@/services/xml-entities.js';
-import type { DatasetMeta, GeoLevel } from './types.js';
+import type { DatasetMeta, DatasetNote, DimensionValue, GeoLevel } from './types.js';
 
 interface XmlNode {
   attributes: Record<string, string>;
@@ -26,12 +26,12 @@ interface DimensionDefinition {
 export interface SdmxDatasetMetadata {
   geoLevelsByCode: Record<string, GeoLevel>;
   meta: DatasetMeta;
-  valuesByDimension: Record<string, Array<{ code: string; label: string }>>;
+  valuesByDimension: Record<string, DimensionValue[]>;
 }
 
 interface SdmxCodeDefinition {
-  geoLevel?: GeoLevel;
   label: string;
+  level?: string;
 }
 
 function localName(qualifiedName: string): string {
@@ -176,12 +176,379 @@ function nodeText(node: XmlNode | undefined): string | undefined {
   return text || undefined;
 }
 
+function isEnglish(node: XmlNode): boolean {
+  return (node.attributes['xml:lang'] ?? node.attributes.lang)?.toLowerCase() === 'en';
+}
+
 function localizedName(node: XmlNode): string | undefined {
   const names = children(node, 'Name');
-  const english = names.find(
-    (name) => (name.attributes['xml:lang'] ?? name.attributes.lang)?.toLowerCase() === 'en',
-  );
+  const english = names.find(isEnglish);
   return nodeText(english ?? names[0]);
+}
+
+const HTML_ENTITY = /&(#x[\da-f]+|#\d+|amp|apos|gt|lt|mdash|nbsp|ndash|quot);/gi;
+
+const HTML_NAMED_ENTITIES: Readonly<Record<string, string>> = {
+  mdash: '\u2014',
+  nbsp: ' ',
+  ndash: '\u2013',
+};
+
+/** Decode HTML named entities Eurostat emits (`&nbsp;`, `&ndash;`, `&mdash;`) plus XML/numeric entities in one pass. */
+function decodeHtmlEntities(text: string): string {
+  if (!text.includes('&')) return text;
+  return text.replace(HTML_ENTITY, (entity, token: string) => {
+    const named = HTML_NAMED_ENTITIES[token.toLowerCase()];
+    if (named !== undefined) return named;
+    return decodeXmlEntities(entity);
+  });
+}
+
+function isAsciiWhitespace(code: number): boolean {
+  return code === 0x20 || code === 0x09 || code === 0x0a || code === 0x0d || code === 0x0c;
+}
+
+function isAsciiAlpha(code: number): boolean {
+  return (code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a);
+}
+
+function isAsciiAlnum(code: number): boolean {
+  return isAsciiAlpha(code) || (code >= 0x30 && code <= 0x39);
+}
+
+function isHttpUrl(value: string): boolean {
+  if (/[\r\n]/.test(value)) return false;
+  try {
+    const { protocol } = new URL(value);
+    return protocol === 'http:' || protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+/** Single-pass attribute scan for `<a ...>` returning its decoded `http(s)` `href`, if valid. */
+function extractAnchorHref(attrSource: string): string | undefined {
+  let i = 0;
+  const len = attrSource.length;
+  while (i < len) {
+    while (i < len && (isAsciiWhitespace(attrSource.charCodeAt(i)) || attrSource[i] === '/')) i++;
+    if (i >= len) break;
+
+    const nameStart = i;
+    while (
+      i < len &&
+      !isAsciiWhitespace(attrSource.charCodeAt(i)) &&
+      attrSource[i] !== '=' &&
+      attrSource[i] !== '/'
+    ) {
+      i++;
+    }
+    const name = attrSource.slice(nameStart, i).toLowerCase();
+
+    while (i < len && isAsciiWhitespace(attrSource.charCodeAt(i))) i++;
+    if (i >= len || attrSource[i] !== '=') continue;
+    i++;
+    while (i < len && isAsciiWhitespace(attrSource.charCodeAt(i))) i++;
+    if (i >= len) break;
+
+    let rawValue: string;
+    const quote = attrSource[i];
+    if (quote === '"' || quote === "'") {
+      i++;
+      const valueStart = i;
+      const close = attrSource.indexOf(quote, i);
+      if (close === -1) {
+        rawValue = attrSource.slice(valueStart);
+        i = len;
+      } else {
+        rawValue = attrSource.slice(valueStart, close);
+        i = close + 1;
+      }
+    } else {
+      const valueStart = i;
+      while (i < len && !isAsciiWhitespace(attrSource.charCodeAt(i))) i++;
+      rawValue = attrSource.slice(valueStart, i);
+    }
+
+    if (name === 'href') {
+      const decoded = decodeHtmlEntities(rawValue).trim();
+      return isHttpUrl(decoded) ? decoded : undefined;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Single-pass O(n) whitespace normalizer: maps U+00A0/U+202F/tabs to ASCII space, drops U+FEFF,
+ * trims spaces around line breaks, collapses runs of horizontal spaces to one and 3+ newlines to two.
+ */
+function collapseWhitespace(text: string): string {
+  const parts: string[] = [];
+  let hasOutput = false;
+  let pendingNewlines = 0;
+  let pendingSpace = false;
+  const len = text.length;
+
+  for (let i = 0; i < len; i++) {
+    const code = text.charCodeAt(i);
+    if (code === 0xfeff) continue;
+    if (code === 0x0a || code === 0x0d) {
+      if (code === 0x0d && text.charCodeAt(i + 1) === 0x0a) i++;
+      if (hasOutput && pendingNewlines < 2) pendingNewlines++;
+      pendingSpace = false;
+      continue;
+    }
+    if (
+      code === 0x20 ||
+      code === 0x09 ||
+      code === 0x0b ||
+      code === 0x0c ||
+      code === 0x00a0 ||
+      code === 0x202f
+    ) {
+      if (hasOutput && pendingNewlines === 0) pendingSpace = true;
+      continue;
+    }
+
+    const start = i;
+    while (i + 1 < len) {
+      const next = text.charCodeAt(i + 1);
+      if (
+        next === 0x20 ||
+        next === 0x09 ||
+        next === 0x0a ||
+        next === 0x0d ||
+        next === 0x0b ||
+        next === 0x0c ||
+        next === 0x00a0 ||
+        next === 0x202f ||
+        next === 0xfeff
+      ) {
+        break;
+      }
+      i++;
+    }
+
+    if (hasOutput) {
+      if (pendingNewlines === 2) parts.push('\n\n');
+      else if (pendingNewlines === 1) parts.push('\n');
+      else if (pendingSpace) parts.push(' ');
+    }
+    parts.push(text.slice(start, i + 1));
+    hasOutput = true;
+    pendingNewlines = 0;
+    pendingSpace = false;
+  }
+
+  return parts.join('');
+}
+
+function isLeadingOrTrailingSpace(code: number): boolean {
+  return (
+    code === 0x20 ||
+    code === 0x09 ||
+    code === 0x0a ||
+    code === 0x0d ||
+    code === 0x0b ||
+    code === 0x0c ||
+    code === 0x00a0 ||
+    code === 0x202f
+  );
+}
+
+/**
+ * Convert an XML-decoded Eurostat HTML description to clean plain text in linear O(n) time.
+ *
+ * Converts HTML tags before decoding double-encoded HTML/XML entities so literal comparisons
+ * like `&gt;40` or `&lt;5` are never misparsed as tags. Returns `undefined` when blank.
+ */
+export function normalizeDescriptionHtml(input: string): string | undefined {
+  const out: string[] = [];
+  let activeAnchor: { chunks: string[]; href: string | undefined } | undefined;
+
+  const emitRaw = (chunk: string) => {
+    (activeAnchor ? activeAnchor.chunks : out).push(chunk);
+  };
+  const emitDecoded = (chunk: string) => {
+    if (chunk) emitRaw(decodeHtmlEntities(chunk));
+  };
+
+  const flushAnchor = (withHref: boolean) => {
+    if (!activeAnchor) return;
+    const { chunks, href } = activeAnchor;
+    activeAnchor = undefined;
+    const raw = chunks.join('');
+    if (!withHref || !href) {
+      out.push(raw);
+      return;
+    }
+    const leadSpace = raw.length > 0 && isLeadingOrTrailingSpace(raw.charCodeAt(0));
+    const trailSpace = raw.length > 0 && isLeadingOrTrailingSpace(raw.charCodeAt(raw.length - 1));
+    const text = collapseWhitespace(raw);
+    const rendered = !text ? href : text === href ? text : `${text} (${href})`;
+    if (leadSpace) out.push(' ');
+    out.push(rendered);
+    if (trailSpace) out.push(' ');
+  };
+
+  let i = 0;
+  let commentEndHint = -2;
+  const len = input.length;
+  while (i < len) {
+    const lt = input.indexOf('<', i);
+    if (lt === -1) {
+      emitDecoded(input.slice(i));
+      break;
+    }
+    if (lt > i) emitDecoded(input.slice(i, lt));
+
+    if (input.startsWith('<!--', lt)) {
+      if (commentEndHint !== -1 && commentEndHint < lt + 4) {
+        commentEndHint = input.indexOf('-->', lt + 4);
+      }
+      if (commentEndHint !== -1) {
+        i = commentEndHint + 3;
+        continue;
+      }
+      emitRaw('<!--');
+      i = lt + 4;
+      continue;
+    }
+
+    const next = input.charCodeAt(lt + 1);
+    const isClosing = next === 0x2f;
+    const nameStart = isClosing ? lt + 2 : lt + 1;
+    if (nameStart >= len || !isAsciiAlpha(input.charCodeAt(nameStart))) {
+      emitRaw('<');
+      i = lt + 1;
+      continue;
+    }
+
+    let j = nameStart + 1;
+    while (j < len && isAsciiAlnum(input.charCodeAt(j))) j++;
+    const tag = input.slice(nameStart, j).toLowerCase();
+
+    if (isClosing) {
+      let k = j;
+      while (k < len && isAsciiWhitespace(input.charCodeAt(k))) k++;
+      if (k < len && input[k] === '>') {
+        if (tag === 'a') flushAnchor(true);
+        else if (tag === 'p' || tag === 'ul' || tag === 'ol' || tag === 'tr' || tag === 'table') {
+          emitRaw('\n\n');
+        }
+        i = k + 1;
+        continue;
+      }
+      if (tag === 'a' && activeAnchor && j < len && input[j] === '.') {
+        // Malformed Eurostat closing tag `</a.` (e.g. TAI11): close the link before the period.
+        flushAnchor(true);
+        i = j;
+        continue;
+      }
+      emitDecoded(input.slice(lt, k));
+      i = k;
+      continue;
+    }
+
+    if (j >= len) {
+      emitDecoded(input.slice(lt));
+      break;
+    }
+    const afterName = input.charCodeAt(j);
+    if (afterName !== 0x3e && afterName !== 0x2f && !isAsciiWhitespace(afterName)) {
+      emitDecoded(input.slice(lt, j));
+      i = j;
+      continue;
+    }
+
+    let k = j;
+    let quote = 0;
+    let quoteStart = -1;
+    let foundGt = -1;
+    let hitLt = -1;
+    while (k < len) {
+      const code = input.charCodeAt(k);
+      if (quote !== 0) {
+        if (code === quote) quote = 0;
+      } else if (code === 0x22 || code === 0x27) {
+        quote = code;
+        quoteStart = k;
+      } else if (code === 0x3e) {
+        foundGt = k;
+        break;
+      } else if (code === 0x3c) {
+        hitLt = k;
+        break;
+      }
+      k++;
+    }
+
+    if (foundGt === -1) {
+      if (quote !== 0) {
+        emitDecoded(input.slice(lt, quoteStart + 1));
+        i = quoteStart + 1;
+      } else if (hitLt !== -1) {
+        emitDecoded(input.slice(lt, hitLt));
+        i = hitLt;
+      } else {
+        emitDecoded(input.slice(lt));
+        break;
+      }
+      continue;
+    }
+
+    if (tag === 'a') {
+      flushAnchor(false);
+      activeAnchor = { href: extractAnchorHref(input.slice(j, foundGt)), chunks: [] };
+    } else if (tag === 'br') {
+      emitRaw('\n');
+    } else if (tag === 'li') {
+      emitRaw('\n- ');
+    } else if (tag === 'p') {
+      emitRaw('\n\n');
+    }
+    i = foundGt + 1;
+  }
+
+  flushAnchor(false);
+  const normalized = collapseWhitespace(out.join(''));
+  return normalized || undefined;
+}
+
+/** Direct English `<c:Description>` child of `<s:Dataflow>`, normalized to plain text. */
+function dataflowDescription(dataflow: XmlNode): string | undefined {
+  for (const node of children(dataflow, 'Description')) {
+    if (!isEnglish(node)) continue;
+    const raw = nodeText(node);
+    if (!raw) continue;
+    const normalized = normalizeDescriptionHtml(raw);
+    if (normalized) return normalized;
+  }
+  return undefined;
+}
+
+/** Direct English `DISSEMINATION_EXPLANATORY_LINK` annotations on `<s:Dataflow>`, deduplicated by URL. */
+function dataflowNotes(dataflow: XmlNode): DatasetNote[] | undefined {
+  const annotations = children(dataflow, 'Annotations').flatMap((box) =>
+    children(box, 'Annotation'),
+  );
+  const notes: DatasetNote[] = [];
+  const seenUrls = new Set<string>();
+  for (const annotation of annotations) {
+    if (nodeText(children(annotation, 'AnnotationType')[0]) !== 'DISSEMINATION_EXPLANATORY_LINK') {
+      continue;
+    }
+    const url = nodeText(children(annotation, 'AnnotationURL')[0]);
+    if (!url || !isHttpUrl(url) || seenUrls.has(url)) continue;
+    const englishText = children(annotation, 'AnnotationText').find(isEnglish);
+    const rawLabel = nodeText(englishText);
+    if (!rawLabel) continue;
+    const label = collapseWhitespace(decodeHtmlEntities(rawLabel));
+    if (!label) continue;
+    seenUrls.add(url);
+    notes.push({ label, url });
+  }
+  return notes.length > 0 ? notes : undefined;
 }
 
 function normalizeDimensionCode(code: string): string {
@@ -235,11 +602,10 @@ function parseCodelists(root: XmlNode): Map<string, Map<string, SdmxCodeDefiniti
     for (const code of children(codelist, 'Code')) {
       const value = code.attributes.id;
       if (!value) continue;
-      const geoLevel =
-        id === 'GEO' ? parseGeoLevel(annotationValue(code, 'LEVEL', 'AnnotationTitle')) : undefined;
+      const level = annotationValue(code, 'LEVEL', 'AnnotationTitle');
       values.set(value, {
         label: localizedName(code) ?? value,
-        ...(geoLevel && { geoLevel }),
+        ...(level && { level }),
       });
     }
     codelists.set(id, values);
@@ -374,7 +740,7 @@ export function parseSdmxDatasetMetadata(
   const dimensions = parseDimensions(dataflowRoot, conceptLabels);
   const constraintValues = parseConstraintValues(constraintRoot);
   const geoLevelsByCode: Record<string, GeoLevel> = {};
-  const valuesByDimension: Record<string, Array<{ code: string; label: string }>> = {};
+  const valuesByDimension: Record<string, DimensionValue[]> = {};
   const measuredDimensions = new Set<string>();
 
   for (const dimension of dimensions) {
@@ -384,13 +750,19 @@ export function parseSdmxDatasetMetadata(
       measuredDimensions.add(dimension.code);
     }
     const codes = constrainedCodes ?? [...(codeDefinitions?.keys() ?? [])];
-    valuesByDimension[dimension.code] = codes.map((code) => ({
-      code,
-      label: codeDefinitions?.get(code)?.label ?? code,
-    }));
-    if (dimension.code === 'geo') {
+    const isGeo = dimension.code === 'geo';
+    valuesByDimension[dimension.code] = codes.map((code) => {
+      const def = codeDefinitions?.get(code);
+      const level = isGeo ? undefined : def?.level;
+      return {
+        code,
+        label: def?.label ?? code,
+        ...(level && { level }),
+      };
+    });
+    if (isGeo) {
       for (const code of codes) {
-        const level = codeDefinitions?.get(code)?.geoLevel;
+        const level = parseGeoLevel(codeDefinitions?.get(code)?.level);
         if (level) geoLevelsByCode[code] = level;
       }
     }
@@ -405,11 +777,14 @@ export function parseSdmxDatasetMetadata(
   const lastUpdated = annotationValue(dataflow, 'UPDATE_DATA', 'AnnotationTitle');
   const metadataUrl = annotationValue(dataflow, 'ESMS_HTML', 'AnnotationURL');
   const doi = dataflowDoi(dataflow);
+  const description = dataflowDescription(dataflow);
+  const notes = dataflowNotes(dataflow);
 
   return {
     geoLevelsByCode,
     meta: {
       code: datasetCode,
+      ...(description && { description }),
       label: localizedName(dataflow) ?? datasetCode,
       dimensions: dimensions.map(({ code, label }) => {
         const values = valuesByDimension[code] ?? [];
@@ -427,6 +802,7 @@ export function parseSdmxDatasetMetadata(
       ...(lastUpdated && { lastUpdated }),
       ...(metadataUrl && { metadataUrl }),
       ...(doi && { doi }),
+      ...(notes && { notes }),
     },
     valuesByDimension,
   };

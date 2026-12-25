@@ -19,6 +19,10 @@ export const eurostatDatasetResource = resource('eurostat://dataset/{dataset_cod
   }),
   output: z.object({
     code: z.string().describe('Dataset code.'),
+    description: z
+      .string()
+      .optional()
+      .describe('Dataset description and replacement notice; omitted when absent.'),
     label: z.string().describe('Human-readable dataset title.'),
     dimensions: z
       .array(
@@ -38,6 +42,10 @@ export const eurostatDatasetResource = resource('eurostat://dataset/{dataset_cod
                   .object({
                     code: z.string().describe('Value code.'),
                     label: z.string().describe('Value label.'),
+                    level: z
+                      .string()
+                      .optional()
+                      .describe('Classification LEVEL; omitted on geo and flat codes.'),
                   })
                   .describe('A dimension value code and label pair.'),
               )
@@ -77,6 +85,17 @@ export const eurostatDatasetResource = resource('eurostat://dataset/{dataset_cod
       ),
     metadataUrl: z.string().optional().describe('Link to ESMS metadata page, when available.'),
     doi: z.string().optional().describe('Dataset DOI for citation, when Eurostat publishes one.'),
+    notes: z
+      .array(
+        z
+          .object({
+            label: z.string().describe('Note title.'),
+            url: z.string().describe('Note URL.'),
+          })
+          .describe('Explanatory note link.'),
+      )
+      .optional()
+      .describe('Explanatory note links; omitted when absent.'),
   }),
   errors: [
     {

@@ -13,6 +13,10 @@ import { eurostatGetDimensionValues } from '@/mcp-server/tools/definitions/euros
 import { setCanvas } from '@/services/canvas-accessor.js';
 import { GEO_LEVEL_VALUES } from '@/services/eurostat-data/types.js';
 import {
+  LEVELED_CONSTRAINT_XML,
+  LEVELED_DATAFLOW_XML,
+} from '../fixtures/dimension-values/classification-levels.js';
+import {
   CONSTRAINT_WITH_UNMAPPED_LEVELS_XML,
   DATAFLOW_WITH_UNMAPPED_LEVELS_XML,
   UNMAPPED_GEO_CODES,
@@ -105,6 +109,24 @@ describe('eurostatGetDimensionValues', () => {
     });
     await eurostatGetDimensionValues.handler(input, ctx);
     expect(mockGetDimValues).toHaveBeenCalledWith('nama_10_gdp', 'unit', undefined, ctx);
+  });
+
+  it('passes normalized level array to service when provided (#122)', async () => {
+    const mockGetDimValues = vi.fn().mockResolvedValue(mockUnitResult);
+    vi.mocked(getEurostatDataService).mockReturnValue({
+      getDimensionValues: mockGetDimValues,
+    } as never);
+    const ctx = createMockContext({ errors: eurostatGetDimensionValues.errors });
+    const input = eurostatGetDimensionValues.input.parse({
+      dataset_code: 'prc_hicp_minr',
+      dimension: 'coicop18',
+      level: [' 1 ', 'agg', 'AGG', '  '],
+    });
+    await eurostatGetDimensionValues.handler(input, ctx);
+    expect(mockGetDimValues).toHaveBeenCalledWith('prc_hicp_minr', 'coicop18', undefined, ctx, [
+      '1',
+      'agg',
+    ]);
   });
 
   it('throws not_found for invalid dataset or dimension code', async () => {
@@ -1892,6 +1914,7 @@ describe('eurostatGetDimensionValues — failures raised by the real data servic
     expect(eurostatGetDimensionValues.errors?.map(({ reason }) => reason)).toEqual([
       'not_found',
       'no_results',
+      'no_levels',
       'conflicting_params',
       'invalid_cursor',
       'upstream_fault',
@@ -2673,5 +2696,421 @@ describe('eurostatGetDimensionValues — a geo list of countries alone on a canv
     expect(body.stagedRowCount).toBe(2);
     expect(body.notice).toBeUndefined();
     expect(textOf(result)).not.toContain('every geo level');
+  });
+});
+
+describe('eurostatGetDimensionValues — classification LEVEL filtering, paging, and staging (#122)', () => {
+  let canvas: DataCanvas;
+  let teardown: () => Promise<void>;
+  const ctx = () => createMockContext({ tenantId: 'default' });
+  const errorOf = (result: { structuredContent?: unknown }) =>
+    (
+      result.structuredContent as {
+        error: { code: number; message: string; data: Record<string, unknown> };
+      }
+    ).error;
+
+  const call = (args: Record<string, unknown>) =>
+    runToolContract(eurostatGetDimensionValues, {
+      dataset_code: 'prc_hicp_minr',
+      ...args,
+    } as never);
+
+  beforeAll(async () => {
+    ({ canvas, teardown } = withRealCanvas());
+    await canvas.acquire(undefined, ctx());
+  });
+  afterAll(async () => {
+    await teardown();
+  });
+  beforeEach(() => {
+    setCanvas(canvas);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: unknown) => {
+        const { pathname } = new URL(String(input));
+        return new Response(
+          pathname.includes('/sdmx/2.1/dataflow/') ? LEVELED_DATAFLOW_XML : LEVELED_CONSTRAINT_XML,
+          { status: 200 },
+        );
+      }),
+    );
+    vi.mocked(getEurostatDataService).mockReturnValue(
+      new EurostatDataService({} as never, {} as never),
+    );
+  });
+  afterEach(() => {
+    setCanvas(undefined);
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('filters by level case-insensitively, renders [level <v>] in content[], and treats empty/blank arrays as unset', async () => {
+    const level1 = await call({ dimension: 'coicop18', level: ['1'] });
+    expect(level1.isError).not.toBe(true);
+    expect(level1.structuredContent).toMatchObject({
+      dimensionCode: 'coicop18',
+      totalCount: 4,
+      values: [
+        { code: 'CP01', label: 'Food and non-alcoholic beverages', level: '1' },
+        { code: 'CP02', label: 'Alcoholic beverages, tobacco and narcotics', level: '1' },
+        { code: 'CP03', label: 'Clothing and footwear', level: '1' },
+        { code: 'CP04', label: 'Housing, water, electricity, gas and other fuels', level: '1' },
+      ],
+    });
+    expect(textOf(level1)).toContain('- `CP01` — Food and non-alcoholic beverages [level 1]');
+
+    const agg = await call({ dimension: 'COICOP18', level: ['agg'] });
+    expect(agg.isError).not.toBe(true);
+    expect(
+      (agg.structuredContent as { values: Array<{ code: string; level?: string }> }).values,
+    ).toEqual([
+      { code: 'TOTAL', label: 'All-items HICP', level: 'AGG' },
+      { code: 'NRG', label: 'Energy', level: 'AGG' },
+    ]);
+    expect(textOf(agg)).toContain('- `TOTAL` — All-items HICP [level AGG]');
+
+    for (const empty of [[], ['  ']]) {
+      const unset = await call({ dimension: 'coicop18', level: empty });
+      expect(unset.isError).not.toBe(true);
+      expect(unset.structuredContent).toMatchObject({ totalCount: 12 });
+    }
+  });
+
+  it('combines level with filter, code_prefix, and limit + cursor paging through to past-end', async () => {
+    const filtered = await call({
+      dimension: 'coicop18',
+      level: ['1', '2'],
+      filter: 'food',
+    });
+    expect(filtered.structuredContent).toMatchObject({
+      totalCount: 7,
+      matchCount: 2,
+      values: [
+        { code: 'CP01', label: 'Food and non-alcoholic beverages', level: '1' },
+        { code: 'CP011', label: 'Food', level: '2' },
+      ],
+    });
+
+    const prefixed = await call({
+      dimension: 'coicop18',
+      level: ['2'],
+      code_prefix: 'cp01',
+    });
+    expect(prefixed.structuredContent).toMatchObject({
+      totalCount: 3,
+      matchCount: 2,
+      values: [
+        { code: 'CP011', label: 'Food', level: '2' },
+        { code: 'CP012', label: 'Non-alcoholic beverages', level: '2' },
+      ],
+    });
+
+    // Page across level ["1"] with limit 2: page 1 -> page 2 -> past-end empty page.
+    const page1 = await call({ dimension: 'coicop18', level: ['1'], limit: 2 });
+    const p1Body = page1.structuredContent as {
+      nextCursor?: string;
+      truncated?: boolean;
+      values: Array<{ code: string; level?: string }>;
+    };
+    expect(p1Body.truncated).toBe(true);
+    expect(p1Body.values.map(({ code }) => code)).toEqual(['CP01', 'CP02']);
+    expect(decodeCursor(p1Body.nextCursor as string, createMockContext())).toMatchObject({
+      levels: '1',
+    });
+
+    const page2 = await call({
+      dimension: 'coicop18',
+      level: [' 1 '],
+      cursor: p1Body.nextCursor,
+    });
+    const p2Body = page2.structuredContent as {
+      nextCursor?: string;
+      values: Array<{ code: string }>;
+    };
+    expect(p2Body.values.map(({ code }) => code)).toEqual(['CP03', 'CP04']);
+    expect(p2Body.nextCursor).toBeUndefined();
+
+    // Past-end cursor answers with an empty page notice.
+    const past = encodeCursor({
+      offset: 4,
+      limit: 2,
+      after: 'CP04',
+      dataset: 'prc_hicp_minr',
+      dimension: 'coicop18',
+      filter: '',
+      prefix: '',
+      levels: '1',
+      geoLevel: null,
+    });
+    const end = await call({ dimension: 'coicop18', level: ['1'], cursor: past });
+    expect(end.isError).not.toBe(true);
+    expect(end.structuredContent).toMatchObject({
+      values: [],
+      notice:
+        'No "coicop18" values of "prc_hicp_minr" follow the code this cursor resumes after: the list ends there.',
+    });
+  });
+
+  it('binds sorted folded levels in cursor, refuses changed level before fetching, and accepts legacy cursors when unset', async () => {
+    const first = await call({ dimension: 'coicop18', level: ['2', 'AGG'], limit: 2 });
+    const cursor = (first.structuredContent as { nextCursor: string }).nextCursor;
+    expect(decodeCursor(cursor, createMockContext())).toMatchObject({ levels: '2,agg' });
+
+    // Reordered and differently cased same levels resume cleanly.
+    const same = await call({ dimension: 'coicop18', level: ['agg', '2', 'AGG'], cursor });
+    expect(same.isError).not.toBe(true);
+    expect(
+      (same.structuredContent as { values: Array<{ code: string }> }).values.map(
+        ({ code }) => code,
+      ),
+    ).toEqual(['CP011', 'CP012']);
+
+    // Changed or dropped level fails invalid_cursor BEFORE calling fetch.
+    vi.mocked(fetch).mockClear();
+    for (const change of [{ level: ['1'] }, { level: ['2'] }, {}]) {
+      const refused = await call({ dimension: 'coicop18', ...change, cursor });
+      expect(errorOf(refused)).toMatchObject({
+        code: JsonRpcErrorCode.InvalidParams,
+        data: { reason: 'invalid_cursor' },
+      });
+    }
+    expect(fetch).not.toHaveBeenCalled();
+
+    // Legacy cursor without `levels` succeeds when level is unset or [], fails when level is set.
+    const legacy = encodeCursor({
+      offset: 2,
+      limit: 2,
+      after: 'NRG',
+      dataset: 'prc_hicp_minr',
+      dimension: 'coicop18',
+      filter: '',
+      prefix: '',
+      geoLevel: null,
+    });
+    const resumedUnset = await call({ dimension: 'coicop18', cursor: legacy });
+    expect(resumedUnset.isError).not.toBe(true);
+    expect(
+      (resumedUnset.structuredContent as { values: Array<{ code: string }> }).values.map(
+        ({ code }) => code,
+      ),
+    ).toEqual(['CP01', 'CP02']);
+    const resumedEmpty = await call({ dimension: 'coicop18', level: [], cursor: legacy });
+    expect(resumedEmpty.isError).not.toBe(true);
+
+    vi.mocked(fetch).mockClear();
+    const refusedWithLevel = await call({ dimension: 'coicop18', level: ['1'], cursor: legacy });
+    expect(errorOf(refusedWithLevel).data.reason).toBe('invalid_cursor');
+    expect(fetch).not.toHaveBeenCalled();
+
+    // Non-string levels in cursor is rejected as invalid_cursor.
+    const malformed = encodeCursor({
+      offset: 2,
+      limit: 2,
+      after: 'NRG',
+      dataset: 'prc_hicp_minr',
+      dimension: 'coicop18',
+      filter: '',
+      prefix: '',
+      levels: null,
+      geoLevel: null,
+    });
+    expect(errorOf(await call({ dimension: 'coicop18', cursor: malformed })).data.reason).toBe(
+      'invalid_cursor',
+    );
+  });
+
+  it('enforces conflicting_params on geo (any case) and on geo_level + level combinations', async () => {
+    for (const args of [
+      { dimension: 'geo', level: ['0'] },
+      { dimension: 'GEO', level: ['0'] },
+      { dimension: 'geo', geo_level: 'country', level: ['0'] },
+    ]) {
+      const res = await call(args);
+      expect(res.isError).toBe(true);
+      expect(errorOf(res)).toMatchObject({
+        code: JsonRpcErrorCode.ValidationError,
+        data: {
+          reason: 'conflicting_params',
+          recovery: { hint: expect.stringContaining('geo_level') },
+        },
+      });
+      expect(textOf(res)).toContain('reason conflicting_params');
+    }
+
+    // geo_level + level on non-geo also fails conflicting_params pointing at geo_level.
+    const nonGeo = await call({ dimension: 'coicop18', geo_level: 'country', level: ['1'] });
+    expect(errorOf(nonGeo)).toMatchObject({
+      code: JsonRpcErrorCode.ValidationError,
+      data: {
+        reason: 'conflicting_params',
+        recovery: { hint: expect.stringContaining('geo_level') },
+      },
+    });
+
+    // Empty level on geo is unset and keeps geo behavior unchanged.
+    const geoUnset = await call({ dimension: 'geo', level: ['  '] });
+    expect(geoUnset.isError).not.toBe(true);
+    expect(geoUnset.structuredContent).toMatchObject({
+      dimensionCode: 'geo',
+      geoLevel: 'country',
+      values: [
+        { code: 'DE', label: 'Germany' },
+        { code: 'FR', label: 'France' },
+      ],
+    });
+    expect(textOf(geoUnset)).toContain('- `DE` — Germany');
+    expect(textOf(geoUnset)).not.toContain('[level');
+  });
+
+  it('fails no_levels on a flat dimension and no_results on all-unmatched levels; emits partial-miss notice', async () => {
+    const flat = await call({ dimension: 'unit', level: ['1'] });
+    expect(flat.isError).toBe(true);
+    expect(errorOf(flat)).toMatchObject({
+      code: JsonRpcErrorCode.ValidationError,
+      data: {
+        reason: 'no_levels',
+        recovery: { hint: expect.stringMatching(/filter.*code_prefix/) },
+      },
+    });
+    expect(textOf(flat)).toContain('reason no_levels');
+
+    const miss = await call({ dimension: 'coicop18', level: ['99'] });
+    expect(miss.isError).toBe(true);
+    expect(errorOf(miss)).toMatchObject({
+      code: JsonRpcErrorCode.NotFound,
+      data: {
+        reason: 'no_results',
+        availableLevels: ['AGG', '1', '2', '3', '4', '5'],
+        recovery: { hint: expect.stringContaining('AGG, 1, 2, 3, 4, 5') },
+      },
+    });
+    expect(textOf(miss)).toContain('AGG, 1, 2, 3, 4, 5');
+
+    const partial = await call({ dimension: 'coicop18', level: ['1', '99'] });
+    expect(partial.isError).not.toBe(true);
+    const partialBody = partial.structuredContent as {
+      notice?: string;
+      totalCount: number;
+      values: Array<{ code: string; level?: string }>;
+    };
+    expect(partialBody.totalCount).toBe(4);
+    expect(partialBody.values.map(({ code }) => code)).toEqual(['CP01', 'CP02', 'CP03', 'CP04']);
+    expect(partialBody.notice).toContain('"99"');
+    expect(partialBody.notice).toContain('AGG, 1, 2, 3, 4, 5');
+    expect(textOf(partial)).toContain('"99"');
+  });
+
+  it('stages 3-column (code, label, level) for leveled non-geo with NULL for unannotated codes, narrows on explicit level, and keeps 2-column for flat unit', async () => {
+    const instance = await canvas.acquire(undefined, ctx());
+
+    // 1. Leveled non-geo WITHOUT level: stages all rows with level column + overlap notice.
+    const allCitizen = await call({ dimension: 'citizen', canvas_id: instance.canvasId });
+    expect(allCitizen.isError).not.toBe(true);
+    const allBody = allCitizen.structuredContent as {
+      notice?: string;
+      stagedRowCount: number;
+      tableName: string;
+      totalCount: number;
+      values: Array<{ code: string; level?: string }>;
+    };
+    expect(allBody.totalCount).toBe(10);
+    expect(allBody.stagedRowCount).toBe(10);
+    expect(allBody.values.find(({ code }) => code === 'UNANN')).not.toHaveProperty('level');
+    expect(allBody.notice).toContain('AGG 2, 0 3, 10 1, OTH 2, ZZ 1, NULL 1');
+    expect(allBody.notice).toContain('level column');
+    expect(textOf(allCitizen)).toContain('columns code, label and level');
+
+    const [citizenDesc] = await instance.describe({ tableName: allBody.tableName });
+    expect(citizenDesc?.columns.map(({ name, type }) => [name, type])).toEqual([
+      ['code', 'VARCHAR'],
+      ['label', 'VARCHAR'],
+      ['level', 'VARCHAR'],
+    ]);
+    const nullRows = await instance.query(
+      `SELECT code, label, level FROM ${allBody.tableName} WHERE level IS NULL`,
+    );
+    expect(nullRows.rows).toEqual([
+      { code: 'UNANN', label: 'Unannotated citizen code', level: null },
+    ]);
+
+    // 2. Leveled non-geo WITH level: stages only matching levels (3 columns, no every-level notice).
+    const level1Staged = await call({
+      dimension: 'coicop18',
+      level: ['1'],
+      canvas_id: instance.canvasId,
+    });
+    expect(level1Staged.isError).not.toBe(true);
+    const l1Body = level1Staged.structuredContent as {
+      notice?: string;
+      stagedRowCount: number;
+      tableName: string;
+      totalCount: number;
+    };
+    expect(l1Body.totalCount).toBe(4);
+    expect(l1Body.stagedRowCount).toBe(4);
+    expect(l1Body.notice).toBeUndefined();
+    const l1Rows = await instance.query(
+      `SELECT code, level FROM ${l1Body.tableName} ORDER BY code`,
+    );
+    expect(l1Rows.rows).toEqual([
+      { code: 'CP01', level: '1' },
+      { code: 'CP02', level: '1' },
+      { code: 'CP03', level: '1' },
+      { code: 'CP04', level: '1' },
+    ]);
+
+    // 3. Flat dimension: still 2 columns (code, label).
+    const flatStaged = await call({ dimension: 'unit', canvas_id: instance.canvasId });
+    const flatTable = (flatStaged.structuredContent as { tableName: string }).tableName;
+    const [unitDesc] = await instance.describe({ tableName: flatTable });
+    expect(unitDesc?.columns.map(({ name, type }) => [name, type])).toEqual([
+      ['code', 'VARCHAR'],
+      ['label', 'VARCHAR'],
+    ]);
+    expect(textOf(flatStaged)).toContain('columns code and label');
+
+    // 4. Paginated/filtered mixed-level dimension whose visible page has no `level` must not falsely claim 2 columns.
+    const unannFiltered = await call({
+      dimension: 'citizen',
+      filter: 'Unannotated',
+      canvas_id: instance.canvasId,
+    });
+    expect(textOf(unannFiltered)).not.toContain('columns code and label');
+  });
+
+  it('omits the staged column list on a paginated page whose visible rows lack level', () => {
+    const formatted = eurostatGetDimensionValues.format?.({
+      canvasId: 'c1',
+      dimensionCode: 'item',
+      dimensionLabel: 'Item',
+      stagedRowCount: 4,
+      tableName: 'df_1234',
+      totalCount: 4,
+      values: [
+        { code: 'UNANN1', label: 'Unannotated 1' },
+        { code: 'UNANN2', label: 'Unannotated 2' },
+      ],
+    });
+    const text = formatted?.map((b) => ('text' in b ? b.text : '')).join('\n') ?? '';
+    expect(text).toContain('**Staged:** table `df_1234` on canvas `c1` (stagedRowCount 4) —');
+    expect(text).not.toContain('columns code and label');
+  });
+
+  it('validates level input array and item length bounds', () => {
+    expect(() =>
+      eurostatGetDimensionValues.input.parse({
+        dataset_code: 'prc_hicp_minr',
+        dimension: 'coicop18',
+        level: Array.from({ length: 21 }, (_, i) => String(i)),
+      }),
+    ).toThrow();
+    expect(() =>
+      eurostatGetDimensionValues.input.parse({
+        dataset_code: 'prc_hicp_minr',
+        dimension: 'coicop18',
+        level: ['x'.repeat(33)],
+      }),
+    ).toThrow();
   });
 });
