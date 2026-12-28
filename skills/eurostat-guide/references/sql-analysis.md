@@ -14,7 +14,7 @@ ORDER BY geo, time
 
 If this returns rows, inspect the remaining dimensions. Restrict them or include them in the intended key before joining. Do not use DISTINCT to hide multiplied observations.
 
-Attach a staged geographic value list without losing observations whose labels are absent. A geo list staged without geo_level holds every level, so keep the level of the observations (here country) in the join, or aggregates and regions join beside the countries:
+Attach a staged geographic value list without losing observations whose labels are absent. On a leveled dataset, a geo list staged without geo_level holds every level, so keep the level of the observations (here country) in the join, or aggregates and regions join beside the countries:
 
 ```sql
 SELECT d.geo, g.label AS geo_label, d.time, d.obs_value
@@ -23,7 +23,7 @@ LEFT JOIN geographic_labels AS g ON d.geo = g.code AND g.level = 'country'
 ORDER BY d.geo, d.time
 ```
 
-The ordering is total only when the selected slice has one row per geo/time pair. Otherwise add the other identifying dimensions as tie-breakers. A value-list table has code and label, and a geo or leveled classification list also level; an observation table produced by the bulk path has no dimension-label companions. Describe both tables instead of assuming their shapes match.
+On an unleveled geo dataset (where no code carries a mapped NUTS level), every row of the staged table has `level` as `NULL` — omit `AND g.level = 'country'` there or every label will be dropped. The ordering is total only when the selected slice has one row per geo/time pair. Otherwise add the other identifying dimensions as tie-breakers. A value-list table has code and label, and a geo or leveled classification list also level; an observation table produced by the bulk path has no dimension-label companions. Describe both tables instead of assuming their shapes match.
 
 Inspect missingness alongside an aggregate:
 
