@@ -95,7 +95,7 @@ export const createEurostatDownloadDataset = (clampLimits: boolean) =>
         .record(z.string(), z.array(z.string()))
         .default({})
         .describe(
-          'Map of dimension code to values, e.g. {"unit": ["CP_MEUR"], "geo": ["DE", "FR"]}. Keys match in any case; unknown keys, including time (use since_period/until_period), fail with the dimension list. Commas and plus signs split OR lists, codes are trimmed, and blanks are dropped. Main Eurostat geo accepts GR as EL and GB as UK. Dotted values fail as invalid_dimension before any request. Invalid codes fail as invalid_dimension; valid ones with no observation in the selected periods appear in emptyValues.',
+          'Map of dimension code to values, e.g. {"unit": ["CP_MEUR"], "geo": ["DE", "FR"]}. Keys match in any case; unknown keys, including time (use since_period/until_period), fail with the dimension list. Commas and plus signs split OR lists, codes are trimmed, and blanks are dropped. Main Eurostat geographic filters accept GR as EL and GB as UK in any case. Dotted values fail as invalid_dimension before any request. Invalid codes fail as invalid_dimension; valid ones with no observation in the selected periods appear in emptyValues.',
         ),
       since_period: z
         .string()
@@ -205,6 +205,7 @@ export const createEurostatDownloadDataset = (clampLimits: boolean) =>
         .number()
         .optional()
         .describe('Rows staged; equals rowCount. Omitted with tableName.'),
+      lastUpdated: z.string().optional().describe('ISO 8601 last update; omitted when unreported.'),
     }),
     enrichment: {
       totalCount: z
@@ -217,7 +218,7 @@ export const createEurostatDownloadDataset = (clampLimits: boolean) =>
           filters: z
             .record(z.string(), z.array(z.string()))
             .describe(
-              'Filters sent to Eurostat, with lists split, codes trimmed and main geo aliases resolved.',
+              'Filters sent to Eurostat, with lists split, codes trimmed and main geographic aliases resolved.',
             ),
           sincePeriod: z.string().optional().describe('since_period applied, if any.'),
           untilPeriod: z.string().optional().describe('until_period applied, if any.'),
@@ -232,7 +233,7 @@ export const createEurostatDownloadDataset = (clampLimits: boolean) =>
         .string()
         .optional()
         .describe(
-          'Disclosures on every download: the staged table with the eurostat_dataframe_describe then eurostat_dataframe_query sequence, or without a canvas what was kept inline. Before it, when they apply: geo aliases used, a period a bound excludes, the budget that stopped the transfer, the unflagged ":" rows (see absentCellCount) before or after a frequency\'s span, inside it and from mixed frequencies, emptyValues (up to 24 named), and the inline-preview length.',
+          'Disclosures on every download: the staged table with eurostat_dataframe_describe then eurostat_dataframe_query, or without a canvas what stayed inline. Before it, when applicable: replacement dataset or unchecked status, geographic aliases, excluded periods, budget cut, unflagged ":" rows (see absentCellCount) before or after a frequency\'s span, inside it or from mixed frequencies, emptyValues (up to 24), and preview length.',
         ),
     },
 
@@ -472,10 +473,27 @@ export const createEurostatDownloadDataset = (clampLimits: boolean) =>
         ),
       );
 
+      // Start the lightweight status check concurrently once TSV headers arrive so failed
+      // downloads (404/400/413/async_queued/header-timeout) send 0 status requests, and cap
+      // its deadline to what remains of EUROSTAT_BULK_TIMEOUT_MS.
+      const statusAbort = new AbortController();
+      const statusCtx = { ...ctx, signal: AbortSignal.any([ctx.signal, statusAbort.signal]) };
+      const statusBudgetMs = Math.min(
+        5_000,
+        getServerConfig().bulkTimeoutMs - (Date.now() - startedAt),
+      );
+      const statusPromise = getEurostatDataService()
+        .getDatasetStatus(input.dataset_code, statusCtx, statusBudgetMs)
+        .then(
+          (status) => ({ ok: true as const, status }),
+          (error: unknown) => ({ ok: false as const, error }),
+        );
+
       const preview: BulkRow[] = [];
       const rows = teePreview(download.rows(), preview, input.preview_limit);
 
       let staged: { canvasId: string; stagedRowCount: number; tableName: string } | undefined;
+      let completed = false;
       /**
        * Every exit closes the row stream, which cancels the response body. A
        * canvas that cannot be acquired, or a staging call that fails before it
@@ -548,11 +566,20 @@ export const createEurostatDownloadDataset = (clampLimits: boolean) =>
             // Drained for its counters; nothing is retained past the preview.
           }
         }
+        completed = true;
       } catch (err) {
         throw await contractFailure('data', err);
       } finally {
         await rows.return(undefined);
+        if (!completed) {
+          statusAbort.abort();
+          await statusPromise;
+        }
       }
+
+      const settledStatus = await statusPromise;
+      if (!settledStatus.ok) throw settledStatus.error;
+      const datasetStatus = settledStatus.status;
 
       const { stats } = download;
       const firstPeriod = stats.periodsSeen[0];
@@ -583,6 +610,15 @@ export const createEurostatDownloadDataset = (clampLimits: boolean) =>
        */
       ctx.enrich.total(stats.rowCount);
       if (previewLimit.notice) notices.unshift(previewLimit.notice);
+      if (datasetStatus.checked && datasetStatus.replacedBy) {
+        notices.unshift(
+          `Eurostat marks ${escapeMarkdownInline(input.dataset_code)} as no longer updated and replaced by ${escapeMarkdownInline(datasetStatus.replacedBy)}.`,
+        );
+      } else if (!datasetStatus.checked) {
+        notices.unshift(
+          `Could not check Eurostat dataset status for ${escapeMarkdownInline(input.dataset_code)}; replacement status is unverified.`,
+        );
+      }
       // The header is the only frequency signal: it shows a frequency only when a period
       // of it is in range, so one it hides gets no notice. No coverage reaches the TSV.
       const frequencies = frequenciesOf(download.header.periods);
@@ -671,6 +707,8 @@ export const createEurostatDownloadDataset = (clampLimits: boolean) =>
         compressed: stats.compressed,
         budgetExceeded: stats.budgetExceeded !== false,
         observations: preview,
+        ...(datasetStatus.checked &&
+          datasetStatus.lastUpdated && { lastUpdated: datasetStatus.lastUpdated }),
         ...staged,
       };
     },
@@ -682,10 +720,15 @@ export const createEurostatDownloadDataset = (clampLimits: boolean) =>
         `# Bulk download \`${result.datasetCode}\``,
         `**Rows:** ${result.rowCount} (${result.missingCount} missing) | **Absent cells:** ${result.absentCellCount} | **Period:** ${period}`,
         `**Dimensions:** ${result.dimensionsUsed.map(escapeMarkdownInline).join(', ')}`,
+      ];
+      if (result.lastUpdated) {
+        lines.push(`**Last updated:** ${escapeMarkdownInline(result.lastUpdated)}`);
+      }
+      lines.push(
         `**Transfer:** ${result.bytesRead} bytes decoded | **Compressed:** ${result.compressed} | **Budget exceeded:** ${result.budgetExceeded}${
           result.budgetExceeded ? ' — these rows are the start of the dataset, not all of it' : ''
         }`,
-      ];
+      );
       if (result.emptyValues) {
         lines.push(
           `**Values with no observation:** ${formatValues(result.emptyValues, escapeMarkdownInline)} — in the dataset but with no value, flag, status or text in this download`,

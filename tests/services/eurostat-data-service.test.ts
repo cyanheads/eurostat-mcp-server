@@ -23,6 +23,7 @@ import {
 } from '@/services/eurostat-data/eurostat-data-service.js';
 import type { SdmxDatasetMetadata } from '@/services/eurostat-data/sdmx-metadata.js';
 import {
+  GEO_LEVEL_VALUES,
   type GeoLevel,
   type JsonStatResponse,
   OBS_CAP,
@@ -1071,12 +1072,191 @@ describe('EurostatDataService — dataset-scoped SDMX metadata (#44)', () => {
         message:
           'Dataset "x" has no "geo" values at the "country" level. None of its "geo" codes carries a NUTS level.',
       });
-      // With geo_level omitted the empty page comes back, every code listed with a null level.
+      // With geo_level omitted every constrained code comes back inline, geoLevel absent, and level null in listedValues (#125).
       const omitted = await service.getDimensionValues('x', 'geo', undefined, createMockContext());
-      expect(omitted).toMatchObject({ geoLevel: 'country', values: [], totalCount: 0 });
+      expect(omitted.geoLevel).toBeUndefined();
+      expect(omitted.totalCount).toBe(7);
+      expect(omitted.values.map(({ code }) => code)).toEqual([
+        'EU27_2020',
+        'EA20',
+        'DE',
+        'FR',
+        'DE1',
+        'DE11',
+        'DE111',
+      ]);
       expect(omitted.listedValues.map(({ code, level }) => [code, level])).toEqual(
         ['EU27_2020', 'EA20', 'DE', 'FR', 'DE1', 'DE11', 'DE111'].map((code) => [code, null]),
       );
+    });
+  });
+
+  describe('unleveled geo dimensions (#125)', () => {
+    const captured = (name: string) =>
+      readFileSync(new URL(`../fixtures/dimension-values/${name}.xml`, import.meta.url), 'utf8');
+    const serveCaptured = (fixture: string) =>
+      fetchMock.mockImplementation(async (input: string | URL) =>
+        xmlResponse(
+          captured(
+            `${fixture}-${new URL(String(input)).pathname.includes('/dataflow/') ? 'dataflow' : 'constraint'}`,
+          ),
+        ),
+      );
+
+    it('lists all 44 city geo codes on prc_colc_rents when geo_level is omitted, with geoLevel absent and null levels in listedValues', async () => {
+      serveCaptured('prc-colc-rents');
+      const service = svc();
+      const result = await service.getDimensionValues(
+        'prc_colc_rents',
+        'geo',
+        undefined,
+        createMockContext(),
+      );
+      expect(result.dimensionCode).toBe('geo');
+      expect(result.geoLevel).toBeUndefined();
+      expect('geoLevel' in result).toBe(false);
+      expect(result.totalCount).toBe(44);
+      expect(result.values).toHaveLength(44);
+      expect(result.values[0]).toEqual({ code: 'BE_CAP', label: 'Bruxelles/Brussel' });
+      expect(result.values.at(-1)).toEqual({ code: 'XK_CAP', label: 'Prishtinë' });
+      expect(result.values.every((v) => !('level' in v))).toBe(true);
+      expect(result.listedValues).toHaveLength(44);
+      expect(result.listedValues.every(({ level }) => level === null)).toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      // Returns a fresh array so mutating one call does not corrupt the cached metadata.
+      result.values.pop();
+      const second = await service.getDimensionValues(
+        'prc_colc_rents',
+        'geo',
+        undefined,
+        createMockContext(),
+      );
+      expect(second.values).toHaveLength(44);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('lists all 17 EU-institution geo codes (LEVEL=OTH only) on bop_euins6_a when geo_level is omitted', async () => {
+      serveCaptured('bop-euins6-a');
+      const result = await svc().getDimensionValues(
+        'bop_euins6_a',
+        'geo',
+        undefined,
+        createMockContext(),
+      );
+      expect(result.dimensionCode).toBe('geo');
+      expect(result.geoLevel).toBeUndefined();
+      expect(result.totalCount).toBe(17);
+      expect(result.values).toHaveLength(17);
+      expect(result.values.slice(0, 3).map(({ code }) => code)).toEqual([
+        'EUI_X_EAI',
+        'PARL',
+        'CONS',
+      ]);
+      expect(result.values.at(-1)).toEqual({ code: 'IF', label: 'Investment Facility' });
+      expect(result.listedValues).toHaveLength(17);
+      expect(result.listedValues.every(({ level }) => level === null)).toBe(true);
+    });
+
+    it.each(GEO_LEVEL_VALUES)(
+      'still rejects explicit geo_level "%s" on prc_colc_rents and bop_euins6_a as no_results with availableGeoLevels: []',
+      async (level) => {
+        for (const [dataset, fixture] of [
+          ['prc_colc_rents', 'prc-colc-rents'],
+          ['bop_euins6_a', 'bop-euins6-a'],
+        ] as const) {
+          serveCaptured(fixture);
+          await expect(
+            svc().getDimensionValues(dataset, 'geo', level, createMockContext()),
+          ).rejects.toMatchObject({
+            data: {
+              reason: 'no_results',
+              datasetCode: dataset,
+              dimension: 'geo',
+              geoLevel: level,
+              availableGeoLevels: [],
+            },
+            message: `Dataset "${dataset}" has no "geo" values at the "${level}" level. None of its "geo" codes carries a NUTS level.`,
+          });
+        }
+      },
+    );
+
+    it('returns an empty list with geoLevel omitted when a dataset constrains geo to zero values, and still rejects explicit geo_level', async () => {
+      fetchMock.mockImplementation(async (input: string | URL) =>
+        sdmxMetadataResponse(
+          input,
+          SDMX_CONSTRAINT_XML.replace(
+            /<c:KeyValue id="geo">[\s\S]*?<\/c:KeyValue>/,
+            '<c:KeyValue id="geo"></c:KeyValue>',
+          ),
+        ),
+      );
+      const service = svc();
+      const omitted = await service.getDimensionValues(
+        'earn_ses_annual',
+        'geo',
+        undefined,
+        createMockContext(),
+      );
+      expect(omitted.geoLevel).toBeUndefined();
+      expect(omitted.values).toEqual([]);
+      expect(omitted.totalCount).toBe(0);
+      expect(omitted.listedValues).toEqual([]);
+
+      await expect(
+        service.getDimensionValues('earn_ses_annual', 'geo', 'country', createMockContext()),
+      ).rejects.toMatchObject({
+        data: { reason: 'no_results', geoLevel: 'country', availableGeoLevels: [] },
+      });
+    });
+
+    it('keeps the country default on env_air_no2 (mixed 1 aggregate + 30 unleveled capitals) and prc_hicp_ctr (aggregate-only)', async () => {
+      serveCaptured('env-air-no2');
+      const envOmitted = await svc().getDimensionValues(
+        'env_air_no2',
+        'geo',
+        undefined,
+        createMockContext(),
+      );
+      expect(envOmitted).toMatchObject({
+        dimensionCode: 'geo',
+        geoLevel: 'country',
+        values: [],
+        totalCount: 0,
+      });
+      expect(envOmitted.listedValues).toHaveLength(31);
+      expect(envOmitted.listedValues[0]).toMatchObject({ code: 'EU27_2020', level: 'aggregate' });
+      expect(envOmitted.listedValues.slice(1).every(({ level }) => level === null)).toBe(true);
+
+      await expect(
+        svc().getDimensionValues('env_air_no2', 'geo', 'country', createMockContext()),
+      ).rejects.toMatchObject({
+        data: { reason: 'no_results', availableGeoLevels: ['aggregate'] },
+      });
+      const envAgg = await svc().getDimensionValues(
+        'env_air_no2',
+        'geo',
+        'aggregate',
+        createMockContext(),
+      );
+      expect(envAgg.values.map(({ code }) => code)).toEqual(['EU27_2020']);
+
+      serveCaptured('prc-hicp-ctr');
+      const hicpOmitted = await svc().getDimensionValues(
+        'prc_hicp_ctr',
+        'geo',
+        undefined,
+        createMockContext(),
+      );
+      expect(hicpOmitted).toMatchObject({
+        dimensionCode: 'geo',
+        geoLevel: 'country',
+        values: [],
+        totalCount: 0,
+      });
+      expect(hicpOmitted.listedValues).toHaveLength(1);
+      expect(hicpOmitted.listedValues[0]).toMatchObject({ code: 'EA', level: 'aggregate' });
     });
   });
 
@@ -4589,5 +4769,331 @@ describe('EurostatDataService — metadata cache budget accounts for description
     await notesService.getDatasetInfo('notes_heavy', ctx);
     await notesService.getDatasetInfo('near_a', ctx);
     expect(dataflowCalls.get('near_a')).toBe(2);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Lightweight dataset status check, caching, degradation, and queryDataset fields (#126)
+// ---------------------------------------------------------------------------
+
+describe('EurostatDataService — getDatasetStatus and queryDataset status fields (#126)', () => {
+  const readFixture = (name: string) =>
+    readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8');
+
+  let fetchMock: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    fetchMock = vi.fn(unmockedFetch);
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const svc = () => new EurostatDataService(mockConfig, mockStorage);
+
+  it('fetches ?references=none on the right host (main + Comext), caches for 1h across case spellings, and re-fetches after TTL', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const manrXml = readFixture('status-prc-hicp-manr.xml');
+    const comextXml = readFixture('status-ds-045409.xml');
+    fetchMock.mockImplementation(async (input: unknown) => {
+      const url = new URL(String(input));
+      if (
+        url.pathname.includes('/ESTAT/prc_hicp_manr') ||
+        url.pathname.includes('/ESTAT/PRC_HICP_MANR')
+      ) {
+        return new Response(manrXml, { status: 200 });
+      }
+      if (url.pathname.includes('/ESTAT/DS-045409')) {
+        return new Response(comextXml, { status: 200 });
+      }
+      return unmockedFetch(input);
+    });
+
+    const service = svc();
+    const ctx = createMockContext();
+
+    const first = await service.getDatasetStatus('prc_hicp_manr', ctx);
+    expect(first).toEqual({
+      checked: true,
+      lastUpdated: '2026-02-06T23:00:00+0100',
+      replacedBy: 'prc_hicp_minr',
+    });
+    const firstUrl = new URL(String(fetchMock.mock.calls[0]?.[0]));
+    expect(firstUrl.pathname).toBe(
+      '/eurostat/api/dissemination/sdmx/2.1/dataflow/ESTAT/prc_hicp_manr',
+    );
+    expect(firstUrl.searchParams.get('references')).toBe('none');
+
+    // Case-insensitive cache hit: 0 extra requests, even when deadlineMs <= 0.
+    const cached = await service.getDatasetStatus('PRC_HICP_MANR', ctx, 0);
+    expect(cached).toEqual(first);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Comext host routing.
+    const comext = await service.getDatasetStatus('DS-045409', ctx);
+    expect(comext).toEqual({
+      checked: true,
+      lastUpdated: '2026-12-16T11:00:00+0100',
+    });
+    const comextUrl = new URL(String(fetchMock.mock.calls[1]?.[0]));
+    expect(comextUrl.pathname).toBe(
+      '/eurostat/api/comext/dissemination/sdmx/2.1/dataflow/ESTAT/DS-045409',
+    );
+    expect(comextUrl.searchParams.get('references')).toBe('none');
+
+    // After 1 hour TTL, status expires and re-fetches.
+    vi.setSystemTime(Date.now() + 60 * 60 * 1000 + 1);
+    const refreshed = await service.getDatasetStatus('prc_hicp_manr', ctx);
+    expect(refreshed).toEqual(first);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('populates cached status automatically when getDatasetInfo / getDimensionValues settles (0 extra requests)', async () => {
+    const dataflowXml = readFixture('status-prc-hicp-manr.xml').replace(
+      '</m:Structures>',
+      '<s:DataStructures><s:DataStructure id="PRC_HICP_MANR"><s:DataStructureComponents><s:DimensionList><s:Dimension id="geo" position="1"/><s:TimeDimension id="TIME_PERIOD" position="2"/></s:DimensionList></s:DataStructureComponents></s:DataStructure></s:DataStructures></m:Structures>',
+    );
+    fetchMock.mockImplementation(async (input: unknown) => {
+      const url = new URL(String(input));
+      if (url.pathname.includes('/dataflow/')) return new Response(dataflowXml, { status: 200 });
+      if (url.pathname.includes('/contentconstraint/')) {
+        return new Response(SDMX_CONSTRAINT_XML, { status: 200 });
+      }
+      return unmockedFetch(input);
+    });
+
+    const service = svc();
+    const ctx = createMockContext();
+    await service.getDatasetInfo('prc_hicp_manr', ctx);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    const status = await service.getDatasetStatus('prc_hicp_manr', ctx);
+    expect(status).toEqual({
+      checked: true,
+      lastUpdated: '2026-02-06T23:00:00+0100',
+      replacedBy: 'prc_hicp_minr',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['HTTP 404', async () => new Response('Not found', { status: 404 })],
+    ['HTTP 403', async () => new Response('Forbidden', { status: 403 })],
+    ['HTTP 429', async () => new Response('Too Many Requests', { status: 429 })],
+    ['HTTP 500', async () => new Response('Server Error', { status: 500 })],
+    ['HTTP 503', async () => new Response('Unavailable', { status: 503 })],
+    ['network error', async () => Promise.reject(new TypeError('fetch failed'))],
+    ['malformed XML', async () => new Response('<unclosed', { status: 200 })],
+    ['empty body', async () => new Response('', { status: 200 })],
+    [
+      'wrong dataset XML',
+      async () => new Response(readFixture('status-ds-045409.xml'), { status: 200 }),
+    ],
+  ])(
+    'degrades %s to { checked: false } with maxRetries: 0 and never caches the failure',
+    async (_label, responder) => {
+      const service = svc();
+      const ctx = createMockContext();
+      fetchMock.mockImplementationOnce(responder);
+      const failed = await service.getDatasetStatus('prc_hicp_manr', ctx);
+      expect(failed).toEqual({ checked: false });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      // Not cached: next call fetches again and succeeds.
+      fetchMock.mockImplementationOnce(
+        async () => new Response(readFixture('status-prc-hicp-manr.xml'), { status: 200 }),
+      );
+      const recovered = await service.getDatasetStatus('prc_hicp_manr', ctx);
+      expect(recovered).toEqual({
+        checked: true,
+        lastUpdated: '2026-02-06T23:00:00+0100',
+        replacedBy: 'prc_hicp_minr',
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('bounds getDatasetStatus by 5s default, custom deadlineMs, stalled body, and skips fetch when deadlineMs <= 0', async () => {
+    vi.useFakeTimers();
+    const service = svc();
+    const ctx = createMockContext();
+
+    // deadlineMs <= 0 skips fetch immediately.
+    expect(await service.getDatasetStatus('prc_hicp_manr', ctx, 0)).toEqual({ checked: false });
+    expect(await service.getDatasetStatus('prc_hicp_manr', ctx, -100)).toEqual({ checked: false });
+    expect(fetchMock).toHaveBeenCalledTimes(0);
+
+    // Header timeout at custom deadlineMs (1_500 ms).
+    fetchMock.mockImplementationOnce(
+      (_input: unknown, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), {
+            once: true,
+          });
+        }),
+    );
+    const customPending = service.getDatasetStatus('prc_hicp_manr', ctx, 1_500);
+    await vi.advanceTimersByTimeAsync(1_501);
+    expect(await customPending).toEqual({ checked: false });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Stalled body after 200 headers times out at 5_000 ms cap (even when deadlineMs is larger).
+    fetchMock.mockImplementationOnce((_input: unknown, init?: RequestInit) =>
+      Promise.resolve(
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode('<?xml version="1.0"?><m:Structure>'));
+              init?.signal?.addEventListener('abort', () => controller.error(init.signal?.reason), {
+                once: true,
+              });
+            },
+          }),
+          { status: 200 },
+        ),
+      ),
+    );
+    let stalledSettled = false;
+    const stalledPending = service.getDatasetStatus('prc_hicp_manr', ctx, 20_000).finally(() => {
+      stalledSettled = true;
+    });
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(stalledSettled).toBe(false);
+    await vi.advanceTimersByTimeAsync(2);
+    expect(await stalledPending).toEqual({ checked: false });
+    expect(stalledSettled).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('rethrows caller cancellation (pre-aborted, mid-headers, mid-body) instead of degrading', async () => {
+    const service = svc();
+
+    // 1. Pre-aborted signal never fetches.
+    const preAborted = new AbortController();
+    preAborted.abort();
+    await expect(
+      service.getDatasetStatus('prc_hicp_manr', createMockContext({ signal: preAborted.signal })),
+    ).rejects.toMatchObject({ code: JsonRpcErrorCode.RequestCancelled });
+    expect(fetchMock).toHaveBeenCalledTimes(0);
+
+    // 2. Aborted mid-headers.
+    const midHeaders = new AbortController();
+    fetchMock.mockImplementationOnce(
+      (_input: unknown, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          queueMicrotask(() => midHeaders.abort());
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), {
+            once: true,
+          });
+        }),
+    );
+    await expect(
+      service.getDatasetStatus('prc_hicp_manr', createMockContext({ signal: midHeaders.signal })),
+    ).rejects.toMatchObject({ code: JsonRpcErrorCode.RequestCancelled });
+
+    // 3. Aborted mid-body.
+    const midBody = new AbortController();
+    fetchMock.mockImplementationOnce((_input: unknown, init?: RequestInit) =>
+      Promise.resolve(
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode('<m:Structure>'));
+              queueMicrotask(() => midBody.abort());
+              init?.signal?.addEventListener('abort', () => controller.error(init.signal?.reason), {
+                once: true,
+              });
+            },
+          }),
+          { status: 200 },
+        ),
+      ),
+    );
+    await expect(
+      service.getDatasetStatus('prc_hicp_manr', createMockContext({ signal: midBody.signal })),
+    ).rejects.toMatchObject({ code: JsonRpcErrorCode.RequestCancelled });
+  });
+
+  it('queryDataset extracts lastUpdated and EN replacedBy (success + empty no_results) without extra requests', async () => {
+    const service = svc();
+    const ctx = createMockContext();
+
+    // EN success carries both lastUpdated and replacedBy.
+    fetchMock.mockImplementationOnce(
+      async () => new Response(readFixture('hicp-manr-en.json'), { status: 200 }),
+    );
+    const en = await service.queryDataset(
+      'prc_hicp_manr',
+      {},
+      undefined,
+      undefined,
+      undefined,
+      1,
+      'EN',
+      25,
+      ctx,
+    );
+    expect(en.lastUpdated).toBe('2026-02-06T23:00:00+0100');
+    expect(en.replacedBy).toBe('prc_hicp_minr');
+
+    // FR success keeps lastUpdated and leaves replacedBy undefined (for tool status lookup).
+    fetchMock.mockImplementationOnce(
+      async () => new Response(readFixture('hicp-manr-fr.json'), { status: 200 }),
+    );
+    const fr = await service.queryDataset(
+      'prc_hicp_manr',
+      {},
+      undefined,
+      undefined,
+      undefined,
+      1,
+      'FR',
+      25,
+      ctx,
+    );
+    expect(fr.lastUpdated).toBe('2026-02-06T23:00:00+0100');
+    expect(fr.replacedBy).toBeUndefined();
+
+    // EN empty envelope carries replacedBy on no_results error.
+    fetchMock.mockImplementationOnce(
+      async () => new Response(readFixture('hicp-manr-2026-en.json'), { status: 200 }),
+    );
+    await expect(
+      service.queryDataset(
+        'prc_hicp_manr',
+        {},
+        undefined,
+        '2026-01',
+        undefined,
+        undefined,
+        'EN',
+        25,
+        ctx,
+      ),
+    ).rejects.toMatchObject({
+      data: { reason: 'no_results', replacedBy: 'prc_hicp_minr' },
+    });
+
+    // Empty Comext envelope carries no replacedBy.
+    fetchMock.mockImplementationOnce(
+      async () => new Response(readFixture('hicp-ds-045409-en.json'), { status: 200 }),
+    );
+    await expect(
+      service.queryDataset(
+        'DS-045409',
+        {},
+        undefined,
+        '2026-01',
+        undefined,
+        undefined,
+        'EN',
+        25,
+        ctx,
+      ),
+    ).rejects.toSatisfy(
+      (err: McpError) => err.data?.reason === 'no_results' && !('replacedBy' in (err.data ?? {})),
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 });

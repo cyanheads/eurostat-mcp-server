@@ -29,25 +29,96 @@ const MAIN_GEO_ALIASES = new Map([
   ['GB', 'UK'],
 ]);
 
-/** Apply main Eurostat geo aliases and explain each distinct rewrite. Comext uses literal codes. */
+/**
+ * Main-host geographic dimensions whose Eurostat codelists use `EL` (Greece) and `UK`
+ * (United Kingdom) with zero `GR*`/`GB*` collisions across all global codelists and live
+ * datasets. Excluded on purpose: Comext (`DS-*`), `product`, `rawmat`, `material` (`GR`
+ * = natural graphite), and `crudeoil` (`GR_MSC`).
+ */
+const MAIN_GEO_DIMENSIONS = new Set([
+  'geo',
+  'partner',
+  'citizen',
+  'c_birth',
+  'c_resid',
+  'resid',
+  'c_dest',
+  'c_orig',
+  'c_load',
+  'c_unload',
+  'c_exp',
+  'c_imp',
+  'c_ctrl',
+  'c_regis',
+  'c_cabot',
+  'c_trans',
+  'par_mar',
+  'rep_mar',
+  'natvessr',
+  'cities',
+  'metroreg',
+  'rbd',
+  'rep_airp',
+  'airp_pr',
+  'net_seg',
+  'net_seg10',
+  'net_seg15',
+  'net_seg20',
+]);
+
+/** Whether main-host `GR`/`GB` → `EL`/`UK` aliasing applies to `dimension` of `datasetCode`. */
+function usesMainGeoAliases(datasetCode: string, dimension: string): boolean {
+  return !isComextDataset(datasetCode.trim()) && MAIN_GEO_DIMENSIONS.has(dimension.toLowerCase());
+}
+
+/**
+ * Apply main Eurostat geographic `GR`/`GB` → `EL`/`UK` aliases (any case) across the
+ * collision-free geographic dimensions and explain each distinct `(dimension, canonical)`
+ * rewrite. Comext (`DS-*`), non-geographic dimensions, and prefixed filter values stay literal.
+ */
 export function normalizeDatasetFilters(
   datasetCode: string,
   input: Record<string, string[]>,
 ): { filters: Record<string, string[]>; notices: string[] } {
   const filters = normalizeFilters(input);
-  const notices = new Set<string>();
-  if (!isComextDataset(datasetCode)) {
-    for (const [key, codes] of Object.entries(filters)) {
-      if (key.toLowerCase() !== 'geo') continue;
-      filters[key] = codes.map((code) => {
-        const canonical = MAIN_GEO_ALIASES.get(code);
-        if (canonical === undefined) return code;
-        notices.add(`Applied Eurostat geo code ${canonical} for ${code}.`);
-        return canonical;
-      });
-    }
+  const notices = new Map<string, string>();
+  for (const [key, codes] of Object.entries(filters)) {
+    if (!usesMainGeoAliases(datasetCode, key)) continue;
+    const dim = key.toLowerCase();
+    filters[key] = codes.map((code) => {
+      const canonical = MAIN_GEO_ALIASES.get(code.toUpperCase());
+      if (canonical === undefined) return code;
+      const noticeKey = `${dim}:${canonical}`;
+      if (!notices.has(noticeKey)) {
+        notices.set(noticeKey, `Applied Eurostat ${dim} code ${canonical} for ${code}.`);
+      }
+      return canonical;
+    });
   }
-  return { filters, notices: [...notices] };
+  return { filters, notices: [...notices.values()] };
+}
+
+/**
+ * Rewrite a leading `GR`/`GB` (any case) in `code_prefix` to Eurostat's `EL`/`UK` on
+ * main-host geographic dimensions, returning the trimmed prefix and any rewrite notice.
+ * Dotted prefixes stay untouched so dotted-prefix advice runs without a misleading rewrite.
+ */
+export function resolveCodePrefixAlias(
+  datasetCode: string,
+  dimension: string,
+  codePrefix: string,
+): { prefix: string; notice?: string } {
+  const trimmed = codePrefix.trim();
+  if (!usesMainGeoAliases(datasetCode, dimension) || trimmed.length < 2 || trimmed.includes('.')) {
+    return { prefix: trimmed };
+  }
+  const canonical = MAIN_GEO_ALIASES.get(trimmed.slice(0, 2).toUpperCase());
+  if (canonical === undefined) return { prefix: trimmed };
+  const resolved = `${canonical}${trimmed.slice(2).toUpperCase()}`;
+  return {
+    prefix: resolved,
+    notice: `Applied Eurostat ${dimension.toLowerCase()} code prefix ${resolved} for ${trimmed}.`,
+  };
 }
 
 /**

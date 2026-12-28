@@ -4,7 +4,7 @@
  */
 
 import { decodeXmlEntities } from '@/services/xml-entities.js';
-import type { DatasetMeta, DatasetNote, DimensionValue, GeoLevel } from './types.js';
+import type { DatasetMeta, DatasetNote, DatasetStatus, DimensionValue, GeoLevel } from './types.js';
 
 interface XmlNode {
   attributes: Record<string, string>;
@@ -525,6 +525,129 @@ function dataflowDescription(dataflow: XmlNode): string | undefined {
     if (normalized) return normalized;
   }
   return undefined;
+}
+
+const REPLACEMENT_PREFIX = 'this dataset is ';
+
+const REPLACEMENT_TAILS = ['no longer updated', 'discontinued'] as const;
+
+const REPLACED_BY_MARKER = 'replaced by';
+
+function isDatasetCodeChar(code: number): boolean {
+  return (
+    isAsciiAlnum(code) ||
+    code === 0x5f || // _
+    code === 0x24 || // $
+    code === 0x2d // -
+  );
+}
+
+/** Lowercase ASCII letters only, keeping UTF-16 code-unit offsets 1:1 with `text`. */
+function toAsciiLowerCase(text: string): string {
+  return text.replace(/[A-Z]+/g, (run) => run.toLowerCase());
+}
+
+/**
+ * Extract a replacement dataset code from a normalized English description in linear O(n) time.
+ *
+ * Scans sentence-by-sentence (bounded by `.`, a paragraph break `\n\n`, or end of text) for
+ * `this dataset is no longer updated` or `this dataset is discontinued` followed by
+ * `replaced by [dataset ]<code>` (case-insensitive). Every search cursor advances monotonically
+ * via a single prefix `indexOf` scan, so each character is visited at most a constant number of
+ * times across both Bun and Node/V8.
+ */
+export function extractReplacementDataset(description: string | undefined): string | undefined {
+  if (!description) return undefined;
+  const lower = toAsciiLowerCase(description);
+  const len = lower.length;
+  const [tail1, tail2] = REPLACEMENT_TAILS;
+
+  let repPos = lower.indexOf(REPLACED_BY_MARKER, 0);
+  if (repPos === -1) return undefined;
+  let nextDot = -2;
+  let nextPara = -2;
+  let cursor = 0;
+
+  while (cursor < len && repPos !== -1) {
+    const triggerPos = lower.indexOf(REPLACEMENT_PREFIX, cursor);
+    if (triggerPos === -1) return undefined;
+
+    const afterPrefix = triggerPos + REPLACEMENT_PREFIX.length;
+    let tailLen = 0;
+    if (lower.startsWith(tail1, afterPrefix)) tailLen = tail1.length;
+    else if (lower.startsWith(tail2, afterPrefix)) tailLen = tail2.length;
+    else {
+      // `REPLACEMENT_PREFIX` has no self-overlap, so jumping past it cannot skip a match.
+      cursor = afterPrefix;
+      continue;
+    }
+
+    const afterTrigger = afterPrefix + tailLen;
+    const leftOk = triggerPos === 0 || !isAsciiAlpha(lower.charCodeAt(triggerPos - 1));
+    const rightOk = afterTrigger === len || !isAsciiAlpha(lower.charCodeAt(afterTrigger));
+    if (!leftOk || !rightOk) {
+      cursor = afterPrefix;
+      continue;
+    }
+
+    if (nextDot !== -1 && nextDot < afterTrigger) nextDot = lower.indexOf('.', afterTrigger);
+    if (nextPara !== -1 && nextPara < afterTrigger) nextPara = lower.indexOf('\n\n', afterTrigger);
+    const sentenceEnd = Math.min(nextDot === -1 ? len : nextDot, nextPara === -1 ? len : nextPara);
+
+    if (repPos < afterTrigger) repPos = lower.indexOf(REPLACED_BY_MARKER, afterTrigger);
+
+    while (repPos !== -1 && repPos < sentenceEnd) {
+      const beforeRepOk = repPos > afterTrigger && !isAsciiAlnum(lower.charCodeAt(repPos - 1));
+      let p = repPos + REPLACED_BY_MARKER.length;
+      const afterRepSpace = p < sentenceEnd && isAsciiWhitespace(lower.charCodeAt(p));
+      if (beforeRepOk && afterRepSpace) {
+        while (p < sentenceEnd && isAsciiWhitespace(lower.charCodeAt(p))) p++;
+        if (
+          lower.startsWith('dataset', p) &&
+          (p + 7 === sentenceEnd || !isDatasetCodeChar(lower.charCodeAt(p + 7)))
+        ) {
+          p += 7;
+          while (p < sentenceEnd && isAsciiWhitespace(lower.charCodeAt(p))) p++;
+        }
+        if (p < sentenceEnd && isAsciiAlnum(lower.charCodeAt(p))) {
+          let codeEnd = p + 1;
+          while (codeEnd < sentenceEnd && isDatasetCodeChar(lower.charCodeAt(codeEnd))) {
+            codeEnd++;
+          }
+          while (codeEnd > p && lower.charCodeAt(codeEnd - 1) === 0x2d) codeEnd--;
+          // Do not read a URL scheme (`https://...`) as a dataset code.
+          if (codeEnd > p && !description.startsWith(':', codeEnd)) {
+            return description.slice(p, codeEnd);
+          }
+        }
+      }
+      repPos = lower.indexOf(REPLACED_BY_MARKER, repPos + REPLACED_BY_MARKER.length);
+    }
+
+    cursor = sentenceEnd + (sentenceEnd === nextPara ? 2 : 1);
+  }
+
+  return undefined;
+}
+
+/**
+ * Read lightweight dataset status (`UPDATE_DATA` timestamp and any replacement dataset named
+ * in the direct English `<c:Description>`) from a single-dataset SDMX 2.1 dataflow response
+ * (`sdmx/2.1/dataflow/ESTAT/{code}?references=none`).
+ */
+export function parseSdmxDataflowStatus(xml: string, datasetCode: string): DatasetStatus {
+  const root = parseXml(xml);
+  const dataflow = descendants(root, 'Dataflow').find(
+    (candidate) => candidate.attributes.id?.toLowerCase() === datasetCode.toLowerCase(),
+  );
+  if (!dataflow) throw new Error(`SDMX dataflow response omitted dataset "${datasetCode}"`);
+
+  const lastUpdated = annotationValue(dataflow, 'UPDATE_DATA', 'AnnotationTitle');
+  const replacedBy = extractReplacementDataset(dataflowDescription(dataflow));
+  return {
+    ...(lastUpdated && { lastUpdated }),
+    ...(replacedBy && { replacedBy }),
+  };
 }
 
 /** Direct English `DISSEMINATION_EXPLANATORY_LINK` annotations on `<s:Dataflow>`, deduplicated by URL. */

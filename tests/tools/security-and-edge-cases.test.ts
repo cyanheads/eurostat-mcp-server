@@ -424,6 +424,7 @@ describe('Injection resistance', () => {
       vi.mocked(getEurostatDataService).mockReturnValue({
         getDimensionOrder: vi.fn().mockResolvedValue(['freq', 'geo']),
         forgetDimensionOrder: vi.fn(),
+        getDatasetStatus: vi.fn().mockResolvedValue({ checked: true }),
       } as never);
       setCanvas(undefined);
     });

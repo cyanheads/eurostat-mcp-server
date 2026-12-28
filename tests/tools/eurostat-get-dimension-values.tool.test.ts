@@ -1128,7 +1128,7 @@ describe('eurostatGetDimensionValues — canvas_id on a dataset listing no count
     expect(textOf(result)).not.toContain("= 'country'");
   });
 
-  it('stages codes that carry no NUTS level with level NULL, and says no geo_level lists them', async () => {
+  it('stages codes that carry no NUTS level with level NULL alongside the inline list, omitting every-level overlap notices (#125)', async () => {
     serve(
       SDMX_DATAFLOW_XML.replaceAll(
         /<c:Annotations><c:Annotation><c:AnnotationTitle>[^<]*<\/c:AnnotationTitle><c:AnnotationType>LEVEL<\/c:AnnotationType><\/c:Annotation><\/c:Annotations>/g,
@@ -1138,13 +1138,18 @@ describe('eurostatGetDimensionValues — canvas_id on a dataset listing no count
     );
     const { canvasId } = await canvas.acquire(undefined, ctx());
     const result = await geo({ dataset_code: 'earn_ses_annual', canvas_id: canvasId });
-    const body = result.structuredContent as Staged;
-    expect(body).toMatchObject({ values: [], totalCount: 0, stagedRowCount: 7 });
+    const body = result.structuredContent as Omit<Staged, 'geoLevel'> & { geoLevel?: string };
+    expect(body.geoLevel).toBeUndefined();
+    expect(body).toMatchObject({ totalCount: 7, stagedRowCount: 7 });
+    expect(body.values).toHaveLength(7);
     expect(await levelsOf(canvasId, body.tableName)).toEqual([{ level: null, n: 7 }]);
-    expect(body.notice).toBe(
-      `Table \`${body.tableName}\` on canvas \`${canvasId}\` holds every "geo" level "earn_ses_annual" lists — NULL 7 — with each code's level in a level column (NULL for a code with no NUTS level). "earn_ses_annual" lists no country values, so none are listed here, and none of its "geo" codes carries a NUTS level, so no geo_level lists them inline. Inspect the table with eurostat_dataframe_describe, then search or join it with eurostat_dataframe_query.`,
+    expect(body.notice).toBeUndefined();
+    const text = textOf(result);
+    expect(text).not.toContain('**Geo level:**');
+    expect(text).toContain(
+      `**Staged:** table \`${body.tableName}\` on canvas \`${canvasId}\` (stagedRowCount 7), columns code, label and level (NUTS level, NULL when the code has none) — inspect it with eurostat_dataframe_describe first, then join it in eurostat_dataframe_query`,
     );
-    expect(textOf(result)).toContain(`> ${body.notice}`);
+    expect(text).not.toContain('every geo level');
   });
 
   it('fails an unknown canvas_id as canvas_not_found, since the list has values to stage', async () => {
@@ -1711,7 +1716,7 @@ describe('eurostatGetDimensionValues — failures raised by the real data servic
       );
     });
 
-    it('offers no level and routes to eurostat_get_dataset_info when no geo code carries one', async () => {
+    it('advises omitting geo_level when an explicit geo_level hits a dataset whose geo codes carry no level (#125)', async () => {
       serveStructure({
         dataflow: SDMX_DATAFLOW_XML.replaceAll(
           /<c:Annotations><c:Annotation><c:AnnotationTitle>[^<]*<\/c:AnnotationTitle><c:AnnotationType>LEVEL<\/c:AnnotationType><\/c:Annotation><\/c:Annotations>/g,
@@ -1721,10 +1726,11 @@ describe('eurostatGetDimensionValues — failures raised by the real data servic
       const result = await runToolContract(eurostatGetDimensionValues, {
         dataset_code: 'earn_ses_annual',
         dimension: 'geo',
+        geo_level: 'country',
       });
       expectHint(
         result,
-        'Dataset "earn_ses_annual" has no "geo" values at the "country" level. None of its "geo" codes carries a NUTS level, so no geo_level selects them. eurostat_get_dataset_info lists sample "geo" codes.',
+        'Dataset "earn_ses_annual" has no "geo" values at the "country" level. None of its "geo" codes carries a NUTS level: omit geo_level to list all "geo" values.',
       );
     });
   });
@@ -3112,5 +3118,814 @@ describe('eurostatGetDimensionValues — classification LEVEL filtering, paging,
         level: ['x'.repeat(33)],
       }),
     ).toThrow();
+  });
+});
+
+describe('eurostatGetDimensionValues — unleveled geo dimensions (#125)', () => {
+  let canvas: DataCanvas;
+  let teardown: () => Promise<void>;
+  const ctx = () => createMockContext({ tenantId: 'default' });
+  const errorOf = (result: { structuredContent?: unknown }) =>
+    (
+      result.structuredContent as {
+        error: {
+          code: number;
+          message: string;
+          data: { reason: string; recovery: { hint: string } };
+        };
+      }
+    ).error;
+
+  const serveFixture = (fixture: string) =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: unknown) => {
+        const { pathname } = new URL(String(input));
+        if (pathname.includes('/sdmx/2.1/dataflow/'))
+          return new Response(recordedXml(`${fixture}-dataflow`), { status: 200 });
+        if (pathname.includes('/sdmx/2.1/contentconstraint/'))
+          return new Response(recordedXml(`${fixture}-constraint`), { status: 200 });
+        throw new Error(`Unexpected URL: ${pathname}`);
+      }),
+    );
+
+  beforeAll(async () => {
+    ({ canvas, teardown } = withRealCanvas());
+    await canvas.acquire(undefined, ctx());
+  });
+  afterAll(async () => {
+    await teardown();
+  });
+  beforeEach(() => {
+    setCanvas(canvas);
+    vi.mocked(getEurostatDataService).mockReturnValue(
+      new EurostatDataService({} as never, {} as never),
+    );
+  });
+  afterEach(() => {
+    setCanvas(undefined);
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('lists all 44 prc_colc_rents city geo codes when geo_level is omitted, pages via cursor, and accepts blank geo_level ""', async () => {
+    serveFixture('prc-colc-rents');
+    const page1 = await runToolContract(eurostatGetDimensionValues, {
+      dataset_code: 'prc_colc_rents',
+      dimension: 'geo',
+    });
+    expect(page1.isError).not.toBe(true);
+    const body1 = eurostatGetDimensionValues.output.parse(page1.structuredContent);
+    const enriched1 = page1.structuredContent as {
+      nextCursor?: string;
+      notice?: string;
+      truncated?: boolean;
+    };
+    expect(body1.dimensionCode).toBe('geo');
+    expect(body1.geoLevel).toBeUndefined();
+    expect(body1.totalCount).toBe(44);
+    expect(body1.values).toHaveLength(25);
+    expect(body1.values[0]).toEqual({ code: 'BE_CAP', label: 'Bruxelles/Brussel' });
+    expect(body1.values.every((v) => v.level === undefined)).toBe(true);
+    expect(enriched1.truncated).toBe(true);
+    expect(enriched1.nextCursor).toEqual(expect.any(String));
+    expect(decodeCursor(enriched1.nextCursor as string, ctx())).toMatchObject({
+      dataset: 'prc_colc_rents',
+      dimension: 'geo',
+      geoLevel: null,
+      limit: 25,
+    });
+
+    const text1 = textOf(page1);
+    expect(text1).not.toContain('**Geo level:**');
+    expect(text1).toContain('**Total values:** 44 — 25 listed below');
+    expect(text1).toContain('- `BE_CAP` — Bruxelles/Brussel');
+    // Truncated notice offers a code/label/level table without falsely claiming ", every level,".
+    expect(enriched1.notice).toContain('44 "geo" values as a code/label/level table');
+    expect(enriched1.notice).not.toContain('every level');
+
+    // Page 2 with uppercase dimension spelling finishes all 44 codes.
+    const page2 = await runToolContract(eurostatGetDimensionValues, {
+      dataset_code: 'prc_colc_rents',
+      dimension: 'GEO',
+      cursor: enriched1.nextCursor,
+    });
+    expect(page2.isError).not.toBe(true);
+    const body2 = eurostatGetDimensionValues.output.parse(page2.structuredContent);
+    const enriched2 = page2.structuredContent as { nextCursor?: string; truncated?: boolean };
+    expect(body2.geoLevel).toBeUndefined();
+    expect(body2.values).toHaveLength(19);
+    expect(body2.values.at(-1)).toEqual({ code: 'XK_CAP', label: 'Prishtinë' });
+    expect(enriched2.truncated).toBeUndefined();
+    expect(enriched2.nextCursor).toBeUndefined();
+    expect([...body1.values, ...body2.values]).toHaveLength(44);
+
+    // Cursor rejects explicit geo_level change before fetching, plus mismatched dataset/dimension/filter/prefix.
+    vi.mocked(fetch).mockClear();
+    for (const bad of [
+      { geo_level: 'country' as const },
+      { dataset_code: 'bop_euins6_a' },
+      { filter: 'berlin' },
+      { code_prefix: 'DE_' },
+    ]) {
+      const mismatched = await runToolContract(eurostatGetDimensionValues, {
+        dataset_code: 'prc_colc_rents',
+        dimension: 'geo',
+        cursor: enriched1.nextCursor,
+        ...bad,
+      });
+      expect(mismatched.isError).toBe(true);
+      expect(errorOf(mismatched)).toMatchObject({
+        code: JsonRpcErrorCode.InvalidParams,
+        data: { reason: 'invalid_cursor' },
+      });
+    }
+    expect(fetch).not.toHaveBeenCalled();
+
+    const mismatchedDim = await runToolContract(eurostatGetDimensionValues, {
+      dataset_code: 'prc_colc_rents',
+      dimension: 'building',
+      cursor: enriched1.nextCursor,
+    });
+    expect(mismatchedDim.isError).toBe(true);
+    expect(errorOf(mismatchedDim)).toMatchObject({
+      code: JsonRpcErrorCode.InvalidParams,
+      data: { reason: 'invalid_cursor' },
+    });
+
+    // Cursor issued for leveled geo (tgs00010 nuts2) replayed with omitted geo_level fails invalid_cursor, not no_results.
+    serveFixture('tgs00010');
+    const tgsPage1 = await runToolContract(eurostatGetDimensionValues, {
+      dataset_code: 'tgs00010',
+      dimension: 'geo',
+      geo_level: 'nuts2',
+      limit: 5,
+    });
+    const tgsCursor = (tgsPage1.structuredContent as { nextCursor: string }).nextCursor;
+    const tgsMismatch = await runToolContract(eurostatGetDimensionValues, {
+      dataset_code: 'tgs00010',
+      dimension: 'geo',
+      cursor: tgsCursor,
+    });
+    expect(tgsMismatch.isError).toBe(true);
+    expect(errorOf(tgsMismatch)).toMatchObject({
+      code: JsonRpcErrorCode.InvalidParams,
+      data: { reason: 'invalid_cursor' },
+    });
+    serveFixture('prc-colc-rents');
+
+    // Blank geo_level "" from a form client is treated as unset on readOnlyHint tool (mcp-ts-core 0.13.29).
+    const blankLevel = await runToolContract(eurostatGetDimensionValues, {
+      dataset_code: 'prc_colc_rents',
+      dimension: 'geo',
+      geo_level: '',
+      limit: 100,
+    } as never);
+    expect(blankLevel.isError).not.toBe(true);
+    const blankBody = eurostatGetDimensionValues.output.parse(blankLevel.structuredContent);
+    expect(blankBody.geoLevel).toBeUndefined();
+    expect(blankBody.totalCount).toBe(44);
+    expect(blankBody.values).toHaveLength(44);
+  });
+
+  it('supports filter, code_prefix, combined filter+code_prefix, empty-match notices, and limit clamping on prc_colc_rents', async () => {
+    serveFixture('prc-colc-rents');
+
+    const byFilter = await runToolContract(eurostatGetDimensionValues, {
+      dataset_code: 'prc_colc_rents',
+      dimension: 'geo',
+      filter: 'munchen',
+    });
+    expect(byFilter.isError).not.toBe(true);
+    expect(eurostatGetDimensionValues.output.parse(byFilter.structuredContent)).toMatchObject({
+      dimensionCode: 'geo',
+      totalCount: 44,
+      matchCount: 1,
+      values: [{ code: 'DE_DEL2', label: 'München' }],
+    });
+
+    const byPrefix = await runToolContract(eurostatGetDimensionValues, {
+      dataset_code: 'prc_colc_rents',
+      dimension: 'geo',
+      code_prefix: 'de_',
+    });
+    expect(byPrefix.isError).not.toBe(true);
+    expect(eurostatGetDimensionValues.output.parse(byPrefix.structuredContent)).toMatchObject({
+      totalCount: 44,
+      matchCount: 4,
+      values: [
+        { code: 'DE_CAP', label: 'Berlin' },
+        { code: 'DE_DEL1', label: 'Karlsruhe' },
+        { code: 'DE_DEL2', label: 'München' },
+        { code: 'DE_DEL3', label: 'Bonn' },
+      ],
+    });
+
+    const combined = await runToolContract(eurostatGetDimensionValues, {
+      dataset_code: 'prc_colc_rents',
+      dimension: 'geo',
+      code_prefix: 'DE_',
+      filter: 'bonn',
+    });
+    expect(combined.isError).not.toBe(true);
+    expect(eurostatGetDimensionValues.output.parse(combined.structuredContent)).toMatchObject({
+      totalCount: 44,
+      matchCount: 1,
+      values: [{ code: 'DE_DEL3', label: 'Bonn' }],
+    });
+
+    const noMatchFilter = await runToolContract(eurostatGetDimensionValues, {
+      dataset_code: 'prc_colc_rents',
+      dimension: 'geo',
+      filter: 'atlantis',
+    });
+    expect(noMatchFilter.isError).not.toBe(true);
+    const noMatchNotice = (noMatchFilter.structuredContent as { notice?: string }).notice ?? '';
+    expect(noMatchNotice).toContain('No "geo" value of "prc_colc_rents" matched filter "atlantis"');
+    expect(noMatchNotice).not.toContain('geo_level');
+
+    const noMatchPrefix = await runToolContract(eurostatGetDimensionValues, {
+      dataset_code: 'prc_colc_rents',
+      dimension: 'geo',
+      code_prefix: 'ZZ',
+    });
+    expect(noMatchPrefix.isError).not.toBe(true);
+    const noPrefixNotice = (noMatchPrefix.structuredContent as { notice?: string }).notice ?? '';
+    expect(noPrefixNotice).toContain(
+      'No "geo" value of "prc_colc_rents" has a code starting with code_prefix "ZZ"',
+    );
+    expect(noPrefixNotice).not.toContain('geo_level');
+
+    const clamped = await runToolContract(eurostatGetDimensionValues, {
+      dataset_code: 'prc_colc_rents',
+      dimension: 'geo',
+      limit: 1001,
+    });
+    expect(clamped.isError).not.toBe(true);
+    const clampedBody = clamped.structuredContent as { notice?: string; values: Value[] };
+    expect(clampedBody.values).toHaveLength(44);
+    expect(clampedBody.notice).toContain('applied 1000');
+  });
+
+  it('stages all 44 prc_colc_rents rows into (code, label, level) with level NULL and inline values, both plain and with filter/code_prefix', async () => {
+    serveFixture('prc-colc-rents');
+    const instance = await canvas.acquire(undefined, ctx());
+
+    // Default limit (25): inline page of 25 + 44 staged rows, no every-level overlap warning.
+    const pagedStaged = await runToolContract(eurostatGetDimensionValues, {
+      dataset_code: 'prc_colc_rents',
+      dimension: 'geo',
+      canvas_id: instance.canvasId,
+    });
+    expect(pagedStaged.isError).not.toBe(true);
+    const body = eurostatGetDimensionValues.output.parse(pagedStaged.structuredContent);
+    const enriched = pagedStaged.structuredContent as { notice?: string; truncated?: boolean };
+    expect(body.geoLevel).toBeUndefined();
+    expect(body.totalCount).toBe(44);
+    expect(body.values).toHaveLength(25);
+    expect(body.stagedRowCount).toBe(44);
+    expect(body.canvasId).toBe(instance.canvasId);
+    expect(body.tableName).toMatch(/^df_[0-9a-f]{8}$/);
+    expect(enriched.truncated).toBe(true);
+
+    const [desc] = await instance.describe({ tableName: body.tableName as string });
+    expect(desc?.columns.map(({ name, type, nullable }) => [name, type, nullable])).toEqual([
+      ['code', 'VARCHAR', false],
+      ['label', 'VARCHAR', false],
+      ['level', 'VARCHAR', true],
+    ]);
+    const nullCount = await instance.query(
+      `SELECT CAST(COUNT(*) AS INTEGER) AS n FROM ${body.tableName} WHERE level IS NULL`,
+    );
+    expect(nullCount.rows).toEqual([{ n: 44 }]);
+
+    const text = textOf(pagedStaged);
+    expect(text).not.toContain('**Geo level:**');
+    expect(text).toContain(
+      `**Staged:** table \`${body.tableName}\` on canvas \`${instance.canvasId}\` (stagedRowCount 44), columns code, label and level (NUTS level, NULL when the code has none) — inspect it with eurostat_dataframe_describe first, then join it in eurostat_dataframe_query`,
+    );
+    expect(text).not.toContain('every geo level');
+    expect(text).not.toContain('overlap');
+    expect(enriched.notice).not.toContain('overlap');
+
+    // Full inline page (limit 100) + canvas_id: no notice at all.
+    const fullStaged = await runToolContract(eurostatGetDimensionValues, {
+      dataset_code: 'prc_colc_rents',
+      dimension: 'geo',
+      limit: 100,
+      canvas_id: instance.canvasId,
+    });
+    expect(fullStaged.isError).not.toBe(true);
+    expect((fullStaged.structuredContent as { notice?: string }).notice).toBeUndefined();
+
+    // Narrowed inline with filter + code_prefix still stages all 44 rows with level NULL.
+    const filteredStaged = await runToolContract(eurostatGetDimensionValues, {
+      dataset_code: 'prc_colc_rents',
+      dimension: 'geo',
+      code_prefix: 'DE_',
+      filter: 'berlin',
+      canvas_id: instance.canvasId,
+    });
+    expect(filteredStaged.isError).not.toBe(true);
+    const filteredBody = eurostatGetDimensionValues.output.parse(filteredStaged.structuredContent);
+    expect(filteredBody).toMatchObject({
+      totalCount: 44,
+      matchCount: 1,
+      stagedRowCount: 44,
+      values: [{ code: 'DE_CAP', label: 'Berlin' }],
+    });
+    expect(filteredBody.geoLevel).toBeUndefined();
+    const filteredNulls = await instance.query(
+      `SELECT CAST(COUNT(*) AS INTEGER) AS n FROM ${filteredBody.tableName} WHERE level IS NULL`,
+    );
+    expect(filteredNulls.rows).toEqual([{ n: 44 }]);
+  });
+
+  it('lists and stages all 17 EU-institution codes on bop_euins6_a when geo_level is omitted', async () => {
+    serveFixture('bop-euins6-a');
+    const instance = await canvas.acquire(undefined, ctx());
+
+    const res = await runToolContract(eurostatGetDimensionValues, {
+      dataset_code: 'bop_euins6_a',
+      dimension: 'geo',
+      canvas_id: instance.canvasId,
+    });
+    expect(res.isError).not.toBe(true);
+    const body = eurostatGetDimensionValues.output.parse(res.structuredContent);
+    expect(body.geoLevel).toBeUndefined();
+    expect(body.totalCount).toBe(17);
+    expect(body.values).toHaveLength(17);
+    expect(body.stagedRowCount).toBe(17);
+    expect((res.structuredContent as { notice?: string }).notice).toBeUndefined();
+    expect(textOf(res)).not.toContain('**Geo level:**');
+    expect(textOf(res)).toContain('columns code, label and level');
+    const nullCount = await instance.query(
+      `SELECT CAST(COUNT(*) AS INTEGER) AS n FROM ${body.tableName} WHERE level IS NULL`,
+    );
+    expect(nullCount.rows).toEqual([{ n: 17 }]);
+  });
+
+  it.each(GEO_LEVEL_VALUES)(
+    'fails explicit geo_level "%s" on prc_colc_rents and bop_euins6_a as no_results advising omitting geo_level, staging nothing',
+    async (geo_level) => {
+      const instance = await canvas.acquire(undefined, ctx());
+      const before = (await instance.describe()).map(({ name }) => name);
+      for (const [dataset, fixture] of [
+        ['prc_colc_rents', 'prc-colc-rents'],
+        ['bop_euins6_a', 'bop-euins6-a'],
+      ] as const) {
+        serveFixture(fixture);
+        const res = await runToolContract(eurostatGetDimensionValues, {
+          dataset_code: dataset,
+          dimension: 'geo',
+          geo_level,
+          canvas_id: instance.canvasId,
+        });
+        expect(res.isError).toBe(true);
+        const expectedHint = `Dataset "${dataset}" has no "geo" values at the "${geo_level}" level. None of its "geo" codes carries a NUTS level: omit geo_level to list all "geo" values.`;
+        expect(errorOf(res)).toMatchObject({
+          code: JsonRpcErrorCode.NotFound,
+          message: `Dataset "${dataset}" has no "geo" values at the "${geo_level}" level. None of its "geo" codes carries a NUTS level.`,
+          data: { reason: 'no_results', recovery: { hint: expectedHint } },
+        });
+        expect(textOf(res)).toContain(`Recovery: ${expectedHint}`);
+        expect(textOf(res)).not.toContain('eurostat_get_dataset_info');
+      }
+      expect((await instance.describe()).map(({ name }) => name)).toEqual(before);
+    },
+  );
+
+  it('succeeds with empty values and stages nothing when a dataset constrains geo to zero values', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: unknown) => {
+        const { pathname } = new URL(String(input));
+        return new Response(
+          pathname.includes('/dataflow/')
+            ? SDMX_DATAFLOW_XML
+            : SDMX_CONSTRAINT_XML.replace(
+                /<c:KeyValue id="geo">[\s\S]*?<\/c:KeyValue>/,
+                '<c:KeyValue id="geo"></c:KeyValue>',
+              ),
+          { status: 200 },
+        );
+      }),
+    );
+    const instance = await canvas.acquire(undefined, ctx());
+    const before = (await instance.describe()).map(({ name }) => name);
+    const omitted = await runToolContract(eurostatGetDimensionValues, {
+      dataset_code: 'earn_ses_annual',
+      dimension: 'geo',
+      canvas_id: instance.canvasId,
+    });
+    expect(omitted.isError).not.toBe(true);
+    const body = eurostatGetDimensionValues.output.parse(omitted.structuredContent);
+    expect(body).toEqual({
+      dimensionCode: 'geo',
+      dimensionLabel: expect.any(String),
+      values: [],
+      totalCount: 0,
+    });
+    expect((await instance.describe()).map(({ name }) => name)).toEqual(before);
+    expect(textOf(omitted)).not.toContain('**Geo level:**');
+    expect(textOf(omitted)).not.toContain('**Staged:**');
+
+    const explicit = await runToolContract(eurostatGetDimensionValues, {
+      dataset_code: 'earn_ses_annual',
+      dimension: 'geo',
+      geo_level: 'country',
+    });
+    expect(explicit.isError).toBe(true);
+    expect(errorOf(explicit)).toMatchObject({
+      code: JsonRpcErrorCode.NotFound,
+      data: { reason: 'no_results' },
+    });
+  });
+
+  it('keeps country-default no_results unstaged and empty-inline staging on env_air_no2 (mixed) and prc_hicp_ctr (aggregate-only)', async () => {
+    const instance = await canvas.acquire(undefined, ctx());
+
+    for (const [dataset, fixture, stagedCount, expectedLevels] of [
+      [
+        'env_air_no2',
+        'env-air-no2',
+        31,
+        [
+          { level: 'aggregate', n: 1 },
+          { level: null, n: 30 },
+        ],
+      ],
+      ['prc_hicp_ctr', 'prc-hicp-ctr', 1, [{ level: 'aggregate', n: 1 }]],
+    ] as const) {
+      serveFixture(fixture);
+      const unstaged = await runToolContract(eurostatGetDimensionValues, {
+        dataset_code: dataset,
+        dimension: 'geo',
+      });
+      expect(unstaged.isError).toBe(true);
+      expect(errorOf(unstaged)).toMatchObject({
+        code: JsonRpcErrorCode.NotFound,
+        data: {
+          reason: 'no_results',
+          recovery: {
+            hint: `Dataset "${dataset}" has no "geo" values at the "country" level. Choose geo_level from the levels it lists: aggregate.`,
+          },
+        },
+      });
+
+      const staged = await runToolContract(eurostatGetDimensionValues, {
+        dataset_code: dataset,
+        dimension: 'geo',
+        canvas_id: instance.canvasId,
+      });
+      expect(staged.isError).not.toBe(true);
+      const body = eurostatGetDimensionValues.output.parse(staged.structuredContent);
+      expect(body).toMatchObject({
+        geoLevel: 'country',
+        values: [],
+        totalCount: 0,
+        stagedRowCount: stagedCount,
+      });
+      const rows = await instance.query(
+        `SELECT level, CAST(COUNT(*) AS INTEGER) AS n FROM ${body.tableName} GROUP BY level ORDER BY level NULLS LAST`,
+      );
+      expect(rows.rows).toEqual(expectedLevels);
+    }
+  });
+
+  it('keeps non-geo city dimensions (e.g. cities without geo) listing all codes with geoLevel absent and 2-column staging', async () => {
+    const citiesDataflow = SDMX_DATAFLOW_XML.replaceAll('EARN_SES_ANNUAL', 'URB_CPOP1')
+      .replace('<s:Concept id="geo">', '<s:Concept id="cities">')
+      .replace('id="geo" position="3"', 'id="cities" position="3"')
+      .replaceAll('<Ref id="geo"/>', '<Ref id="cities"/>')
+      .replace(
+        /<s:Codelist[^>]*id="GEO"[^>]*>[\s\S]*?<\/s:Codelist>/,
+        '<s:Codelist agencyID="ESTAT" id="GEO" version="1.0"><c:Name xml:lang="en">Cities</c:Name><s:Code id="DE001C"><c:Name xml:lang="en">Berlin</c:Name></s:Code><s:Code id="FR001C"><c:Name xml:lang="en">Paris</c:Name></s:Code></s:Codelist>',
+      );
+    const citiesConstraint = SDMX_CONSTRAINT_XML.replaceAll('EARN_SES_ANNUAL', 'URB_CPOP1').replace(
+      /<c:KeyValue id="geo">[\s\S]*?<\/c:KeyValue>/,
+      '<c:KeyValue id="cities"><c:Value>DE001C</c:Value><c:Value>FR001C</c:Value></c:KeyValue>',
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: unknown) => {
+        const { pathname } = new URL(String(input));
+        return new Response(pathname.includes('/dataflow/') ? citiesDataflow : citiesConstraint, {
+          status: 200,
+        });
+      }),
+    );
+
+    const instance = await canvas.acquire(undefined, ctx());
+    const res = await runToolContract(eurostatGetDimensionValues, {
+      dataset_code: 'urb_cpop1',
+      dimension: 'cities',
+      canvas_id: instance.canvasId,
+    });
+    expect(res.isError).not.toBe(true);
+    const body = eurostatGetDimensionValues.output.parse(res.structuredContent);
+    expect(body.geoLevel).toBeUndefined();
+    expect(body.values).toEqual([
+      { code: 'DE001C', label: 'Berlin' },
+      { code: 'FR001C', label: 'Paris' },
+    ]);
+    const [desc] = await instance.describe({ tableName: body.tableName as string });
+    expect(desc?.columns.map(({ name }) => name)).toEqual(['code', 'label']);
+  });
+});
+
+describe('eurostatGetDimensionValues — code_prefix geographic aliases (#127)', () => {
+  type Page = {
+    geoLevel?: string;
+    matchCount?: number;
+    nextCursor?: string;
+    notice?: string;
+    totalCount: number;
+    values: Value[];
+  };
+  const call = (input: Record<string, unknown>) =>
+    runToolContract(eurostatGetDimensionValues, {
+      dataset_code: 'nama_10r_2gdp',
+      dimension: 'geo',
+      ...input,
+    } as never);
+  const body = (result: Awaited<ReturnType<typeof call>>) => result.structuredContent as Page;
+  const errorReason = (result: Awaited<ReturnType<typeof call>>) =>
+    (result.structuredContent as { error?: { data?: { reason?: string } } }).error?.data?.reason;
+
+  beforeEach(() => {
+    setCanvas(undefined);
+    vi.stubGlobal('fetch', vi.fn(namaRegionalFetch));
+    vi.mocked(getEurostatDataService).mockReturnValue(
+      new EurostatDataService({} as never, {} as never),
+    );
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['GR', 'Applied Eurostat geo code prefix EL for GR.'],
+    ['gr', 'Applied Eurostat geo code prefix EL for gr.'],
+    [' Gr ', 'Applied Eurostat geo code prefix EL for Gr.'],
+  ])(
+    'rewrites code_prefix "%s" on nama_10r_2gdp nuts2 to list all 13 EL* regions with a notice on single-page replies',
+    async (code_prefix, expectedNotice) => {
+      const result = await call({ geo_level: 'nuts2', code_prefix });
+      expect(result.isError).not.toBe(true);
+      const page = body(result);
+      expect(page).toMatchObject({ geoLevel: 'nuts2', matchCount: 13, totalCount: 309 });
+      expect(page.values).toHaveLength(13);
+      expect(page.values.every(({ code }) => code.startsWith('EL'))).toBe(true);
+      expect(page.values[0]).toEqual({ code: 'EL30', label: 'Attiki' });
+      expect(page.values.at(-1)).toEqual({ code: 'EL65', label: 'Peloponnisos' });
+      expect(page.notice).toBe(expectedNotice);
+      expect(textOf(result)).toContain(`> ${expectedNotice}`);
+    },
+  );
+
+  it('rewrites prefixed GR codes like "gr3" and combines with filter and empty-match notices', async () => {
+    const gr3 = await call({ geo_level: 'nuts2', code_prefix: 'gr3' });
+    expect(gr3.isError).not.toBe(true);
+    expect(body(gr3)).toMatchObject({
+      matchCount: 1,
+      totalCount: 309,
+      values: [{ code: 'EL30', label: 'Attiki' }],
+      notice: 'Applied Eurostat geo code prefix EL3 for gr3.',
+    });
+    expect(textOf(gr3)).toContain('> Applied Eurostat geo code prefix EL3 for gr3.');
+
+    const withFilter = await call({ geo_level: 'nuts2', code_prefix: 'gr3', filter: 'attiki' });
+    expect(withFilter.isError).not.toBe(true);
+    expect(body(withFilter)).toMatchObject({
+      matchCount: 1,
+      values: [{ code: 'EL30', label: 'Attiki' }],
+      notice: 'Applied Eurostat geo code prefix EL3 for gr3.',
+    });
+
+    const zeroMatch = await call({ geo_level: 'nuts2', code_prefix: 'GR99' });
+    expect(zeroMatch.isError).not.toBe(true);
+    expect(body(zeroMatch)).toMatchObject({ values: [], matchCount: 0, totalCount: 309 });
+    expect(body(zeroMatch).notice).toContain('Applied Eurostat geo code prefix EL99 for GR99.');
+    expect(body(zeroMatch).notice).toContain(
+      'No "geo" value at geo_level "nuts2" of "nama_10r_2gdp" has a code starting with code_prefix "EL99", ignoring case.',
+    );
+    expect(textOf(zeroMatch)).toContain(`> ${body(zeroMatch).notice}`);
+  });
+
+  it('keeps dotted "GR.3" on dottedPrefixAdvice without emitting an alias rewrite notice, and blank code_prefix unset', async () => {
+    const dotted = await call({ geo_level: 'nuts2', code_prefix: 'GR.3' });
+    expect(dotted.isError).not.toBe(true);
+    expect(body(dotted)).toMatchObject({ values: [], matchCount: 0, totalCount: 309 });
+    expect(body(dotted).notice).toContain('No Eurostat code contains "."');
+    expect(body(dotted).notice).not.toContain('Applied Eurostat');
+
+    const blank = await call({ geo_level: 'nuts2', code_prefix: ' \t ' });
+    expect(blank.isError).not.toBe(true);
+    expect(body(blank)).not.toHaveProperty('matchCount');
+    expect(body(blank).notice ?? '').not.toContain('Applied Eurostat');
+  });
+
+  it('binds the resolved folded prefix in cursor so GR, gr, and EL share identity while FR fails before loading structure', async () => {
+    const page1 = await call({ geo_level: 'nuts2', code_prefix: 'GR', limit: 5 });
+    expect(page1.isError).not.toBe(true);
+    const cursor1 = body(page1).nextCursor as string;
+    expect(decodeCursor(cursor1, createMockContext())).toMatchObject({ prefix: 'el' });
+    expect(body(page1).notice).toContain('Applied Eurostat geo code prefix EL for GR.');
+    expect(body(page1).notice).toContain('Values 1–5 of 13 values with code prefix "EL"');
+    expect(body(page1).values.map(({ code }) => code)).toEqual([
+      'EL30',
+      'EL41',
+      'EL42',
+      'EL43',
+      'EL51',
+    ]);
+
+    const page2 = await call({ geo_level: 'nuts2', code_prefix: 'gr', cursor: cursor1 });
+    expect(page2.isError).not.toBe(true);
+    const cursor2 = body(page2).nextCursor as string;
+    expect(body(page2).notice).toContain('Applied Eurostat geo code prefix EL for gr.');
+    expect(body(page2).values.map(({ code }) => code)).toEqual([
+      'EL52',
+      'EL53',
+      'EL54',
+      'EL61',
+      'EL62',
+    ]);
+
+    const page3 = await call({ geo_level: 'nuts2', code_prefix: 'EL', cursor: cursor2 });
+    expect(page3.isError).not.toBe(true);
+    expect(body(page3).nextCursor).toBeUndefined();
+    expect(body(page3).notice).toBeUndefined();
+    expect(body(page3).values.map(({ code }) => code)).toEqual(['EL63', 'EL64', 'EL65']);
+
+    vi.mocked(fetch).mockClear();
+    for (const change of [{ code_prefix: 'FR' }, {}]) {
+      const refused = await call({ geo_level: 'nuts2', ...change, cursor: cursor1 });
+      expect(errorReason(refused)).toBe('invalid_cursor');
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('combines #125 unleveled geo with #127 code_prefix aliases on prc_colc_rents', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: unknown) => {
+        const { pathname } = new URL(String(input));
+        if (pathname.includes('/sdmx/2.1/dataflow/')) {
+          return new Response(
+            readFileSync(
+              new URL('../fixtures/dimension-values/prc-colc-rents-dataflow.xml', import.meta.url),
+              'utf8',
+            ),
+            { status: 200 },
+          );
+        }
+        if (pathname.includes('/sdmx/2.1/contentconstraint/')) {
+          return new Response(
+            readFileSync(
+              new URL(
+                '../fixtures/dimension-values/prc-colc-rents-constraint.xml',
+                import.meta.url,
+              ),
+              'utf8',
+            ),
+            { status: 200 },
+          );
+        }
+        throw new Error(`Unexpected URL: ${pathname}`);
+      }),
+    );
+
+    const greece = await runToolContract(eurostatGetDimensionValues, {
+      dataset_code: 'prc_colc_rents',
+      dimension: 'geo',
+      code_prefix: 'GR',
+    });
+    expect(greece.isError).not.toBe(true);
+    const grBody = body(greece);
+    expect(grBody.geoLevel).toBeUndefined();
+    expect(grBody).toMatchObject({
+      matchCount: 1,
+      totalCount: 44,
+      values: [{ code: 'EL_CAP', label: 'Athina' }],
+      notice: 'Applied Eurostat geo code prefix EL for GR.',
+    });
+    expect(textOf(greece)).toContain('> Applied Eurostat geo code prefix EL for GR.');
+
+    const uk = await runToolContract(eurostatGetDimensionValues, {
+      dataset_code: 'prc_colc_rents',
+      dimension: 'GEO',
+      code_prefix: 'gb_',
+    });
+    expect(uk.isError).not.toBe(true);
+    expect(body(uk)).toMatchObject({
+      matchCount: 2,
+      totalCount: 44,
+      values: [
+        { code: 'UK_CAP', label: 'London' },
+        { code: 'UK_DEL', label: 'Culham' },
+      ],
+      notice: 'Applied Eurostat geo code prefix UK_ for gb_.',
+    });
+  });
+
+  it('rewrites GB and letter-suffixed UK prefixes (gbc -> UKC) on demo_r_pjangrp3', async () => {
+    serveList(recordedValues('demo-r-pjangrp3-geo-nuts3'), { code: 'geo', label: 'Geo' });
+
+    const allUk = await call({
+      dataset_code: 'demo_r_pjangrp3',
+      geo_level: 'nuts3',
+      code_prefix: 'GB',
+      limit: 1000,
+    });
+    expect(allUk.isError).not.toBe(true);
+    expect(body(allUk)).toMatchObject({
+      matchCount: 179,
+      notice: 'Applied Eurostat geo code prefix UK for GB.',
+    });
+    expect(body(allUk).values.every(({ code }) => code.startsWith('UK'))).toBe(true);
+
+    const ukc = await call({
+      dataset_code: 'demo_r_pjangrp3',
+      geo_level: 'nuts3',
+      code_prefix: 'gbc',
+    });
+    expect(ukc.isError).not.toBe(true);
+    expect(body(ukc)).toMatchObject({
+      matchCount: 7,
+      notice: 'Applied Eurostat geo code prefix UKC for gbc.',
+    });
+    expect(body(ukc).values[0]?.code).toBe('UKC11');
+  });
+
+  it('rewrites GR/GB prefixes on rep_airp and all four net_seg dimensions with dimension-named notices', async () => {
+    serveList(
+      [
+        { code: 'DE_EDDF', label: 'FRANKFURT/MAIN airport' },
+        { code: 'EL_LGAL', label: 'ALEXANDROUPOLIS/DIMOKRITOS airport' },
+      ],
+      { code: 'rep_airp', label: 'Reporting airport' },
+    );
+    const airp = await call({
+      dataset_code: 'avia_paoa',
+      dimension: 'rep_airp',
+      code_prefix: 'GR_',
+    });
+    expect(airp.isError).not.toBe(true);
+    expect(body(airp)).toMatchObject({
+      matchCount: 1,
+      values: [{ code: 'EL_LGAL', label: 'ALEXANDROUPOLIS/DIMOKRITOS airport' }],
+      notice: 'Applied Eurostat rep_airp code prefix EL_ for GR_.',
+    });
+
+    for (const [dataset, dim, prefix, expectedCode, expectedPrefix] of [
+      ['rail_tf_ns_el', 'net_seg', 'GR', 'ELS10001_TEN', 'EL'],
+      ['rail_tf_ns10_el', 'net_seg10', 'gr', 'ELS10001_TEN', 'EL'],
+      ['rail_tf_ns15_uk', 'net_seg15', 'GB', 'UKS10001_TEN', 'UK'],
+      ['rail_tf_ns20_el', 'net_seg20', 'GRs', 'ELS10003_TEN', 'ELS'],
+    ] as const) {
+      serveList(
+        [
+          { code: 'DES10001_TEN', label: 'German segment' },
+          { code: expectedCode, label: 'Segment' },
+        ],
+        { code: dim, label: 'Network segment' },
+      );
+      const res = await call({ dataset_code: dataset, dimension: dim, code_prefix: prefix });
+      expect(res.isError, dim).not.toBe(true);
+      expect(body(res), dim).toMatchObject({
+        matchCount: 1,
+        values: [{ code: expectedCode, label: 'Segment' }],
+        notice: `Applied Eurostat ${dim} code prefix ${expectedPrefix} for ${prefix}.`,
+      });
+    }
+  });
+
+  it('keeps crudeoil (GR_MSC), product, rawmat, and Comext code_prefix literal with no rewrite notice', async () => {
+    for (const [dataset, dim, code, label, prefix] of [
+      ['nrg_ti_coifpm', 'crudeoil', 'GR_MSC', 'Greece - Miscellaneous', 'GR'],
+      ['gloe_crm_ps', 'product', 'GR', 'Natural graphite', 'GR'],
+      ['cei_gsr020', 'rawmat', 'GR', 'Natural graphite', 'GR'],
+      ['DS-045409', 'partner', 'GR', 'Greece', 'GR'],
+      ['ds-045409', 'partner', 'GB', 'United Kingdom', 'gb'],
+    ] as const) {
+      serveList(
+        [
+          { code, label },
+          { code: 'EL_OTHER', label: 'Other EL' },
+          { code: 'UK_OTHER', label: 'Other UK' },
+        ],
+        { code: dim, label: dim },
+      );
+      const res = await call({ dataset_code: dataset, dimension: dim, code_prefix: prefix });
+      expect(res.isError, `${dataset}:${dim}`).not.toBe(true);
+      expect(body(res), `${dataset}:${dim}`).toMatchObject({
+        matchCount: 1,
+        values: [{ code, label }],
+      });
+      expect(body(res).notice, `${dataset}:${dim}`).toBeUndefined();
+    }
   });
 });

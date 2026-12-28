@@ -174,9 +174,14 @@ describe('eurostat_query_dataset on DS-* codes (#46)', () => {
         until_period: '2024-02',
       });
       expect(result.isError).not.toBe(true);
-      expect(structured(result)).toMatchObject({ obsCount: 2, missingObsCount: 0 });
+      expect(structured(result)).toMatchObject({
+        obsCount: 2,
+        missingObsCount: 0,
+        lastUpdated: '2026-09-15T11:00:00+0200',
+      });
       expect(requests().map((r) => r.host)).toEqual(['comext']);
       expect(text(result)).toContain('EU trade since 1988 by HS2-4-6 and CN8');
+      expect(text(result)).toContain('**Last updated:** 2026-09-15T11:00:00+0200');
       expect(text(result)).toContain('time=2024-02');
       expect(text(result)).toContain('28417786122');
     });
@@ -394,16 +399,56 @@ describe('eurostat_download_dataset on DS-* codes and fault 413 (#46)', () => {
       until_period: '2026-07',
     });
     expect(result.isError).not.toBe(true);
-    expect(structured(result)).toMatchObject({ rowCount: 6, stagedRowCount: 6 });
+    expect(structured(result)).toMatchObject({
+      rowCount: 6,
+      stagedRowCount: 6,
+      lastUpdated: '2026-09-15T11:00:00+0200',
+    });
     const data = requests().find((r) => r.route === 'data');
     expect(requests().map((r) => `${r.host}:${r.route}`)).toEqual([
       'comext:datastructure',
       'comext:data',
+      'comext:dataflow',
     ]);
+    expect(
+      requests()
+        .find((r) => r.route === 'dataflow')
+        ?.url.searchParams.get('references'),
+    ).toBe('none');
     expect(decodeURIComponent(data?.url.pathname ?? '')).toMatch(
       /\/DS-045409\/M\.DE\.US\.\.1\.VALUE_IN_EUROS$/,
     );
+    expect(text(result)).toContain('**Last updated:** 2026-09-15T11:00:00+0200');
     expect(text(result)).toContain('stagedRowCount 6');
+  });
+
+  it('reuses cached Comext status after get_dataset_info with 0 extra dataflow requests (#126)', async () => {
+    setCanvas(canvas);
+    upstream.tsv['DS-045409'] = { body: comextFixture('ds-045409-de-us-m-2026-06-07.tsv') };
+    await runToolContract(eurostatGetDatasetInfo, { dataset_code: 'DS-045409' });
+    fetchMock.mockClear();
+
+    const result = await runToolContract(eurostatDownloadDataset, {
+      dataset_code: 'DS-045409',
+      filters: {
+        reporter: ['DE'],
+        partner: ['US'],
+        flow: ['1'],
+        indicators: ['VALUE_IN_EUROS'],
+        freq: ['M'],
+      },
+      since_period: '2026-06',
+      until_period: '2026-07',
+    });
+    expect(result.isError).not.toBe(true);
+    expect(structured(result)).toMatchObject({
+      rowCount: 6,
+      lastUpdated: '2026-09-15T11:00:00+0200',
+    });
+    expect(requests().map((r) => `${r.host}:${r.route}`)).toEqual([
+      'comext:datastructure',
+      'comext:data',
+    ]);
   });
 
   it('stages PRODCOM ":C" in conf_status and "KG" in obs_value_text', async () => {
@@ -518,6 +563,7 @@ describe('eurostat_download_dataset on a dotted DS-045409 product code (#100)', 
     expect(requests().map((r) => `${r.host}:${r.route}`)).toEqual([
       'comext:datastructure',
       'comext:data',
+      'comext:dataflow',
     ]);
     const data = requests().find((r) => r.route === 'data');
     expect(decodeURIComponent(data?.url.pathname ?? '')).toMatch(

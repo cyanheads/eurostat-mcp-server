@@ -121,12 +121,23 @@ function mockDownload(download: BulkDownload): { startDownload: ReturnType<typeo
 }
 
 function mockDimensionOrder(order: string[] = DIMENSIONS): {
+  getDatasetStatus: ReturnType<typeof vi.fn>;
   getDimensionOrder: ReturnType<typeof vi.fn>;
 } {
   const getDimensionOrder = vi.fn().mockResolvedValue(order);
-  vi.mocked(getEurostatDataService).mockReturnValue({ getDimensionOrder } as never);
-  return { getDimensionOrder };
+  const getDatasetStatus = vi.fn().mockResolvedValue({ checked: true });
+  vi.mocked(getEurostatDataService).mockReturnValue({
+    getDimensionOrder,
+    getDatasetStatus,
+  } as never);
+  return { getDimensionOrder, getDatasetStatus };
 }
+
+beforeEach(() => {
+  vi.mocked(getEurostatDataService).mockReturnValue({
+    getDatasetStatus: vi.fn().mockResolvedValue({ checked: true }),
+  } as never);
+});
 
 const parse = (input: Record<string, unknown>) =>
   eurostatDownloadDataset.input.parse({ dataset_code: 'nama_10_gdp', ...input });
@@ -1361,6 +1372,7 @@ describe('eurostatDownloadDataset — period inputs and SDMX faults (real bulk s
         getDimensionOrder: vi
           .fn()
           .mockResolvedValue(['freq', 's_adj', 'age', 'unit', 'sex', 'geo']),
+        getDatasetStatus: vi.fn().mockResolvedValue({ checked: true }),
       } as never);
       fetchMock.mockImplementation(async () => tsvReply());
       const upper = await runToolContract(eurostatDownloadDataset, {
@@ -1381,6 +1393,7 @@ describe('eurostatDownloadDataset — period inputs and SDMX faults (real bulk s
         getDimensionOrder: vi
           .fn()
           .mockResolvedValue(['freq', 's_adj', 'age', 'unit', 'sex', 'geo']),
+        getDatasetStatus: vi.fn().mockResolvedValue({ checked: true }),
       } as never);
       fetchMock.mockImplementation(async () => tsvReply());
       const blank = await runToolContract(eurostatDownloadDataset, {
@@ -1401,7 +1414,10 @@ describe('eurostatDownloadDataset — period inputs and SDMX faults (real bulk s
 
     it('sends a blank-only filter as no key at all, the same request as an empty array (#61)', async () => {
       const getDimensionOrder = vi.fn();
-      vi.mocked(getEurostatDataService).mockReturnValue({ getDimensionOrder } as never);
+      vi.mocked(getEurostatDataService).mockReturnValue({
+        getDimensionOrder,
+        getDatasetStatus: vi.fn().mockResolvedValue({ checked: true }),
+      } as never);
       fetchMock.mockImplementation(async () => tsvReply());
       const results = [];
       for (const geo of [[''], ['  '], []]) {
@@ -1974,8 +1990,12 @@ describe('eurostatDownloadDataset — period inputs and SDMX faults (real bulk s
       );
     const isStructureRead = (input: unknown) =>
       new URL(String(input)).pathname.includes('/sdmx/2.1/datastructure/');
+    const isDataflowRead = (input: unknown) =>
+      new URL(String(input)).pathname.includes('/sdmx/2.1/dataflow/');
     const kinds = () =>
-      fetchMock.mock.calls.map(([input]) => (isStructureRead(input) ? 'structure' : 'data'));
+      fetchMock.mock.calls
+        .filter(([input]) => !isDataflowRead(input))
+        .map(([input]) => (isStructureRead(input) ? 'structure' : 'data'));
     const filtered = {
       dataset_code: 'nama_10_gdp',
       filters: { unit: ['CP_MEUR'], na_item: ['B1GQ'], geo: ['DE', 'FR'] },
@@ -2072,6 +2092,7 @@ describe('eurostatDownloadDataset — period inputs and SDMX faults (real bulk s
       let dataReads = 0;
       fetchMock.mockImplementation(async (input: unknown) => {
         if (isStructureRead(input)) return namaStructure();
+        if (isDataflowRead(input)) return new Response('', { status: 404 });
         dataReads++;
         return dataReads === 2
           ? new Response(soapFault('150', 'No results found.'), { status: 400 })
@@ -2093,6 +2114,7 @@ describe('eurostatDownloadDataset — period inputs and SDMX faults (real bulk s
       let dataReads = 0;
       fetchMock.mockImplementation(async (input: unknown) => {
         if (isStructureRead(input)) return namaStructure();
+        if (isDataflowRead(input)) return new Response('', { status: 404 });
         dataReads++;
         return dataReads === 2
           ? new Response(soapFault('150', "No results found. allowed: TIME_PERIOD: >= '1975'"), {
@@ -2295,7 +2317,9 @@ describe('eurostatDownloadDataset — filters the positional key cannot carry (#
         since_period: '2024',
       });
       expect(result.isError).not.toBe(true);
-      expect(paths().at(-1)).toMatch(/\/nama_10_gdp\/\.CP_MEUR\.B1GQ\.DE\+FR$/);
+      expect(paths().find((p) => p.includes('/sdmx/2.1/data/'))).toMatch(
+        /\/nama_10_gdp\/\.CP_MEUR\.B1GQ\.DE\+FR$/,
+      );
       expect(result.structuredContent).toMatchObject({
         rowCount: 4,
         appliedQuery: { filters: { unit: ['CP_MEUR'], na_item: ['B1GQ'], geo: ['DE', 'FR'] } },
@@ -2311,7 +2335,9 @@ describe('eurostatDownloadDataset — filters the positional key cannot carry (#
         since_period: '2024',
       });
       expect(result.isError).not.toBe(true);
-      expect(paths().at(-1)).toMatch(/\/nama_10_gdp\/\.CP_MEUR\.B1GQ\.DE$/);
+      expect(paths().find((p) => p.includes('/sdmx/2.1/data/'))).toMatch(
+        /\/nama_10_gdp\/\.CP_MEUR\.B1GQ\.DE$/,
+      );
       expect(result.structuredContent).toMatchObject({
         rowCount: 2,
         appliedQuery: { filters: { geo: ['DE'] } },
@@ -2613,6 +2639,7 @@ describe('eurostatDownloadDataset — an empty download leaves every canvas unto
     );
     vi.mocked(getEurostatDataService).mockReturnValue({
       getDimensionOrder: vi.fn().mockResolvedValue(['freq', 'unit', 'na_item', 'geo']),
+      getDatasetStatus: vi.fn().mockResolvedValue({ checked: true }),
     } as never);
   });
   afterEach(() => {
@@ -3014,8 +3041,10 @@ describe('eurostatDownloadDataset — local transfer limits on both surfaces (#7
       });
 
       expect(result.structuredContent).toMatchObject({ budgetExceeded: true, rowCount: 1 });
-      expect(paths).toHaveLength(2);
-      expect(paths[0]).toContain('/sdmx/2.1/datastructure/');
+      const dataAndStructure = paths.filter((p) => !p.includes('/sdmx/2.1/dataflow/'));
+      expect(dataAndStructure).toHaveLength(2);
+      expect(dataAndStructure[0]).toContain('/sdmx/2.1/datastructure/');
+      expect(paths.some((p) => p.includes('/sdmx/2.1/dataflow/'))).toBe(true);
     });
 
     it('cuts the structure read to what is left of a budget shorter than its own deadline', async () => {
@@ -4298,7 +4327,9 @@ describe('eurostatDownloadDataset — values and periods with no observation (#9
     it('state how filters treat lists, main geo aliases, dots and values with no observation', () => {
       const filters = eurostatDownloadDataset.input.shape.filters.description ?? '';
       expect(filters).toContain('Commas and plus signs split OR lists');
-      expect(filters).toContain('Main Eurostat geo accepts GR as EL and GB as UK.');
+      expect(filters).toContain(
+        'Main Eurostat geographic filters accept GR as EL and GB as UK in any case.',
+      );
       expect(filters).toContain('Dotted values fail as invalid_dimension before any request.');
       expect(filters).toContain('emptyValues');
     });
@@ -4308,6 +4339,314 @@ describe('eurostatDownloadDataset — values and periods with no observation (#9
       expect(notice).toContain('emptyValues');
       expect(notice).toContain('up to 24');
       expect(notice).toContain("before or after a frequency's span");
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Discontinued dataset replacement notices and lastUpdated (#126)
+// ---------------------------------------------------------------------------
+
+describe('eurostatDownloadDataset — lastUpdated and discontinued replacement notices (#126)', () => {
+  const readFixture = (name: string) =>
+    readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8');
+
+  let fetchMock: ReturnType<typeof vi.fn>;
+  let dataService: EurostatDataService;
+
+  beforeEach(() => {
+    fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    dataService = new EurostatDataService({} as never, {} as never);
+    vi.mocked(getEurostatDataService).mockReturnValue(dataService);
+    vi.mocked(getEurostatBulkService).mockReturnValue(
+      new EurostatBulkService({} as never, {} as never),
+    );
+    setCanvas(undefined);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  const textOf = (result: { content: Array<{ type: string; text?: string }> }) =>
+    result.content.map((b) => (b.type === 'text' ? (b.text ?? '') : '')).join('\n');
+
+  it.each([
+    {
+      code: 'prc_hicp_manr',
+      statusFile: 'status-prc-hicp-manr.xml',
+      lastUpdated: '2026-02-06T23:00:00+0100',
+      replacedBy: 'prc_hicp_minr',
+    },
+    {
+      code: 'prc_hicp_fp',
+      statusFile: 'status-prc-hicp-fp.xml',
+      lastUpdated: '2026-02-06T23:00:00+0100',
+      replacedBy: 'prc_hicp_fpd',
+    },
+    {
+      code: 'prc_hicp_inw',
+      statusFile: 'status-prc-hicp-inw.xml',
+      lastUpdated: '2025-08-20T11:00:00+0200',
+      replacedBy: 'prc_hicp_iw',
+    },
+  ])(
+    'returns lastUpdated and prepends replacement notice for $code on both surfaces',
+    async ({ code, statusFile, lastUpdated, replacedBy }) => {
+      const tsvBody = readFixture('hicp-manr-2025-10.tsv');
+      const statusXml = readFixture(statusFile);
+      fetchMock.mockImplementation(async (input: unknown) => {
+        const url = new URL(String(input));
+        if (url.pathname.includes('/sdmx/2.1/data/')) return new Response(tsvBody, { status: 200 });
+        if (
+          url.pathname.includes('/sdmx/2.1/dataflow/') &&
+          url.searchParams.get('references') === 'none'
+        ) {
+          return new Response(statusXml, { status: 200 });
+        }
+        throw new Error(`Unexpected URL: ${url}`);
+      });
+
+      const result = await runToolContract(eurostatDownloadDataset, {
+        dataset_code: code,
+        since_period: '2025-10',
+      });
+      expect(result.isError).not.toBe(true);
+      const expectedNotice = `Eurostat marks ${code} as no longer updated and replaced by ${replacedBy}.`;
+      const structured = result.structuredContent as { lastUpdated?: string; notice?: string };
+      expect(structured.lastUpdated).toBe(lastUpdated);
+      expect(structured.notice?.startsWith(expectedNotice)).toBe(true);
+      const text = textOf(result as never);
+      expect(text).toContain(`**Last updated:** ${lastUpdated}`);
+      expect(text).toContain(expectedNotice);
+    },
+  );
+
+  it.each([
+    {
+      code: 'prc_hicp_minr',
+      statusFile: 'status-prc-hicp-minr.xml',
+      lastUpdated: '2026-12-17T11:00:00+0100',
+      expectedHost: '/api/dissemination/',
+    },
+    {
+      code: 'prc_hicp_fpd',
+      statusFile: 'status-prc-hicp-fpd.xml',
+      lastUpdated: '2026-12-17T11:00:00+0100',
+      expectedHost: '/api/dissemination/',
+    },
+    {
+      code: 'DS-045409',
+      statusFile: 'status-ds-045409.xml',
+      lastUpdated: '2026-12-16T11:00:00+0100',
+      expectedHost: '/api/comext/dissemination/',
+    },
+  ])(
+    'returns lastUpdated with no replacement notice for active dataset $code (routing to $expectedHost)',
+    async ({ code, statusFile, lastUpdated, expectedHost }) => {
+      const tsvBody = readFixture('hicp-manr-2025-10.tsv');
+      const statusXml = readFixture(statusFile);
+      fetchMock.mockImplementation(async (input: unknown) => {
+        const url = new URL(String(input));
+        if (url.pathname.includes('/sdmx/2.1/data/')) return new Response(tsvBody, { status: 200 });
+        if (url.pathname.includes('/sdmx/2.1/dataflow/')) {
+          return new Response(statusXml, { status: 200 });
+        }
+        throw new Error(`Unexpected URL: ${url}`);
+      });
+
+      const result = await runToolContract(eurostatDownloadDataset, { dataset_code: code });
+      expect(result.isError).not.toBe(true);
+      const structured = result.structuredContent as { lastUpdated?: string; notice?: string };
+      expect(structured.lastUpdated).toBe(lastUpdated);
+      expect(structured.notice ?? '').not.toContain('no longer updated');
+      expect(structured.notice ?? '').not.toContain('unverified');
+      expect(textOf(result as never)).toContain(`**Last updated:** ${lastUpdated}`);
+      const statusUrl = fetchMock.mock.calls
+        .map(([input]) => String(input))
+        .find((u) => u.includes('/sdmx/2.1/dataflow/'));
+      expect(statusUrl).toContain(expectedHost);
+      expect(statusUrl).toContain('references=none');
+    },
+  );
+
+  it('reuses cached status from getDatasetInfo with 0 extra dataflow requests', async () => {
+    const tsvBody = readFixture('hicp-manr-2025-10.tsv');
+    const dataflowXml = readFixture('status-prc-hicp-manr.xml').replace(
+      '</m:Structures>',
+      '<s:DataStructures><s:DataStructure id="PRC_HICP_MANR"><s:DataStructureComponents><s:DimensionList><s:Dimension id="geo" position="1"/><s:TimeDimension id="TIME_PERIOD" position="2"/></s:DimensionList></s:DataStructureComponents></s:DataStructure></s:DataStructures></m:Structures>',
+    );
+    const constraintXml =
+      '<?xml version="1.0" encoding="UTF-8"?><m:Structure xmlns:m="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/message" xmlns:s="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/structure" xmlns:c="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/common"><m:Structures><s:Constraints><s:ContentConstraint><s:CubeRegion include="true"><c:KeyValue id="geo"><c:Value>EA</c:Value></c:KeyValue></s:CubeRegion></s:ContentConstraint></s:Constraints></m:Structures></m:Structure>';
+
+    fetchMock.mockImplementation(async (input: unknown) => {
+      const url = new URL(String(input));
+      if (url.pathname.includes('/sdmx/2.1/dataflow/')) {
+        return new Response(dataflowXml, { status: 200 });
+      }
+      if (url.pathname.includes('/sdmx/2.1/contentconstraint/')) {
+        return new Response(constraintXml, { status: 200 });
+      }
+      if (url.pathname.includes('/sdmx/2.1/data/')) {
+        return new Response(tsvBody, { status: 200 });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    await dataService.getDatasetInfo('prc_hicp_manr', createMockContext());
+    fetchMock.mockClear();
+
+    const result = await runToolContract(eurostatDownloadDataset, {
+      dataset_code: 'prc_hicp_manr',
+      since_period: '2025-10',
+    });
+    expect(result.isError).not.toBe(true);
+    expect(result.structuredContent).toMatchObject({
+      lastUpdated: '2026-02-06T23:00:00+0100',
+      notice: expect.stringContaining(
+        'Eurostat marks prc_hicp_manr as no longer updated and replaced by prc_hicp_minr.',
+      ),
+    });
+    // Only the TSV data request ran — 0 status requests.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/sdmx/2.1/data/');
+  });
+
+  it('sends 0 status requests when startDownload fails (404, 413, async_queued)', async () => {
+    const fault404 =
+      '<?xml version="1.0" encoding="UTF-8"?><S:Fault xmlns:S="http://schemas.xmlsoap.org/soap/envelope/"><faultcode>100</faultcode><faultstring>Not found</faultstring></S:Fault>';
+    fetchMock.mockImplementation(async (input: unknown) => {
+      const url = new URL(String(input));
+      if (url.pathname.includes('/sdmx/2.1/data/')) {
+        return new Response(fault404, { status: 404 });
+      }
+      throw new Error(`Unexpected status read: ${url}`);
+    });
+    const result = await runToolContract(eurostatDownloadDataset, { dataset_code: 'missing_ds' });
+    expect(result.isError).toBe(true);
+    expect(
+      fetchMock.mock.calls.some(([input]) => String(input).includes('/sdmx/2.1/dataflow/')),
+    ).toBe(false);
+  });
+
+  it('returns rows with status-unchecked notice when status fetch fails, and aborts in-flight status on empty TSV no_results', async () => {
+    const tsvBody = readFixture('hicp-manr-2025-10.tsv');
+    fetchMock.mockImplementation(async (input: unknown) => {
+      const url = new URL(String(input));
+      if (url.pathname.includes('/sdmx/2.1/data/')) return new Response(tsvBody, { status: 200 });
+      if (url.pathname.includes('/sdmx/2.1/dataflow/')) {
+        return new Response('Internal Server Error', { status: 500 });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    const degraded = await runToolContract(eurostatDownloadDataset, {
+      dataset_code: 'prc_hicp_manr',
+    });
+    expect(degraded.isError).not.toBe(true);
+    expect(degraded.structuredContent).not.toHaveProperty('lastUpdated');
+    expect((degraded.structuredContent as { notice?: string }).notice).toMatch(
+      /^Could not check Eurostat dataset status for prc_hicp_manr; replacement status is unverified\./,
+    );
+    expect(textOf(degraded as never)).not.toContain('**Last updated:**');
+    expect(textOf(degraded as never)).toContain('replacement status is unverified');
+
+    // Empty TSV fails with no_results and aborts the concurrent status fetch in finally.
+    let statusAborted = false;
+    fetchMock.mockImplementation(async (input: unknown, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.pathname.includes('/sdmx/2.1/data/')) {
+        return new Response('freq,unit,coicop,geo\\TIME_PERIOD\t2025-10 \n', { status: 200 });
+      }
+      if (url.pathname.includes('/sdmx/2.1/dataflow/')) {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener(
+            'abort',
+            () => {
+              statusAborted = true;
+              reject(init.signal?.reason);
+            },
+            { once: true },
+          );
+        });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    const empty = await runToolContract(eurostatDownloadDataset, {
+      dataset_code: 'prc_hicp_manr',
+    });
+    expect(empty.isError).toBe(true);
+    expect(statusAborted).toBe(true);
+  });
+
+  it('caps the concurrent status fetch to the remaining bulk budget and never exceeds EUROSTAT_BULK_TIMEOUT_MS', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(serverConfig, 'getServerConfig').mockReturnValue({
+      ...serverConfig.getServerConfig(),
+      bulkTimeoutMs: 3_000,
+    });
+    const tsvBody = readFixture('hicp-manr-2025-10.tsv');
+    fetchMock.mockImplementation(async (input: unknown, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.pathname.includes('/sdmx/2.1/data/')) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 2_000));
+        return new Response(tsvBody, { status: 200 });
+      }
+      if (url.pathname.includes('/sdmx/2.1/dataflow/')) {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), {
+            once: true,
+          });
+        });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    let settled = false;
+    const pending = runToolContract(eurostatDownloadDataset, {
+      dataset_code: 'prc_hicp_manr',
+    }).finally(() => {
+      settled = true;
+    });
+    // Data headers arrive at 2_000 ms; only 1_000 ms remains of the 3_000 ms bulk budget.
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    const result = await pending;
+    expect(settled).toBe(true);
+    expect(result.isError).not.toBe(true);
+    expect((result.structuredContent as { notice?: string }).notice).toContain(
+      'replacement status is unverified',
+    );
+  });
+
+  it('rethrows caller cancellation during concurrent status lookup instead of degrading', async () => {
+    const controller = new AbortController();
+    const tsvBody = readFixture('hicp-manr-2025-10.tsv');
+    fetchMock.mockImplementation(async (input: unknown, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.pathname.includes('/sdmx/2.1/data/')) return new Response(tsvBody, { status: 200 });
+      if (url.pathname.includes('/sdmx/2.1/dataflow/')) {
+        queueMicrotask(() => controller.abort());
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), {
+            once: true,
+          });
+        });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    const ctx = createMockContext({
+      errors: eurostatDownloadDataset.errors,
+      signal: controller.signal,
+    });
+    const input = eurostatDownloadDataset.input.parse({
+      dataset_code: 'prc_hicp_manr',
+      since_period: '2025-10',
+    });
+    await expect(eurostatDownloadDataset.handler(input, ctx)).rejects.toMatchObject({
+      code: JsonRpcErrorCode.RequestCancelled,
     });
   });
 });

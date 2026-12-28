@@ -1,0 +1,162 @@
+{
+  "version": "2.0",
+  "class": "dataset",
+  "label": "EU self-sufficiency for raw materials",
+  "source": "ESTAT",
+  "updated": "2025-08-06T23:00:00+0200",
+  "value": {
+    "0": 1
+  },
+  "id": ["freq", "rawmat", "indic_env", "unit", "geo", "time"],
+  "size": [1, 1, 2, 1, 1, 1],
+  "dimension": {
+    "freq": {
+      "label": "Time frequency",
+      "category": {
+        "index": {
+          "A": 0
+        },
+        "label": {
+          "A": "Annual"
+        }
+      }
+    },
+    "rawmat": {
+      "label": "Raw materials",
+      "category": {
+        "index": {
+          "GR": 0
+        },
+        "label": {
+          "GR": "Natural graphite"
+        }
+      }
+    },
+    "indic_env": {
+      "label": "Environment indicator",
+      "category": {
+        "index": {
+          "EXR": 0,
+          "PCS": 1
+        },
+        "label": {
+          "EXR": "Extraction",
+          "PCS": "Processing"
+        }
+      }
+    },
+    "unit": {
+      "label": "Unit of measure",
+      "category": {
+        "index": {
+          "PC": 0
+        },
+        "label": {
+          "PC": "Percentage"
+        }
+      }
+    },
+    "geo": {
+      "label": "Geopolitical entity (reporting)",
+      "category": {
+        "index": {
+          "EU27_2020": 0
+        },
+        "label": {
+          "EU27_2020": "European Union - 27 countries (from 2020)"
+        }
+      }
+    },
+    "time": {
+      "label": "Time",
+      "category": {
+        "index": {
+          "2022": 0
+        },
+        "label": {
+          "2022": "2022"
+        }
+      }
+    }
+  },
+  "extension": {
+    "lang": "EN",
+    "description": "The Self-sufficiency (SS) indicator measures how much the EU is independent from the rest of the world for several raw materials. The indicator has been calculated based on actual yearly quantity data for domestic production, exports and imports, using the formula:Self-sufficiency = 1 - (net) Import Reliance, where Import Reliance (IR) is defined in the EU Critical Raw Materials methodology as Net imports / (Net imports +Domestic Production).&nbsp;The values of Self-sufficiency indicator could range from 0 to 100%.Due to increasing demand for certain materials (such as silicon, copper, tellurium and indium), even if 100% were recycled, the EU would still not be self-sufficient. The indicator should be considered in a broader context considering potential disruption of supply in the context of economically sensitive key areas.",
+    "id": "CEI_GSR020",
+    "agencyId": "ESTAT",
+    "version": "1.0",
+    "datastructure": {
+      "id": "CEI_GSR020",
+      "agencyId": "ESTAT",
+      "version": "3.0"
+    },
+    "annotation": [
+      {
+        "type": "CREATED",
+        "date": "2023-05-04T14:28:30+0200"
+      },
+      {
+        "type": "DISSEMINATION_DOI_XML",
+        "title": "<adms:identifier xmlns:adms=\"http://www.w3.org/ns/adms#\" xmlns:skos=\"http://www.w3.org/2004/02/skos/core.html\" xmlns:dct=\"http://purl.org/dc/terms/\" xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><adms:Identifier rdf:about=\"https://doi.org/10.2908/CEI_GSR020\"><skos:notation rdf:datatype=\"http://purl.org/spar/datacite/doi\">10.2908/CEI_GSR020</skos:notation><dct:creator rdf:resource=\"http://publications.europa.eu/resource/authority/corporate-body/ESTAT\"/><dct:issued rdf:datatype=\"http://www.w3.org/2001/XMLSchema#date\">2024-02-06</dct:issued></adms:Identifier></adms:identifier>"
+      },
+      {
+        "type": "DISSEMINATION_OBJECT_TYPE",
+        "title": "DATASET"
+      },
+      {
+        "type": "DISSEMINATION_TIMESTAMP_DATA",
+        "date": "2025-08-06T15:49:00+0200"
+      },
+      {
+        "type": "DISSEMINATION_TIMESTAMP_GLOBAL",
+        "date": "2026-12-22T23:00:00+0100"
+      },
+      {
+        "type": "DISSEMINATION_TIMESTAMP_PLANNED",
+        "date": "2026-12-22T23:00:00+0100"
+      },
+      {
+        "type": "ESMS_HTML",
+        "title": "Explanatory texts (metadata)",
+        "href": "https://ec.europa.eu/eurostat/cache/metadata/en/cei_gsr020_esmsip2.htm"
+      },
+      {
+        "type": "ESMS_SDMX",
+        "title": "Explanatory texts (metadata)",
+        "href": "https://ec.europa.eu/eurostat/api/dissemination/files?file=metadata/cei_gsr020_esmsip2.sdmx.zip"
+      },
+      {
+        "type": "OBS_COUNT",
+        "title": "315"
+      },
+      {
+        "type": "OBS_PERIOD_OVERALL_LATEST",
+        "title": "2022"
+      },
+      {
+        "type": "OBS_PERIOD_OVERALL_OLDEST",
+        "title": "2011"
+      },
+      {
+        "type": "SOURCE_INSTITUTIONS",
+        "text": "Eurostat"
+      },
+      {
+        "type": "UPDATE_DATA",
+        "date": "2023-05-12T23:00:00+0200"
+      },
+      {
+        "type": "UPDATE_STRUCTURE",
+        "date": "2025-08-06T23:00:00+0200"
+      }
+    ],
+    "positions-with-no-data": {
+      "freq": [],
+      "rawmat": [],
+      "indic_env": [1],
+      "unit": [],
+      "geo": [],
+      "time": []
+    }
+  }
+}

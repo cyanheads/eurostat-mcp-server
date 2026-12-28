@@ -1,0 +1,82 @@
+{
+  "version": "2.0",
+  "class": "dataset",
+  "label": "HICP - item weights (1996-2025)",
+  "source": "ESTAT",
+  "updated": "2025-08-20T11:00:00+0200",
+  "value": { "0": 1000.0 },
+  "id": ["freq", "coicop", "geo", "time"],
+  "size": [1, 1, 1, 1],
+  "dimension": {
+    "freq": {
+      "label": "Time frequency",
+      "category": { "index": { "A": 0 }, "label": { "A": "Annual" } }
+    },
+    "coicop": {
+      "label": "Classification of individual consumption by purpose (COICOP)",
+      "category": { "index": { "CP00": 0 }, "label": { "CP00": "All-items HICP" } }
+    },
+    "geo": {
+      "label": "Geopolitical entity (reporting)",
+      "category": {
+        "index": { "EA": 0 },
+        "label": {
+          "EA": "Euro area (EA11-1999, EA12-2001, EA13-2007, EA15-2008, EA16-2009, EA17-2011, EA18-2014, EA19-2015, EA20-2023, EA21-2026)"
+        }
+      }
+    },
+    "time": { "label": "Time", "category": { "index": { "2025": 0 }, "label": { "2025": "2025" } } }
+  },
+  "extension": {
+    "lang": "EN",
+    "description": "<p>In the Harmonised indices of consumer prices (HICP), item weights are assigned to all goods and services as well as special aggregates,&nbsp;determining&nbsp;their share in the calculation of the higher-level indices.&nbsp;They are updated annually and for each country and year, the item weights add up to 1,000.</p><p>Please note that this dataset is discontinued and replaced by <a href=\"https://ec.europa.eu/eurostat/databrowser/bookmark/6e55a9de-2fdd-4fbd-b55d-d44753f11ce2?lang=en&amp;createdAt=2026-05-20T13:32:59Z\" rel=\"noopener noreferrer\" target=\"_blank\" style=\"color: rgb(36, 36, 36);\">prc_hicp_iw</a></p>",
+    "id": "PRC_HICP_INW",
+    "agencyId": "ESTAT",
+    "version": "1.0",
+    "datastructure": { "id": "PRC_HICP_INW", "agencyId": "ESTAT", "version": "23.0" },
+    "annotation": [
+      { "type": "CREATED", "date": "2015-11-26T16:18:52+0100" },
+      {
+        "type": "DISSEMINATION_DOI_XML",
+        "title": "<adms:identifier xmlns:adms=\"http://www.w3.org/ns/adms#\" xmlns:skos=\"http://www.w3.org/2004/02/skos/core.html\" xmlns:dct=\"http://purl.org/dc/terms/\" xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><adms:Identifier rdf:about=\"https://doi.org/10.2908/PRC_HICP_INW\"><skos:notation rdf:datatype=\"http://purl.org/spar/datacite/doi\">10.2908/PRC_HICP_INW</skos:notation><dct:creator rdf:resource=\"http://publications.europa.eu/resource/authority/corporate-body/ESTAT\"/><dct:issued rdf:datatype=\"http://www.w3.org/2001/XMLSchema#date\">2023-01-23</dct:issued></adms:Identifier></adms:identifier>"
+      },
+      {
+        "type": "DISSEMINATION_EXPLANATORY_LINK",
+        "title": "text-category",
+        "href": "https://ec.europa.eu/eurostat/databrowser-backend/api/public/explanatory-notes/get/Info_note_HICP_COICOP18_20260128.pdf",
+        "text": "Information note"
+      },
+      {
+        "type": "DISSEMINATION_EXPLANATORY_LINK",
+        "title": "text-category",
+        "href": "https://ec.europa.eu/eurostat/databrowser-backend/api/public/explanatory-notes/get/Info_note_HICP_COICOP18_20260128.pdf"
+      },
+      {
+        "type": "DISSEMINATION_EXPLANATORY_LINK",
+        "title": "text-category",
+        "href": "https://ec.europa.eu/eurostat/databrowser-backend/api/public/explanatory-notes/get/Info_note_HICP_COICOP18_20260128.pdf"
+      },
+      { "type": "DISSEMINATION_OBJECT_TYPE", "title": "DATASET" },
+      { "type": "DISSEMINATION_TIMESTAMP_DATA", "date": "2025-08-20T11:00:00+0200" },
+      { "type": "DISSEMINATION_TIMESTAMP_GLOBAL", "date": "2026-05-20T23:00:00+0200" },
+      { "type": "DISSEMINATION_TIMESTAMP_PLANNED", "date": "2026-05-20T23:00:00+0200" },
+      {
+        "type": "ESMS_HTML",
+        "title": "Explanatory texts (metadata)",
+        "href": "https://ec.europa.eu/eurostat/cache/metadata/en/prc_hicp_esms.htm"
+      },
+      {
+        "type": "ESMS_SDMX",
+        "title": "Explanatory texts (metadata)",
+        "href": "https://ec.europa.eu/eurostat/api/dissemination/files?file=metadata/prc_hicp_esms.sdmx.zip"
+      },
+      { "type": "OBS_COUNT", "title": "347400" },
+      { "type": "OBS_PERIOD_OVERALL_LATEST", "title": "2025" },
+      { "type": "OBS_PERIOD_OVERALL_OLDEST", "title": "1996" },
+      { "type": "SOURCE_INSTITUTIONS", "text": "Eurostat" },
+      { "type": "UPDATE_DATA", "date": "2025-08-20T11:00:00+0200" },
+      { "type": "UPDATE_STRUCTURE", "date": "2025-02-03T11:00:00+0100" }
+    ],
+    "positions-with-no-data": { "freq": [], "coicop": [], "geo": [], "time": [] }
+  }
+}

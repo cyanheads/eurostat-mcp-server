@@ -3,9 +3,12 @@
  * @module tests/services/eurostat-sdmx-metadata.test
  */
 
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  extractReplacementDataset,
   normalizeDescriptionHtml,
+  parseSdmxDataflowStatus,
   parseSdmxDatasetMetadata,
 } from '@/services/eurostat-data/sdmx-metadata.js';
 import {
@@ -519,4 +522,327 @@ describe('normalizeDescriptionHtml (#121)', () => {
       }
     }
   }, 0);
+});
+
+describe('extractReplacementDataset and parseSdmxDataflowStatus (#126)', () => {
+  const readFixture = (name: string) =>
+    readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8');
+
+  it.each([
+    [
+      'PRC_HICP_AIND',
+      'The Harmonised Index of Consumer Prices (HICP) measures price changes.\n\nPlease note that this dataset is no longer updated and replaced by prc_hicp_ainr (https://ec.europa.eu/eurostat/databrowser/bookmark/f7a8b7e0-9b0e-4652-a82b-ad4ffc058b1b?lang=en&createdAt=2026-05-20T13:25:22Z)',
+      'prc_hicp_ainr',
+    ],
+    [
+      'PRC_HICP_AIND$DV_2561',
+      'Average index.\n\nPlease note that this dataset is no longer updated and replaced by prc_hicp_ainr (https://ec.europa.eu/eurostat/databrowser/bookmark/f7a8b7e0-9b0e-4652-a82b-ad4ffc058b1b?lang=en&createdAt=2026-05-20T13:25:22Z)',
+      'prc_hicp_ainr',
+    ],
+    [
+      'PRC_HICP_AIND$DV_2581',
+      'Annual average.\n\nPlease note that this dataset is no longer updated and replaced by prc_hicp_ainr (https://ec.europa.eu/eurostat/databrowser/bookmark/f7a8b7e0-9b0e-4652-a82b-ad4ffc058b1b?lang=en&createdAt=2026-05-20T13:25:22Z)',
+      'prc_hicp_ainr',
+    ],
+    [
+      'PRC_HICP_APC',
+      'Status is set to ‘1’, and ‘0’ otherwise. Please note that this dataset is no longer updated and replaced by prc_hicp_admp (https://ec.europa.eu/eurostat/databrowser/bookmark/241e15ae-262d-484d-93d6-d999b05cce14?lang=en&createdAt=2026-05-20T13:30:59Z).',
+      'prc_hicp_admp',
+    ],
+    [
+      'PRC_HICP_CANN',
+      'It is calculated from the monthly HICP-CT indices. Please note that this dataset is no longer updated and replaced by prc_hicp_ct (https://ec.europa.eu/eurostat/databrowser/bookmark/97831928-da29-4c2b-9887-6566aaa8c2cb?lang=en&createdAt=2026-05-20T13:29:57Z)',
+      'prc_hicp_ct',
+    ],
+    [
+      'PRC_HICP_CIND',
+      'Data are available with 2 decimals for the aggregates and 1 or 2 decimals for countries.Please note that this dataset is no longer updated and replaced by prc_hicp_ct (https://ec.europa.eu/eurostat/databrowser/bookmark/97831928-da29-4c2b-9887-6566aaa8c2cb?lang=en&createdAt=2026-05-20T13:29:57Z)',
+      'prc_hicp_ct',
+    ],
+    [
+      'PRC_HICP_CMON',
+      'It is calculated from the monthly HICP-CT indices.Please note that this dataset is no longer updated and replaced by prc_hicp_ct (https://ec.europa.eu/eurostat/databrowser/bookmark/97831928-da29-4c2b-9887-6566aaa8c2cb?lang=en&createdAt=2026-05-20T13:29:57Z)',
+      'prc_hicp_ct',
+    ],
+    [
+      'PRC_HICP_COW',
+      'For each country aggregate and year, the country weights add up to 1,000. Please note that this dataset is no longer updated and replaced by prc_hicp_cw (https://ec.europa.eu/eurostat/databrowser/bookmark/0f8ce8b4-6b67-4b84-b512-3200e5b7b82b?lang=en&createdAt=2026-05-20T13:32:00Z)',
+      'prc_hicp_cw',
+    ],
+    [
+      'PRC_HICP_CTRB',
+      'Their impact on the inflation rate is measured in percentage points. Please note that this dataset is no longer updated and replaced by prc_hicp_ctr (https://ec.europa.eu/eurostat/databrowser/bookmark/143d8cfc-04e9-44c3-a719-cd45df2cd172?lang=en&createdAt=2026-05-20T13:27:32Z)',
+      'prc_hicp_ctr',
+    ],
+    [
+      'PRC_HICP_FP',
+      'Covering both the current and the previous reference years. Please note that this dataset is no longer updated and replaced by prc_hicp_fpd (https://ec.europa.eu/eurostat/databrowser/bookmark/fee13e71-7213-42a4-bb71-c5eb2cd784d5?lang=en&createdAt=2026-05-20T13:29:04Z)As a result of a technical error, the “first published data” dataset [prc_hicp_fp] for December 2025 published on 17 January 2026 was updated on 6 February 2026.',
+      'prc_hicp_fpd',
+    ],
+    [
+      'PRC_HICP_INW',
+      'Item weights add up to 1,000.Please note that this dataset is no longer updated and replaced by prc_hicp_iw (https://ec.europa.eu/eurostat/databrowser/bookmark/6e55a9de-2fdd-4fbd-b55d-d44753f11ce2?lang=en&createdAt=2026-05-20T13:32:59Z)',
+      'prc_hicp_iw',
+    ],
+    [
+      'PRC_HICP_MANR (SDMX)',
+      'Rounded to one decimal place. Please note that this dataset is no longer updated and replaced by dataset prc_hicp_minr (https://ec.europa.eu/eurostat/databrowser/bookmark/60ebcdf2-9eb8-4901-b98e-46b62b318ea4?lang=en&createdAt=2026-05-20T13:19:44Z)',
+      'prc_hicp_minr',
+    ],
+    [
+      'PRC_HICP_MANR (JSON-stat discontinued)',
+      'Rounded to one decimal place.\n\nPlease note that this dataset is discontinued and replaced by dataset prc_hicp_minr (https://ec.europa.eu/eurostat/databrowser/bookmark/60ebcdf2-9eb8-4901-b98e-46b62b318ea4?lang=en&createdAt=2026-05-20T13:19:44Z)',
+      'prc_hicp_minr',
+    ],
+    [
+      'PRC_HICP_MIDX',
+      '1 or 2 decimals for countries.Please note that this dataset is no longer updated and replaced by dataset prc_hicp_minr (https://ec.europa.eu/eurostat/databrowser/bookmark/60ebcdf2-9eb8-4901-b98e-46b62b318ea4?lang=en&createdAt=2026-05-20T13:19:44Z)',
+      'prc_hicp_minr',
+    ],
+    [
+      'PRC_HICP_MIDX$DV_2582',
+      '1 or 2 decimals for countries.Please note that this dataset is no longer updated and replaced by dataset prc_hicp_minr (https://ec.europa.eu/eurostat/databrowser/bookmark/60ebcdf2-9eb8-4901-b98e-46b62b318ea4?lang=en&createdAt=2026-05-20T13:19:44Z)',
+      'prc_hicp_minr',
+    ],
+    [
+      'PRC_HICP_MIDX$DV_2583',
+      '1 or 2 decimals for countries.Please note that this dataset is no longer updated and replaced by dataset prc_hicp_minr (https://ec.europa.eu/eurostat/databrowser/bookmark/60ebcdf2-9eb8-4901-b98e-46b62b318ea4?lang=en&createdAt=2026-05-20T13:19:44Z)',
+      'prc_hicp_minr',
+    ],
+    [
+      'PRC_HICP_MMOR',
+      'It is calculated from the monthly HICP indices. Please note that this dataset is no longer updated and replaced by dataset prc_hicp_minr (https://ec.europa.eu/eurostat/databrowser/bookmark/60ebcdf2-9eb8-4901-b98e-46b62b318ea4?lang=en&createdAt=2026-05-20T13:19:44Z)',
+      'prc_hicp_minr',
+    ],
+    [
+      'PRC_HICP_MV12R',
+      'It is calculated from the monthly HICP indices. Please note that this dataset is no longer updated and replaced by dataset prc_hicp_minr (https://ec.europa.eu/eurostat/databrowser/bookmark/60ebcdf2-9eb8-4901-b98e-46b62b318ea4?lang=en&createdAt=2026-05-20T13:19:44Z)',
+      'prc_hicp_minr',
+    ],
+    [
+      'Comext DS-code and uppercase phrasing',
+      'NOTICE: THIS DATASET IS DISCONTINUED AND REPLACED BY DS-045409.',
+      'DS-045409',
+    ],
+    [
+      'Predefined view code with $',
+      'This dataset is no longer updated and replaced by PRC_HICP_AIND$DV_2561.',
+      'PRC_HICP_AIND$DV_2561',
+    ],
+    [
+      'length-expanding Unicode before replacement clause',
+      'İstanbul note. This dataset is discontinued and replaced by prc_hicp_minr.',
+      'prc_hicp_minr',
+    ],
+  ])('extracts replacement for %s', (_label, text, expected) => {
+    expect(extractReplacementDataset(text)).toBe(expected);
+  });
+
+  it.each([
+    ['undefined', undefined],
+    ['empty string', ''],
+    [
+      'PRC_HICP_MINR active description',
+      'This dataset is compiled according to ECOICOP ver. 2, available in base years 2025=100 and 2015=100.',
+    ],
+    [
+      'PRC_HICP_FPD corrected release note',
+      'As a result of a technical error, the “first released data” dataset [prc_hicp_fpd] for January 2026 published on 25 February 2026 was updated on 3 March 2026.',
+    ],
+    [
+      'LFSO_24LMK06 statistical replacement prose',
+      'Assignment or the period of absence of an employee temporarily replaced.',
+    ],
+    [
+      'TESPN260 aggregate replacement ratio',
+      'The aggregate replacement ratio is defined as the ratio of median individual gross pensions.',
+    ],
+    [
+      'TEIMF050 bond replacement prose',
+      'The bond or the bonds of the basket have to be replaced regularly to avoid any maturity drift.',
+    ],
+    [
+      'EF_FSI_NFM retiring farmers',
+      'Keep rural areas economically active and replace retiring farmers.',
+    ],
+    [
+      'cross-sentence separation',
+      'This dataset is discontinued. Historical methodology was replaced by prc_hicp_minr.',
+    ],
+    [
+      'cross-paragraph separation',
+      'This dataset is no longer updated\n\nLater paragraphs mention replaced by prc_hicp_minr',
+    ],
+    [
+      'bare URL after replaced by',
+      'This dataset is discontinued and replaced by https://ec.europa.eu/eurostat',
+    ],
+    [
+      'missing left word boundary on trigger',
+      'xthis dataset is discontinued and replaced by prc_hicp_minr',
+    ],
+    [
+      'missing right word boundary on trigger',
+      'this dataset is discontinuedly and replaced by prc_hicp_minr',
+    ],
+    [
+      'missing code after dataset keyword',
+      'This dataset is no longer updated and replaced by dataset.',
+    ],
+  ])('returns undefined for %s', (_label, text) => {
+    expect(extractReplacementDataset(text)).toBeUndefined();
+  });
+
+  it.each([
+    {
+      file: 'status-prc-hicp-manr.xml',
+      code: 'prc_hicp_manr',
+      expected: { lastUpdated: '2026-02-06T23:00:00+0100', replacedBy: 'prc_hicp_minr' },
+    },
+    {
+      file: 'status-prc-hicp-fp.xml',
+      code: 'PRC_HICP_FP',
+      expected: { lastUpdated: '2026-02-06T23:00:00+0100', replacedBy: 'prc_hicp_fpd' },
+    },
+    {
+      file: 'status-prc-hicp-inw.xml',
+      code: 'prc_hicp_inw',
+      expected: { lastUpdated: '2025-08-20T11:00:00+0200', replacedBy: 'prc_hicp_iw' },
+    },
+    {
+      file: 'status-prc-hicp-minr.xml',
+      code: 'prc_hicp_minr',
+      expected: { lastUpdated: '2026-12-17T11:00:00+0100' },
+    },
+    {
+      file: 'status-prc-hicp-fpd.xml',
+      code: 'prc_hicp_fpd',
+      expected: { lastUpdated: '2026-12-17T11:00:00+0100' },
+    },
+    {
+      file: 'status-ds-045409.xml',
+      code: 'ds-045409',
+      expected: { lastUpdated: '2026-12-16T11:00:00+0100' },
+    },
+  ])('parseSdmxDataflowStatus parses $file for $code', ({ file, code, expected }) => {
+    expect(parseSdmxDataflowStatus(readFixture(file), code)).toEqual(expected);
+  });
+
+  it('parseSdmxDataflowStatus ignores non-English descriptions, omits absent fields, and rejects bad XML', () => {
+    const frOnly = dataflowWith({
+      code: 'only_fr',
+      descriptionsXml:
+        '<c:Description xml:lang="fr">this dataset is discontinued and replaced by fake_code</c:Description>',
+    }).replace(
+      /<c:Annotation><c:AnnotationTitle>2026-02-09T23:00:00\+0100<\/c:AnnotationTitle><c:AnnotationType>UPDATE_DATA<\/c:AnnotationType><\/c:Annotation>/,
+      '',
+    );
+    expect(parseSdmxDataflowStatus(frOnly, 'only_fr')).toEqual({});
+
+    expect(() =>
+      parseSdmxDataflowStatus(readFixture('status-prc-hicp-manr.xml'), 'other_code'),
+    ).toThrow(/omitted dataset/);
+    expect(() => parseSdmxDataflowStatus('<unclosed>', 'prc_hicp_manr')).toThrow();
+    expect(() => parseSdmxDataflowStatus('<!DOCTYPE x><m:Structure/>', 'prc_hicp_manr')).toThrow();
+  });
+
+  it.each([
+    {
+      name: 'repeated notice phrase',
+      sizes: [10_000, 20_000, 40_000, 80_000, 160_000, 320_000],
+      build: (n: number) => 'this dataset is discontinued '.repeat(Math.max(1, Math.floor(n / 29))),
+    },
+    {
+      name: 'repeated notice with punctuation',
+      sizes: [10_000, 20_000, 40_000, 80_000, 160_000, 320_000],
+      build: (n: number) =>
+        'this dataset is discontinued replaced by ! '.repeat(Math.max(1, Math.floor(n / 43))),
+    },
+    {
+      name: 'separated sentences',
+      sizes: [10_000, 20_000, 40_000, 80_000, 160_000, 320_000],
+      build: (n: number) =>
+        `${'this dataset is discontinued. '.repeat(Math.max(1, Math.floor(n / 30)))}replaced by prc_hicp_minr`,
+    },
+    {
+      name: 'paragraph-separated sentences',
+      sizes: [10_000, 20_000, 40_000, 80_000, 160_000, 320_000],
+      build: (n: number) =>
+        `${'this dataset is no longer updated\n\n'.repeat(Math.max(1, Math.floor(n / 35)))}replaced by prc_hicp_minr`,
+    },
+    {
+      name: 'overlapping phrase prefix',
+      sizes: [10_000, 20_000, 40_000, 80_000, 160_000, 320_000],
+      build: (n: number) =>
+        `${'this dataset is '.repeat(Math.max(1, Math.floor(n / 16)))}discontinued replaced by !`,
+    },
+    {
+      name: 'long single sentence',
+      sizes: [10_000, 20_000, 40_000, 80_000, 160_000, 320_000],
+      build: (n: number) => `this dataset is no longer updated ${'a'.repeat(n)}`,
+    },
+    {
+      name: 'trailing newline',
+      sizes: [10_000, 20_000, 40_000, 80_000],
+      build: (n: number) => `${'§1 x'.repeat(n)}\ny`,
+    },
+    {
+      name: 'crlf whitespace',
+      sizes: [10_000, 20_000, 40_000, 80_000],
+      build: (n: number) => '  \r\n'.repeat(n),
+    },
+  ])(
+    'stays linear over $name',
+    ({ name, sizes, build }) => {
+      const measureBestUs = (fn: () => void, runs = 5): number => {
+        let best = Number.POSITIVE_INFINITY;
+        for (let run = 0; run < runs; run++) {
+          const start = process.threadCpuUsage();
+          fn();
+          const delta = process.threadCpuUsage(start);
+          const total = delta.user + delta.system;
+          if (total < best) best = total;
+        }
+        return best;
+      };
+
+      const baseSize = 5_000;
+      const baseInput = build(baseSize);
+      const reps = 5;
+      // Warm up JIT past optimizing-compiler tiers before timing.
+      for (let w = 0; w < 25; w++) extractReplacementDataset(baseInput);
+      const warmupInput = build(sizes.at(-1) ?? 80_000);
+      for (let w = 0; w < 20; w++) extractReplacementDataset(warmupInput);
+
+      let leastMaxSpanRatio = Number.POSITIVE_INFINITY;
+      const maxSize = sizes.at(-1) ?? 80_000;
+
+      for (const size of sizes) {
+        const largeInput = build(size);
+        // Re-time baseline immediately beside each larger size to defeat P/E-core jitter.
+        let bestPairRatio = Number.POSITIVE_INFINITY;
+        let bestLargePerCallUs = Number.POSITIVE_INFINITY;
+        for (let pair = 0; pair < 3; pair++) {
+          const baseUs = Math.max(
+            measureBestUs(() => {
+              for (let r = 0; r < reps; r++) extractReplacementDataset(baseInput);
+            }),
+            1,
+          );
+          const largeUs = measureBestUs(() => {
+            for (let r = 0; r < reps; r++) extractReplacementDataset(largeInput);
+          });
+          bestPairRatio = Math.min(bestPairRatio, largeUs / baseUs);
+          bestLargePerCallUs = Math.min(bestLargePerCallUs, largeUs / reps);
+        }
+        expect(bestLargePerCallUs, `${name} at ${size} per-call CPU ceiling (us)`).toBeLessThan(
+          50_000,
+        );
+        if (size === maxSize) leastMaxSpanRatio = bestPairRatio;
+      }
+
+      expect(leastMaxSpanRatio, `${name} ratio across ${baseSize}→${maxSize}`).toBeLessThan(256);
+    },
+    0,
+  );
 });

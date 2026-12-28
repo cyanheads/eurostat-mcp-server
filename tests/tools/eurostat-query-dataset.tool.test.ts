@@ -1351,7 +1351,14 @@ describe('eurostatQueryDataset — period inputs and filter matching (real servi
     expect(contentText(result as never)).toContain(
       "Eurostat returned no observations for this query. Verify the dimension filters with eurostat_get_dimension_values and keep the period range inside the dataset's coverage.",
     );
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // Bare HTTP-200 NO_RESULTS checks lightweight dataflow status (0 datastructure reads).
+    const urls = fetchMock.mock.calls.map(([input]) => new URL(String(input)));
+    expect(urls.map((u) => u.pathname)).toEqual([
+      expect.stringContaining('/statistics/1.0/data/tgs00010'),
+      expect.stringContaining('/sdmx/2.1/dataflow/ESTAT/tgs00010'),
+    ]);
+    expect(urls[1]?.searchParams.get('references')).toBe('none');
+    expect(urls.some((u) => u.pathname.includes('/datastructure/'))).toBe(false);
     const data = (result.structuredContent as { error: { data: Record<string, unknown> } }).error
       .data;
     expect(data).not.toHaveProperty('unmatchedValues');
@@ -1375,6 +1382,7 @@ describe('eurostatQueryDataset — period inputs and filter matching (real servi
         'datasetCode',
         'datasetLabel',
         'dimensionsUsed',
+        'lastUpdated',
         'missingObsCount',
         'notice',
         'obsCount',
@@ -1412,6 +1420,7 @@ describe('eurostatQueryDataset — period inputs and filter matching (real servi
         'datasetCode',
         'datasetLabel',
         'dimensionsUsed',
+        'lastUpdated',
         'missingObsCount',
         'notice',
         'obsCount',
@@ -3842,6 +3851,7 @@ describe('eurostatQueryDataset — periods a series lacks (#90)', () => {
         'datasetCode',
         'datasetLabel',
         'dimensionsUsed',
+        'lastUpdated',
         'missingObsCount',
         'notice',
         'obsCount',
@@ -4888,5 +4898,447 @@ describe("eurostatQueryDataset — Eurostat's 413 refusals (#106)", () => {
         retryable: false,
       }),
     );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Discontinued dataset replacement notices and lastUpdated (#126)
+// ---------------------------------------------------------------------------
+
+describe('eurostatQueryDataset — lastUpdated and discontinued replacement notices (#126)', () => {
+  const readFixture = (name: string) =>
+    readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8');
+
+  let fetchMock: ReturnType<typeof vi.fn>;
+  let service: EurostatDataService;
+
+  const errorOf = (result: { structuredContent?: unknown }) =>
+    (
+      result.structuredContent as {
+        error: { code: number; message: string; data: Record<string, unknown> };
+      }
+    ).error;
+  const hintOf = (result: { structuredContent?: unknown }) =>
+    (errorOf(result).data.recovery as { hint: string }).hint;
+
+  beforeEach(() => {
+    fetchMock = vi.fn(unmockedFetch);
+    vi.stubGlobal('fetch', fetchMock);
+    service = new EurostatDataService({} as never, {} as never);
+    vi.mocked(getEurostatDataService).mockReturnValue(service);
+    setCanvas(undefined);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    {
+      code: 'prc_hicp_manr',
+      fixture: 'hicp-manr-en.json',
+      lastUpdated: '2026-02-06T23:00:00+0100',
+      replacedBy: 'prc_hicp_minr',
+    },
+    {
+      code: 'prc_hicp_fp',
+      fixture: 'hicp-fp-en.json',
+      lastUpdated: '2026-02-06T23:00:00+0100',
+      replacedBy: 'prc_hicp_fpd',
+    },
+    {
+      code: 'prc_hicp_inw',
+      fixture: 'hicp-inw-en.json',
+      lastUpdated: '2025-08-20T11:00:00+0200',
+      replacedBy: 'prc_hicp_iw',
+    },
+  ])(
+    'returns lastUpdated and prepends replacement notice for $code on EN with 0 extra requests',
+    async ({ code, fixture, lastUpdated, replacedBy }) => {
+      fetchMock.mockImplementationOnce(
+        async () =>
+          new Response(readFixture(fixture), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+      );
+      const result = await runToolContract(eurostatQueryDataset, {
+        dataset_code: code,
+        last_n_periods: 1,
+      });
+      expect(result.isError).not.toBe(true);
+      const expectedNotice = `Eurostat marks ${code} as no longer updated and replaced by ${replacedBy}.`;
+      const structured = result.structuredContent as { lastUpdated?: string; notice?: string };
+      expect(structured.lastUpdated).toBe(lastUpdated);
+      expect(structured.notice?.startsWith(expectedNotice)).toBe(true);
+      const text = contentText(result as never);
+      expect(text).toContain(`**Last updated:** ${lastUpdated}`);
+      expect(text).toContain(expectedNotice);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([
+    {
+      code: 'prc_hicp_minr',
+      fixture: 'hicp-minr-en.json',
+      lastUpdated: '2026-12-17T11:00:00+0100',
+    },
+    {
+      code: 'prc_hicp_fpd',
+      fixture: 'hicp-fpd-en.json',
+      lastUpdated: '2026-12-17T11:00:00+0100',
+    },
+    {
+      code: 'DS-045409',
+      fixture: 'comext/ds-045409-eu27-us-total-2024-01-02.json',
+      lastUpdated: '2026-09-15T11:00:00+0200',
+    },
+  ])(
+    'returns lastUpdated with no replacement notice for active dataset $code at 0 extra requests',
+    async ({ code, fixture, lastUpdated }) => {
+      fetchMock.mockImplementationOnce(
+        async () =>
+          new Response(readFixture(fixture), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+      );
+      const result = await runToolContract(eurostatQueryDataset, {
+        dataset_code: code,
+        last_n_periods: 1,
+      });
+      expect(result.isError).not.toBe(true);
+      const structured = result.structuredContent as { lastUpdated?: string; notice?: string };
+      expect(structured.lastUpdated).toBe(lastUpdated);
+      expect(structured.notice ?? '').not.toContain('no longer updated');
+      expect(structured.notice ?? '').not.toContain('unverified');
+      const text = contentText(result as never);
+      expect(text).toContain(`**Last updated:** ${lastUpdated}`);
+      expect(text).not.toContain('no longer updated');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('omits lastUpdated on both surfaces when the upstream JSON-stat reply reports none', async () => {
+    fetchMock.mockImplementationOnce(async () =>
+      jsonReply({
+        version: '2.0',
+        class: 'dataset',
+        label: 'Sparse test',
+        id: ['geo', 'time'],
+        size: [1, 1],
+        dimension: {
+          geo: { category: { index: { DE: 0 }, label: { DE: 'Germany' } } },
+          time: { category: { index: { '2025': 0 }, label: { '2025': '2025' } } },
+        },
+        value: { '0': 42 },
+      }),
+    );
+    const result = await runToolContract(eurostatQueryDataset, { dataset_code: 'sparse_test' });
+    expect(result.isError).not.toBe(true);
+    expect(result.structuredContent).not.toHaveProperty('lastUpdated');
+    expect(contentText(result as never)).not.toContain('**Last updated:**');
+  });
+
+  it.each(['FR', 'DE'] as const)(
+    'returns English replacement notice and lastUpdated for lang=%s, reusing cached status on repeat',
+    async (lang) => {
+      const statBody = readFixture(`hicp-manr-${lang.toLowerCase()}.json`);
+      const statusXml = readFixture('status-prc-hicp-manr.xml');
+      fetchMock.mockImplementation(async (input: unknown) => {
+        const url = new URL(String(input));
+        if (url.pathname.includes('/statistics/1.0/data/')) {
+          return new Response(statBody, {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (
+          url.pathname.includes('/sdmx/2.1/dataflow/') &&
+          url.searchParams.get('references') === 'none'
+        ) {
+          return new Response(statusXml, {
+            status: 200,
+            headers: { 'content-type': 'application/xml' },
+          });
+        }
+        return unmockedFetch(input);
+      });
+
+      const first = await runToolContract(eurostatQueryDataset, {
+        dataset_code: 'prc_hicp_manr',
+        lang,
+        last_n_periods: 1,
+      });
+      expect(first.isError).not.toBe(true);
+      const expectedNotice =
+        'Eurostat marks prc_hicp_manr as no longer updated and replaced by prc_hicp_minr.';
+      expect(first.structuredContent).toMatchObject({
+        lastUpdated: '2026-02-06T23:00:00+0100',
+      });
+      expect(
+        (first.structuredContent as { notice?: string }).notice?.startsWith(expectedNotice),
+      ).toBe(true);
+      expect(contentText(first as never)).toContain('**Last updated:** 2026-02-06T23:00:00+0100');
+      expect(contentText(first as never)).toContain(expectedNotice);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      // Repeat uses the cached status — 0 extra dataflow requests.
+      const second = await runToolContract(eurostatQueryDataset, {
+        dataset_code: 'prc_hicp_manr',
+        lang,
+        last_n_periods: 1,
+      });
+      expect(second.isError).not.toBe(true);
+      expect(second.structuredContent).toMatchObject({
+        lastUpdated: '2026-02-06T23:00:00+0100',
+        notice: expect.stringContaining(expectedNotice),
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    },
+  );
+
+  it('preserves JSON-stat lastUpdated and prepends status-unchecked notice when FR status check fails, without caching the failure', async () => {
+    const statBody = readFixture('hicp-manr-fr.json');
+    const statusXml = readFixture('status-prc-hicp-manr.xml');
+    let statusCalls = 0;
+    fetchMock.mockImplementation(async (input: unknown) => {
+      const url = new URL(String(input));
+      if (url.pathname.includes('/statistics/1.0/data/')) {
+        return new Response(statBody, {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.pathname.includes('/sdmx/2.1/dataflow/')) {
+        statusCalls++;
+        return statusCalls === 1
+          ? new Response('Service Unavailable', { status: 503 })
+          : new Response(statusXml, { status: 200 });
+      }
+      return unmockedFetch(input);
+    });
+
+    const first = await runToolContract(eurostatQueryDataset, {
+      dataset_code: 'prc_hicp_manr',
+      lang: 'FR',
+      last_n_periods: 1,
+    });
+    expect(first.isError).not.toBe(true);
+    const firstStructured = first.structuredContent as { lastUpdated?: string; notice?: string };
+    expect(firstStructured.lastUpdated).toBe('2026-02-06T23:00:00+0100');
+    expect(firstStructured.notice).toMatch(
+      /^Could not check Eurostat dataset status for prc_hicp_manr; replacement status is unverified\./,
+    );
+    expect(contentText(first as never)).toContain('**Last updated:** 2026-02-06T23:00:00+0100');
+    expect(contentText(first as never)).toContain('replacement status is unverified');
+
+    // Failed status was not cached: second call retries and resolves replacement.
+    const second = await runToolContract(eurostatQueryDataset, {
+      dataset_code: 'prc_hicp_manr',
+      lang: 'FR',
+      last_n_periods: 1,
+    });
+    expect(second.isError).not.toBe(true);
+    expect((second.structuredContent as { notice?: string }).notice).toContain(
+      'Eurostat marks prc_hicp_manr as no longer updated and replaced by prc_hicp_minr.',
+    );
+    expect(statusCalls).toBe(2);
+  });
+
+  it('names prc_hicp_minr on no_results for prc_hicp_manr since 2026-01 (EN: 0 extra requests; FR: status lookup)', async () => {
+    const enEmpty = readFixture('hicp-manr-2026-en.json');
+    fetchMock.mockImplementationOnce(
+      async () =>
+        new Response(enEmpty, {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+
+    const enResult = await runToolContract(eurostatQueryDataset, {
+      dataset_code: 'prc_hicp_manr',
+      filters: { geo: ['EA'], coicop: ['CP00'], unit: ['RCH_A'] },
+      since_period: '2026-01',
+    });
+    expect(enResult.isError).toBe(true);
+    expect(errorOf(enResult)).toMatchObject({
+      code: JsonRpcErrorCode.NotFound,
+      data: { reason: 'no_results', replacedBy: 'prc_hicp_minr' },
+    });
+    expect(errorOf(enResult).message).toContain(
+      'Eurostat marks prc_hicp_manr as no longer updated and replaced by prc_hicp_minr.',
+    );
+    expect(errorOf(enResult).message).toContain('1997-01 – 2025-12');
+    expect(hintOf(enResult)).toContain('prc_hicp_minr');
+    expect(contentText(enResult as never)).toContain('`prc_hicp_minr`');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // FR empty envelope resolves replacement via lightweight dataflow status.
+    const frEmpty = readFixture('hicp-manr-2026-fr.json');
+    const statusXml = readFixture('status-prc-hicp-manr.xml');
+    fetchMock.mockImplementation(async (input: unknown) => {
+      const url = new URL(String(input));
+      if (url.pathname.includes('/statistics/1.0/data/')) {
+        return new Response(frEmpty, {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.pathname.includes('/sdmx/2.1/dataflow/')) {
+        return new Response(statusXml, { status: 200 });
+      }
+      return unmockedFetch(input);
+    });
+    const frResult = await runToolContract(eurostatQueryDataset, {
+      dataset_code: 'prc_hicp_manr',
+      filters: { geo: ['EA'], coicop: ['CP00'], unit: ['RCH_A'] },
+      since_period: '2026-01',
+      lang: 'FR',
+    });
+    expect(frResult.isError).toBe(true);
+    expect(errorOf(frResult).data).toMatchObject({
+      reason: 'no_results',
+      replacedBy: 'prc_hicp_minr',
+    });
+    expect(hintOf(frResult)).toContain('prc_hicp_minr');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('names prc_hicp_minr on bare HTTP-200 NO_RESULTS (with and without geo_level) and omits silently when status fails', async () => {
+    const bareBody = readFixture('hicp-manr-bare-noresults.json');
+    const statusXml = readFixture('status-prc-hicp-manr.xml');
+    const dsdXml = sdmxDataStructureXml([
+      { id: 'freq', position: 1 },
+      { id: 'unit', position: 2 },
+      { id: 'coicop', position: 3 },
+      { id: 'geo', position: 4 },
+    ]);
+
+    fetchMock.mockImplementation(async (input: unknown) => {
+      const url = new URL(String(input));
+      if (url.pathname.includes('/statistics/1.0/data/')) {
+        return new Response(bareBody, {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.pathname.includes('/sdmx/2.1/dataflow/')) {
+        return new Response(statusXml, { status: 200 });
+      }
+      if (url.pathname.includes('/sdmx/2.1/datastructure/')) {
+        return new Response(dsdXml, { status: 200 });
+      }
+      return unmockedFetch(input);
+    });
+
+    const withGeoLevel = await runToolContract(eurostatQueryDataset, {
+      dataset_code: 'prc_hicp_manr',
+      filters: { coicop: ['CP00'], unit: ['RCH_A'] },
+      geo_level: 'nuts3',
+      last_n_periods: 1,
+    });
+    expect(withGeoLevel.isError).toBe(true);
+    expect(errorOf(withGeoLevel).data).toMatchObject({
+      reason: 'no_results',
+      replacedBy: 'prc_hicp_minr',
+    });
+    expect(errorOf(withGeoLevel).message).toContain(
+      'Eurostat marks prc_hicp_manr as no longer updated and replaced by prc_hicp_minr.',
+    );
+    expect(errorOf(withGeoLevel).message).toContain('geo_level "nuts3" likely selects no code');
+    expect(hintOf(withGeoLevel)).toContain('prc_hicp_minr');
+    expect(hintOf(withGeoLevel)).toContain('Drop geo_level');
+
+    // Bare NO_RESULTS without geo_level also names replacement (reuses cached status).
+    const plainBare = await runToolContract(eurostatQueryDataset, {
+      dataset_code: 'prc_hicp_manr',
+      filters: { coicop: ['CP00'] },
+    });
+    expect(plainBare.isError).toBe(true);
+    expect(errorOf(plainBare).data).toMatchObject({
+      reason: 'no_results',
+      replacedBy: 'prc_hicp_minr',
+    });
+    expect(hintOf(plainBare)).toContain('prc_hicp_minr');
+
+    // Fresh service where status check fails: bare NO_RESULTS stays clean with no replacement.
+    vi.mocked(getEurostatDataService).mockReturnValue(
+      new EurostatDataService({} as never, {} as never),
+    );
+    fetchMock.mockImplementation(async (input: unknown) => {
+      const url = new URL(String(input));
+      if (url.pathname.includes('/statistics/1.0/data/')) {
+        return new Response(bareBody, {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response('down', { status: 503 });
+    });
+    const failedStatus = await runToolContract(eurostatQueryDataset, {
+      dataset_code: 'prc_hicp_manr',
+      filters: { coicop: ['CP00'] },
+    });
+    expect(failedStatus.isError).toBe(true);
+    expect(errorOf(failedStatus).data).not.toHaveProperty('replacedBy');
+    expect(hintOf(failedStatus)).not.toContain('prc_hicp_minr');
+  });
+
+  it('prepends the replacement notice ahead of geo-alias and preview-clamp notices', async () => {
+    fetchMock.mockImplementationOnce(
+      async () =>
+        new Response(readFixture('hicp-manr-en.json'), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+    const result = await runToolContract(eurostatQueryDataset, {
+      dataset_code: 'prc_hicp_manr',
+      filters: { geo: ['GB'], coicop: ['CP00'], unit: ['RCH_A'] },
+      preview_limit: 999,
+    });
+    expect(result.isError).not.toBe(true);
+    const notice = (result.structuredContent as { notice: string }).notice;
+    expect(notice).toMatch(
+      /^Eurostat marks prc_hicp_manr as no longer updated and replaced by prc_hicp_minr\. preview_limit requested 999; applied 500/,
+    );
+    expect(notice).toContain('GB');
+  });
+
+  it('rethrows caller cancellation during FR status lookup instead of degrading', async () => {
+    const controller = new AbortController();
+    fetchMock.mockImplementation(async (input: unknown, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.pathname.includes('/statistics/1.0/data/')) {
+        return new Response(readFixture('hicp-manr-fr.json'), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.pathname.includes('/sdmx/2.1/dataflow/')) {
+        queueMicrotask(() => controller.abort());
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), {
+            once: true,
+          });
+        });
+      }
+      return unmockedFetch(input);
+    });
+
+    const ctx = createMockContext({
+      errors: eurostatQueryDataset.errors,
+      signal: controller.signal,
+    });
+    const input = eurostatQueryDataset.input.parse({
+      dataset_code: 'prc_hicp_manr',
+      lang: 'FR',
+      last_n_periods: 1,
+    });
+    await expect(eurostatQueryDataset.handler(input, ctx)).rejects.toMatchObject({
+      code: JsonRpcErrorCode.RequestCancelled,
+    });
   });
 });

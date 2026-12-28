@@ -7,8 +7,10 @@ import type { Context } from '@cyanheads/mcp-ts-core';
 import type { ColumnSchema } from '@cyanheads/mcp-ts-core/canvas';
 import type { AppConfig } from '@cyanheads/mcp-ts-core/config';
 import {
+  JsonRpcErrorCode,
   McpError,
   notFound,
+  requestCancelled,
   serviceUnavailable,
   timeout,
   validationError,
@@ -51,12 +53,17 @@ import {
 } from '@/services/eurostat-periods.js';
 import { awaitShared } from '@/services/shared-load.js';
 import {
+  extractReplacementDataset,
+  normalizeDescriptionHtml,
+  parseSdmxDataflowStatus,
   parseSdmxDatasetMetadata,
   parseSdmxDimensionOrder,
   type SdmxDatasetMetadata,
 } from './sdmx-metadata.js';
 import {
   type DatasetMeta,
+  type DatasetStatus,
+  type DatasetStatusResult,
   type DimensionValue,
   type DimensionValuesResult,
   GEO_LEVEL_VALUES,
@@ -138,7 +145,10 @@ const CONTROL_INPUTS = new Map<string, string | undefined>([
 export const TIME_DIMENSION_KEYS: ReadonlySet<string> = new Set(['time', 'time_period']);
 
 /** The dataset-scoped SDMX 2.1 structure resources read from Eurostat. */
-type SdmxStructureResource = 'contentconstraint' | 'dataflow' | 'datastructure';
+type SdmxStructureResource = 'contentconstraint' | 'dataflow' | 'dataflow-status' | 'datastructure';
+
+/** Maximum time allowed for a lightweight single-dataset status check (`?references=none`). */
+const STATUS_TIMEOUT_MS = 5_000;
 
 /**
  * How long a dataset's parsed metadata and its dimension order are reused, each from
@@ -181,6 +191,11 @@ function estimateOrderBytes(order: readonly string[]): number {
   return order.reduce((bytes, dimension) => bytes + 2 * dimension.length + 100, 256);
 }
 
+/** {@link estimateMetadataBytes}'s measure for a cached dataflow status. */
+function estimateStatusBytes(status: DatasetStatus): number {
+  return 128 + 2 * ((status.lastUpdated?.length ?? 0) + (status.replacedBy?.length ?? 0));
+}
+
 /** The cache key of a dataset: Eurostat matches codes in any case, so it is lowercased. */
 function metadataKey(datasetCode: string): string {
   return `${dataHostFor(datasetCode)} ${datasetCode.toLowerCase()}`;
@@ -201,10 +216,18 @@ interface OrderPart {
   value: readonly string[];
 }
 
+/** A settled lightweight status read from the dataflow record. */
+interface StatusPart {
+  bytes: number;
+  expiresAt: number;
+  value: Readonly<DatasetStatus>;
+}
+
 /** One dataset's cached reads. An entry holds at least one part. */
 interface MetadataCacheEntry {
   metadata?: MetadataPart;
   order?: OrderPart;
+  status?: StatusPart;
 }
 
 /** Freeze a parsed structure all the way down, so no caller can edit a cached entry. */
@@ -428,13 +451,16 @@ export class EurostatDataService {
    * 22.0), and a pinned `/1.0` returns the dataset's first structure instead.
    */
   private buildSdmxUrl(resource: SdmxStructureResource, datasetCode: string): URL {
-    const version = resource === 'datastructure' ? '' : '/1.0';
+    const pathResource = resource === 'dataflow-status' ? 'dataflow' : resource;
+    const version = resource === 'datastructure' || resource === 'dataflow-status' ? '' : '/1.0';
     const url = new URL(
-      `${dataHostFor(datasetCode)}/sdmx/2.1/${resource}/ESTAT/${encodeURIComponent(datasetCode)}${version}`,
+      `${dataHostFor(datasetCode)}/sdmx/2.1/${pathResource}/ESTAT/${encodeURIComponent(datasetCode)}${version}`,
     );
     if (resource === 'dataflow') {
       url.searchParams.set('references', 'descendants');
       url.searchParams.set('detail', 'referencepartial');
+    } else if (resource === 'dataflow-status') {
+      url.searchParams.set('references', 'none');
     }
     return url;
   }
@@ -526,6 +552,11 @@ export class EurostatDataService {
       part.load.then(
         (metadata) => {
           part.bytes = estimateMetadataBytes(metadata);
+          const replacedBy = extractReplacementDataset(metadata.meta.description);
+          this.cacheStatus(key, {
+            ...(metadata.meta.lastUpdated && { lastUpdated: metadata.meta.lastUpdated }),
+            ...(replacedBy && { replacedBy }),
+          });
           if (part.bytes > METADATA_CACHE_MAX_BYTES) this.dropPart(key, part);
           else this.evictToBudget();
         },
@@ -533,6 +564,72 @@ export class EurostatDataService {
       );
       return part.load;
     });
+  }
+
+  /**
+   * Read lightweight status (`lastUpdated` and any replacement dataset) for `datasetCode`.
+   *
+   * Returns the cached `status` part (populated by an earlier status check or full metadata load)
+   * with zero extra requests when warm. Otherwise issues a single `?references=none` dataflow
+   * read with no retries, bounded by `Math.min(5_000, deadlineMs ?? 5_000)`. Non-abort failures
+   * degrade to `{ checked: false }` without caching; caller cancellation is always rethrown.
+   */
+  async getDatasetStatus(
+    datasetCode: string,
+    ctx: Context,
+    deadlineMs?: number,
+  ): Promise<DatasetStatusResult> {
+    if (ctx.signal.aborted) {
+      throw requestCancelled('The request was cancelled while checking Eurostat dataset status.');
+    }
+    const key = metadataKey(datasetCode);
+    const cached = this.liveEntry(key)?.status;
+    if (cached) return { checked: true, ...cached.value };
+
+    const timeoutMs =
+      deadlineMs === undefined ? STATUS_TIMEOUT_MS : Math.min(STATUS_TIMEOUT_MS, deadlineMs);
+    if (timeoutMs <= 0) return { checked: false };
+
+    const url = this.buildSdmxUrl('dataflow-status', datasetCode).toString();
+    const fetchCtx = withExtra(ctx, { endpoint: 'sdmx-dataflow-status', datasetCode });
+    try {
+      const response = await fetchWithTimeout(url, timeoutMs, fetchCtx, {
+        signal: ctx.signal,
+        // Best-effort secondary check: HTTP failures degrade to `{ checked: false }` rather
+        // than failing the primary call, so log common statuses at debug.
+        expectedStatuses: [400, 403, 404, 429, 500, 502, 503, 504],
+      });
+      const xml = await response.text();
+      const status = parseSdmxDataflowStatus(xml, datasetCode);
+      this.cacheStatus(key, status);
+      this.evictToBudget();
+      return { checked: true, ...status };
+    } catch (error) {
+      if (
+        ctx.signal.aborted ||
+        (error instanceof McpError && error.code === JsonRpcErrorCode.RequestCancelled)
+      ) {
+        throw error;
+      }
+      ctx.log.debug('Could not check Eurostat dataset status', {
+        datasetCode,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return { checked: false };
+    }
+  }
+
+  /** Store a settled lightweight status in {@link metadataCache} for {@link METADATA_CACHE_TTL_MS}. */
+  private cacheStatus(key: string, status: DatasetStatus): void {
+    const value = Object.freeze(structuredClone(status));
+    const part: StatusPart = {
+      bytes: estimateStatusBytes(value),
+      expiresAt: Date.now() + METADATA_CACHE_TTL_MS,
+      value,
+    };
+    const entry = this.liveEntry(key);
+    if (entry) entry.status = part;
+    else this.metadataCache.set(key, { status: part });
   }
 
   /**
@@ -546,18 +643,20 @@ export class EurostatDataService {
     const now = Date.now();
     if (entry.metadata && entry.metadata.expiresAt <= now) delete entry.metadata;
     if (entry.order && entry.order.expiresAt <= now) delete entry.order;
-    if (!entry.metadata && !entry.order) return;
+    if (entry.status && entry.status.expiresAt <= now) delete entry.status;
+    if (!entry.metadata && !entry.order && !entry.status) return;
     this.metadataCache.set(key, entry);
     return entry;
   }
 
   /** Drop `part` from `key`'s entry if the entry still holds it, and the entry once it holds none. */
-  private dropPart(key: string, part: MetadataPart | OrderPart): void {
+  private dropPart(key: string, part: MetadataPart | OrderPart | StatusPart): void {
     const entry = this.metadataCache.get(key);
     if (entry?.metadata === part) delete entry.metadata;
     else if (entry?.order === part) delete entry.order;
+    else if (entry?.status === part) delete entry.status;
     else return;
-    if (!entry.metadata && !entry.order) this.metadataCache.delete(key);
+    if (!entry.metadata && !entry.order && !entry.status) this.metadataCache.delete(key);
   }
 
   /**
@@ -567,8 +666,8 @@ export class EurostatDataService {
    * download.
    */
   private evictToBudget(): void {
-    const sizeOf = ({ metadata, order }: MetadataCacheEntry) =>
-      (metadata?.bytes ?? 0) + (order?.bytes ?? 0);
+    const sizeOf = ({ metadata, order, status }: MetadataCacheEntry) =>
+      (metadata?.bytes ?? 0) + (order?.bytes ?? 0) + (status?.bytes ?? 0);
     let total = 0;
     for (const entry of this.metadataCache.values()) total += sizeOf(entry);
     for (const [key, entry] of this.metadataCache) {
@@ -1174,9 +1273,10 @@ export class EurostatDataService {
    *
    * Values come from the dataset's content constraint, not from a populated observation
    * slice. For `geo`, the requested hierarchy level is applied locally and defaults to
-   * `country`; the effective level is returned so an omitted default is still visible.
+   * `country` whenever any constrained code carries a mapped NUTS level; when none does
+   * and `geoLevel` is omitted, all constrained codes are returned with `geoLevel` absent.
    * `listedValues` is the list the default does not narrow: every geo level when none
-   * was requested, each code carrying its level.
+   * was requested, each code carrying its level (or `null` when unmapped).
    */
   async getDimensionValues(
     datasetCode: string,
@@ -1226,6 +1326,20 @@ export class EurostatDataService {
     }
 
     if (dimension === 'geo') {
+      const hasAnyGeoLevel = values.some(({ code }) =>
+        Object.hasOwn(metadata.geoLevelsByCode, code),
+      );
+      if (!geoLevel && !hasAnyGeoLevel) {
+        // A fresh array either way: the cached list is frozen and shared across calls.
+        return {
+          dimensionCode: dimension,
+          dimensionLabel: dimDef.label,
+          values: [...values],
+          totalCount: values.length,
+          listedValues: values.map(({ code, label }) => ({ code, label, level: null })),
+        };
+      }
+
       // A fresh array either way: the cached list is frozen and shared across calls.
       const effectiveGeoLevel = geoLevel ?? 'country';
       const filteredValues = values.filter(
@@ -1457,6 +1571,12 @@ export class EurostatDataService {
     const oldest = this.extractAnnotation(data, 'OBS_PERIOD_OVERALL_OLDEST', 'title');
     const latest = this.extractAnnotation(data, 'OBS_PERIOD_OVERALL_LATEST', 'title');
     const coverage = { ...(oldest && { oldest }), ...(latest && { latest }) };
+    const lastUpdated =
+      data.updated?.trim() || this.extractAnnotation(data, 'UPDATE_DATA', 'date') || undefined;
+    const replacedBy =
+      lang.toUpperCase() === 'EN' && data.extension?.description
+        ? extractReplacementDataset(normalizeDescriptionHtml(data.extension.description))
+        : undefined;
 
     // Emptiness is the cell count reaching zero — the same count reported below and the same
     // membership the decoder walks. Reading `value` alone instead would reject a slice whose
@@ -1475,6 +1595,7 @@ export class EurostatDataService {
           datasetCode,
           filters: appliedFilters,
           ...diagnoseEmptyMatch(data, appliedFilters, range, coverage),
+          ...(replacedBy && { replacedBy }),
         },
       );
     }
@@ -1501,6 +1622,7 @@ export class EurostatDataService {
       obsCount,
       timeRange,
       missingObsCount,
+      ...(lastUpdated && { lastUpdated }),
       absentCellCount,
       ...(absentSeries && { absentSeries }),
       appliedFilters,
@@ -1509,6 +1631,7 @@ export class EurostatDataService {
       ...(lastN && unpopulatedPeriods.length > 0 && { unpopulatedPeriods }),
       ...(outsideSpans.length > 0 && { outsideSpans, ...(latestWithCell && { latestWithCell }) }),
       ...(cuts.length > 0 && { periodCuts: cuts }),
+      ...(replacedBy && { replacedBy }),
       rows: () => this.iterateRows(data, dimensionsUsed, isComextDataset(datasetCode)),
     };
   }

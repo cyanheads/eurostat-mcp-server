@@ -82,7 +82,7 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
         .record(z.string(), z.array(z.string()))
         .default({})
         .describe(
-          'Map of dimension code to values, e.g. {"unit": ["CP_MEUR"], "geo": ["DE", "FR"]}; eurostat_get_dimension_values lists the codes. Keys match in any case. Unknown dimensions and request control keys fail as invalid_dimension. Commas and plus signs split OR lists, codes are trimmed, and blanks are dropped. Main Eurostat geo accepts GR as EL and GB as UK. Dotted values match nothing. Leave out geo when geo_level is set, and time/time_period when a period input is. Nonmatching values appear in unmatchedValues, and valid ones with no cell in the selected periods in emptyValues.',
+          'Map of dimension code to values, e.g. {"unit": ["CP_MEUR"], "geo": ["DE", "FR"]}; eurostat_get_dimension_values lists the codes. Keys match in any case. Unknown dimensions and request control keys fail as invalid_dimension. Commas and plus signs split OR lists, codes are trimmed, and blanks are dropped. Main Eurostat geographic filters accept GR as EL and GB as UK in any case. Dotted values match nothing. Leave out geo when geo_level is set, and time/time_period when a period input is. Nonmatching values appear in unmatchedValues, and valid ones with no cell in the selected periods in emptyValues.',
         ),
       geo_level: z
         .enum(GEO_LEVEL_VALUES)
@@ -204,6 +204,10 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
         .number()
         .optional()
         .describe('Rows staged; equals obsCount. Omitted with tableName.'),
+      lastUpdated: z
+        .string()
+        .optional()
+        .describe('ISO 8601 timestamp of the last data update; omitted when unreported.'),
       timeRange: z
         .object({
           start: z
@@ -246,7 +250,7 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
           filters: z
             .record(z.string(), z.array(z.string()))
             .describe(
-              'Filters sent to Eurostat, with lists split, codes trimmed and main geo aliases resolved.',
+              'Filters sent to Eurostat, with lists split, codes trimmed and main geographic aliases resolved.',
             ),
           geoLevel: z.string().optional().describe('geo_level applied, if any.'),
           sincePeriod: z.string().optional().describe('since_period applied, if any.'),
@@ -258,7 +262,7 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
         .string()
         .optional()
         .describe(
-          "Disclosures, when any apply: geo aliases used, a period a bound excludes, unmatchedValues, emptyValues (up to 24 named), last_n_periods positions with no cell (the newest 24 named), periods before or after a frequency's span and absent cells (see absentCellCount), the inline preview, and staging, with the eurostat_dataframe_describe then eurostat_dataframe_query sequence.",
+          "Disclosures, when any apply: replacement dataset or unchecked status, geographic aliases used, a period a bound excludes, unmatchedValues, emptyValues (up to 24 named), last_n_periods positions with no cell (the newest 24 named), periods before or after a frequency's span and absent cells (see absentCellCount), the inline preview, and staging, with the eurostat_dataframe_describe then eurostat_dataframe_query sequence.",
         ),
     },
 
@@ -292,7 +296,7 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
       {
         reason: 'no_results',
         code: JsonRpcErrorCode.NotFound,
-        when: "No cell of a valid dataset carries a value or flag for the filters and period range. The error names what it can: the filter values that matched nothing (data.unmatchedValues) with, when the dataset's values can be read, the codes of each such dimension holding at most 25 or a value search (data.validValues); the selected periods with no value (data.matchedPeriods, the newest 24; data.matchedPeriodCount counts all); whether a range misses the coverage, holds no whole period or no published one; and geo_level when it likely selects no code.",
+        when: "No cell of a valid dataset carries a value or flag for the filters and period range. The error names what it can: any replacement dataset; the filter values that matched nothing (data.unmatchedValues) with, when the dataset's values can be read, the codes of each such dimension holding at most 25 or a value search (data.validValues); the selected periods with no value (data.matchedPeriods, the newest 24; data.matchedPeriodCount counts all); whether a range misses the coverage, holds no whole period or no published one; and geo_level when it likely selects no code.",
         recovery:
           'Replace an unmatched value with a code the error lists, or verify dimension values with eurostat_get_dimension_values, and keep the period range inside the dataset coverage, holding a whole period; an unmatched value, an out-of-coverage range and a range inside one period all return no data rather than an error. When the error names geo_level, drop it instead, and filter the "geo" codes the query then returns, or the dimension that holds geography.',
       },
@@ -394,6 +398,7 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
         const data = (err as McpError).data as
           | (NoResultsDiagnosis &
               Partial<Omit<StatisticsDeadlineData, 'reason'>> & {
+                eurostatError?: unknown;
                 reason?: string;
                 recovery?: { hint?: string };
               })
@@ -403,28 +408,39 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
         // refusals carry none and take the generic one below.
         const serviceHint = data?.recovery?.hint;
         if (data && reason === 'no_results') {
-          // The one extra read this path makes: an empty reply with an envelope names the
-          // unmatched values, and a bare one (geo_level's read below) names none.
-          const metadata =
-            data.unmatchedValues && (await dimensionValuesForHint(input.dataset_code, ctx));
+          const hasEnvelopeDiagnosis = Boolean(
+            data.unmatchedValues || data.matchedPeriods || data.emptyRange,
+          );
+          const needsStatus = input.lang !== 'EN' || Boolean(data.eurostatError);
+          const [metadata, geoExplained, status] = await Promise.all([
+            data.unmatchedValues ? dimensionValuesForHint(input.dataset_code, ctx) : undefined,
+            !hasEnvelopeDiagnosis && input.geo_level
+              ? explainGeoLevel(input.dataset_code, input.geo_level, ctx)
+              : undefined,
+            needsStatus ? svc.getDatasetStatus(input.dataset_code, ctx) : undefined,
+          ]);
+          const replacedBy = needsStatus
+            ? status?.checked
+              ? status.replacedBy
+              : undefined
+            : data.replacedBy;
           const valueAdvice =
             data.unmatchedValues && metadata
               ? unmatchedValuesAdvice(input.dataset_code, data.unmatchedValues, metadata)
               : undefined;
-          const explained =
-            explainNoResults(
-              input.dataset_code,
-              data,
-              { lastN: input.last_n_periods, ranged: Boolean(sinceP || untilP) },
-              valueAdvice,
-            ) ??
-            (input.geo_level
-              ? await explainGeoLevel(input.dataset_code, input.geo_level, ctx)
-              : undefined);
+          const explained = explainNoResults(
+            input.dataset_code,
+            { ...data, ...(replacedBy && { replacedBy }) },
+            { lastN: input.last_n_periods, ranged: Boolean(sinceP || untilP) },
+            valueAdvice,
+            geoExplained,
+          );
+          const literals = [...(valueAdvice?.literals ?? []), ...(replacedBy ? [replacedBy] : [])];
           throw ctx.fail(
             'no_results',
             explained?.message ?? (err as Error).message,
             {
+              ...(replacedBy && { replacedBy }),
               ...(data.unmatchedValues && { unmatchedValues: data.unmatchedValues }),
               ...(valueAdvice &&
                 Object.keys(valueAdvice.validValues).length > 0 && {
@@ -440,7 +456,7 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
                   `No observation cells matched. Verify dimension values for "${input.dataset_code}" using eurostat_get_dimension_values, and check the period range is inside the dataset's coverage — an unmatched value and an out-of-coverage range both return no data rather than an error.`,
               },
             },
-            { literals: valueAdvice?.literals ?? [] },
+            { literals },
           );
         }
         if (reason === 'invalid_period') {
@@ -560,9 +576,11 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
       const {
         absentSeries,
         appliedFilters,
+        lastUpdated: queryLastUpdated,
         latestWithCell,
         outsideSpans,
         periodCuts,
+        replacedBy: queryReplacedBy,
         rows,
         unpopulatedPeriods,
         ...queryResult
@@ -604,6 +622,15 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
         };
       }
 
+      // For lang="EN" the JSON-stat response already carries both updated and the English
+      // description (0 extra requests). For FR/DE the description is translated, so resolve
+      // replacement status from the cached/lightweight dataflow record while keeping `updated`.
+      const status =
+        input.lang !== 'EN' ? await svc.getDatasetStatus(input.dataset_code, ctx) : undefined;
+      const lastUpdated = queryLastUpdated ?? (status?.checked ? status.lastUpdated : undefined);
+      const replacedBy =
+        input.lang === 'EN' ? queryReplacedBy : status?.checked ? status.replacedBy : undefined;
+
       ctx.log.info('Dataset query complete', {
         datasetCode: input.dataset_code,
         obsCount: result.obsCount,
@@ -627,6 +654,15 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
       });
       // `notice` is last-wins, so every sentence is collected here and written once.
       if (preview.notice) notices.unshift(preview.notice);
+      if (replacedBy) {
+        notices.unshift(
+          `Eurostat marks ${escapeMarkdownInline(input.dataset_code)} as no longer updated and replaced by ${escapeMarkdownInline(replacedBy)}.`,
+        );
+      } else if (status && !status.checked) {
+        notices.unshift(
+          `Could not check Eurostat dataset status for ${escapeMarkdownInline(input.dataset_code)}; replacement status is unverified.`,
+        );
+      }
       if (periodCuts) notices.push(cutNotice(periodCuts, written));
       if (input.last_n_periods && unpopulatedPeriods?.length) {
         const listed = unpopulatedPeriods.slice(-MATCHED_PERIODS_LISTED);
@@ -668,7 +704,7 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
       }
       if (notices.length > 0) ctx.enrich.notice(notices.join(' '));
 
-      return { ...queryResult, truncated, ...staged };
+      return { ...queryResult, ...(lastUpdated && { lastUpdated }), truncated, ...staged };
     },
 
     format: (result) => {
@@ -688,6 +724,9 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
         `**Truncated:** ${result.truncated}${truncationNote}`,
         `**Dimensions:** ${result.dimensionsUsed.join(', ')}`,
       ];
+      if (result.lastUpdated) {
+        lines.push(`**Last updated:** ${escapeMarkdownInline(result.lastUpdated)}`);
+      }
       if (result.unmatchedValues) {
         lines.push(
           `**Unmatched filter values:** ${formatValues(result.unmatchedValues, escapeMarkdownInline)} — these matched nothing, so the rows cover only the other values; check them with eurostat_get_dimension_values`,
@@ -825,12 +864,33 @@ function explainNoResults(
   diagnosis: NoResultsDiagnosis,
   periods: { lastN: number | undefined; ranged: boolean },
   valueAdvice: { sentences: string[]; unresolved: string[] } | undefined,
+  geoExplained?: { hint: string; message: string },
 ): { hint: string; message: string } | undefined {
-  const { unmatchedValues, matchedPeriods, emptyRange } = diagnosis;
-  if (!unmatchedValues && !matchedPeriods && !emptyRange) return;
+  const { unmatchedValues, matchedPeriods, emptyRange, replacedBy } = diagnosis;
+  if (!unmatchedValues && !matchedPeriods && !emptyRange && !replacedBy) {
+    return geoExplained;
+  }
 
   const found: string[] = [];
   const next: string[] = [];
+  if (replacedBy) {
+    found.push(`Eurostat marks ${datasetCode} as no longer updated and replaced by ${replacedBy}.`);
+    next.push(
+      `Eurostat marks ${datasetCode} as no longer updated and replaced by ${replacedBy}; check its dimensions with eurostat_get_dataset_info and query ${replacedBy} instead.`,
+    );
+  }
+  if (!unmatchedValues && !matchedPeriods && !emptyRange) {
+    if (geoExplained) {
+      const geoBody = geoExplained.message.replace(/^No observations matched\.\s*/, '');
+      found.push(geoBody);
+      next.push(geoExplained.hint);
+    } else {
+      next.push(
+        `Verify dimension values for "${datasetCode}" using eurostat_get_dimension_values and keep the period range inside the dataset's coverage.`,
+      );
+    }
+    return { message: `No observations matched. ${found.join(' ')}`, hint: next.join(' ') };
+  }
   if (unmatchedValues) {
     found.push(
       `These filter values match nothing in "${datasetCode}": ${formatValues(unmatchedValues)}.`,

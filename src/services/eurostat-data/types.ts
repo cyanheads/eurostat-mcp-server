@@ -18,6 +18,8 @@ export interface JsonStatResponse {
   size?: number[];
   /** Status codes for non-normal observations: linear_index (as string) → status code. */
   status?: Record<string, string>;
+  /** ISO 8601 timestamp of the last data update, verbatim (e.g. `2026-02-06T23:00:00+0100`). */
+  updated?: string;
   /**
    * Flat dict: linear_index → value. Numeric, or null for missing — except on the
    * PRODCOM collections, which publish flag and unit indicators as text (`":C"`, `"KG"`).
@@ -42,6 +44,8 @@ export interface JsonStatExtension {
     date?: string;
     href?: string;
   }>;
+  /** Dataset description in the requested language, often containing Eurostat HTML. */
+  description?: string;
   status?: {
     label?: Record<string, string>;
   };
@@ -87,6 +91,17 @@ export interface DatasetNote {
   label: string;
   url: string;
 }
+
+/** Lightweight dataset status extracted from an SDMX dataflow record. */
+export interface DatasetStatus {
+  /** Verbatim `UPDATE_DATA` ISO 8601 timestamp; omitted when unreported. */
+  lastUpdated?: string;
+  /** Replacement dataset code parsed from the English description; omitted when none is declared. */
+  replacedBy?: string;
+}
+
+/** Outcome of a best-effort dataset status check. */
+export type DatasetStatusResult = ({ checked: true } & DatasetStatus) | { checked: false };
 
 /**
  * Metadata about a dataset extracted from its dataset-scoped SDMX structures.
@@ -207,6 +222,8 @@ export interface QueryResult {
    * Absent when every one has a cell.
    */
   emptyValues?: Record<string, string[]>;
+  /** ISO 8601 timestamp of the last data update, verbatim. Absent when unreported. */
+  lastUpdated?: string;
   /** Observations with no value across the whole match, not just the decoded page. */
   missingObsCount: number;
   /** Observations matched upstream, before the inline preview bound. */
@@ -246,6 +263,8 @@ export interface NoResultsDiagnosis {
   emptyRange?: EmptyRange;
   /** Periods the reply selected, none carrying a value. Set only when every dimension matched. */
   matchedPeriods?: string[];
+  /** Replacement dataset code parsed from the English description, when Eurostat marks one. */
+  replacedBy?: string;
   unmatchedValues?: UnmatchedValues;
 }
 
@@ -304,6 +323,8 @@ export interface QueryExecution extends QueryResult {
   outsideSpans?: OutsideSpan[];
   /** Periods a bound excludes, read from the reply's own frequencies and coverage. */
   periodCuts?: PeriodCut[];
+  /** Replacement dataset code parsed from the English description, when Eurostat marks one. */
+  replacedBy?: string;
   /**
    * Fresh generator over every matched cell, in the same order `observations`
    * uses. Nothing is materialized until a consumer pulls, so staging a
