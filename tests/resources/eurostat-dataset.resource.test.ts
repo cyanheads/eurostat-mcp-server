@@ -523,7 +523,7 @@ describe('eurostatDatasetResource — read failures through resources/read (#91)
     },
   );
 
-  it('keeps a structure read past its deadline as retry_deadline_exceeded, with no hint', async () => {
+  it('keeps a structure read past its deadline as retry_deadline_exceeded with the default timeout hint', async () => {
     vi.useFakeTimers();
     // Never answers; a request ends only when its signal aborts.
     serve(
@@ -539,7 +539,12 @@ describe('eurostatDatasetResource — read failures through resources/read (#91)
     await vi.advanceTimersByTimeAsync(150_000);
     const error = await pending;
     expect(error.code).toBe(JsonRpcErrorCode.Timeout);
-    expect(error.data).toMatchObject({ reason: 'retry_deadline_exceeded', deadlineMs: 30_000 });
-    expect(error.data).not.toHaveProperty('recovery');
+    expect(error.data).toMatchObject({
+      reason: 'retry_deadline_exceeded',
+      deadlineMs: 30_000,
+      recovery: {
+        hint: 'The upstream service did not answer in time. Wait a short time, then repeat the call; a narrower request may answer sooner.',
+      },
+    });
   });
 });
