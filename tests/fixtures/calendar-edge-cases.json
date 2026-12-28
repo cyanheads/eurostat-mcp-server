@@ -1,0 +1,200 @@
+[
+  {
+    "recordid": "24663793",
+    "allDay": true,
+    "unit": "E2",
+    "types": [
+      { "label": "Data release", "order": 1 },
+      { "label": "News article", "order": 3 },
+      { "label": "Statistics Explained", "order": 4 }
+    ],
+    "period": "2025",
+    "euroind": false,
+    "start": "2027-03-30T11:00Z",
+    "datasetCodes": "",
+    "theme": "Environment and energy",
+    "preliminary": false,
+    "title": "\"Municipal waste\t\""
+  },
+  {
+    "recordid": "24013873",
+    "allDay": true,
+    "unit": "F3",
+    "types": [{ "label": "Publication", "order": 5 }],
+    "period": "",
+    "euroind": false,
+    "start": "2026-07-20T11:00Z",
+    "datasetCodes": "",
+    "theme": "Population and social conditions",
+    "preliminary": false,
+    "title": "Mismatch unemployment in the European Union, a statistical estimation for the period [Q1 2010 \u2013 Q4 2025]"
+  },
+  {
+    "recordid": "24469502",
+    "allDay": true,
+    "unit": "C2",
+    "types": [
+      { "label": "Data release", "order": 1 },
+      { "label": "Euro indicators release", "order": 2 }
+    ],
+    "period": "Q4/2026",
+    "euroind": true,
+    "euroindAuthor": "estat",
+    "start": "2027-04-07T11:00Z",
+    "datasetCodes": "",
+    "theme": "Economy and finance",
+    "preliminary": false,
+    "title": "First release sector accounts (households\u00a0and businesses)"
+  },
+  {
+    "recordid": "18158872",
+    "allDay": true,
+    "unit": "F3",
+    "types": [
+      { "label": "Data release", "order": 1 },
+      { "label": "News article", "order": 3 },
+      { "label": "Statistics Explained", "order": 4 }
+    ],
+    "period": "2022",
+    "euroind": false,
+    "start": "2025-02-27T11:00Z",
+    "datasetCodes": "undefined",
+    "theme": "Population and social conditions",
+    "preliminary": false,
+    "title": "Structure of earnings survey"
+  },
+  {
+    "recordid": "20257879",
+    "allDay": true,
+    "unit": "",
+    "types": [
+      { "label": "Data release", "order": 1 },
+      { "label": "Euro indicators release", "order": 2 }
+    ],
+    "period": "December 2024",
+    "euroind": true,
+    "euroindAuthor": "ecfin",
+    "start": "2025-01-08T11:00Z",
+    "datasetCodes": "teibs010",
+    "theme": "",
+    "preliminary": false,
+    "title": "Economic Sentiment Indicator &  Business Climate Indicator"
+  },
+  {
+    "recordid": "20886594",
+    "allDay": true,
+    "unit": "E1",
+    "types": [{ "label": "Data release", "order": 1 }],
+    "period": "",
+    "euroind": false,
+    "start": "2025-01-29T11:00Z",
+    "datasetCodes": "",
+    "theme": "Agriculture, forestry and fisheries",
+    "preliminary": false,
+    "title": "Utilised agricultural area fertilised by manure application technique"
+  },
+  {
+    "recordid": "21332325",
+    "allDay": true,
+    "unit": "E1",
+    "types": [{ "label": "Data release", "order": 1 }],
+    "period": "2023",
+    "euroind": false,
+    "start": "2025-10-31T11:00Z",
+    "datasetCodes": "",
+    "theme": "Agriculture, forestry and fisheries",
+    "preliminary": false,
+    "title": "Main agricultural labour force by size of the farm"
+  },
+  {
+    "recordid": "20576759",
+    "allDay": true,
+    "unit": "E1",
+    "types": [{ "label": "Data release", "order": 1 }],
+    "period": "2023",
+    "euroind": false,
+    "start": "2025-10-31T11:00Z",
+    "datasetCodes": "",
+    "theme": "Agriculture, forestry and fisheries",
+    "preliminary": false,
+    "title": "Main agricultural labour force by size of the farm"
+  },
+  {
+    "recordid": "20575252",
+    "allDay": true,
+    "unit": "G2",
+    "types": [
+      { "label": "Data release", "order": 1 },
+      { "label": "News article", "order": 3 },
+      { "label": "Statistics Explained", "order": 4 }
+    ],
+    "period": "Q1/2025",
+    "euroind": false,
+    "start": "2025-07-02T11:00Z",
+    "datasetCodes": "",
+    "theme": "Industry, trade and services",
+    "preliminary": false,
+    "title": "Short-stay accommodation offered via online collaborative economy platforms"
+  },
+  {
+    "recordid": "20575263",
+    "allDay": true,
+    "unit": "G2",
+    "types": [
+      { "label": "Data release", "order": 1 },
+      { "label": "Statistics Explained", "order": 4 }
+    ],
+    "period": "2024",
+    "euroind": false,
+    "start": "2025-07-02T11:00Z",
+    "datasetCodes": "",
+    "theme": "Industry, trade and services",
+    "preliminary": false,
+    "title": "Short-stay accommodation offered via online collaborative economy platforms"
+  },
+  {
+    "recordid": "24698566",
+    "allDay": true,
+    "unit": "E3",
+    "types": [
+      { "label": "News article", "order": 3 },
+      { "label": "Statistics under development", "order": 10 }
+    ],
+    "period": "",
+    "euroind": false,
+    "start": "2027-01-06T11:00Z",
+    "datasetCodes": "",
+    "theme": "",
+    "preliminary": false,
+    "title": "Distribution and density of EV recharging points"
+  },
+  {
+    "recordid": "24662420",
+    "allDay": true,
+    "unit": "C4",
+    "types": [{ "label": "News article", "order": 3 }],
+    "period": "December 2026",
+    "euroind": false,
+    "start": "2027-01-22T11:00Z",
+    "datasetCodes": "",
+    "theme": "Economy and finance",
+    "preliminary": false,
+    "title": "Fuel price inflation"
+  },
+  {
+    "recordid": "21334808",
+    "allDay": true,
+    "unit": "G1",
+    "types": [
+      { "label": "Data release", "order": 1 },
+      { "label": "Statistics under development", "order": 10 }
+    ],
+    "period": "2023",
+    "euroind": false,
+    "start": "2025-04-30T11:00Z",
+    "datasetCodes": "",
+    "theme": "Industry, trade and services",
+    "preliminary": false,
+    "title": "Concentration of multinational enterprise groups by NACE Rev.2 activity"
+  }
+]

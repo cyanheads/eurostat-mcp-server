@@ -64,9 +64,13 @@ export function upstreamFault(
   if (!(error instanceof McpError)) return;
   const status = fetchHttpStatus(error);
   if (status !== undefined) {
-    const { retryAttempts, retryable } = error.data ?? {};
+    const { retryAfter, retryAttempts, retryable } = error.data ?? {};
     const attempts =
       typeof retryAttempts === 'number' ? ` (failed after ${retryAttempts} attempts)` : '';
+    const validRetryAfter =
+      typeof retryAfter === 'number' && Number.isFinite(retryAfter) && retryAfter >= 0
+        ? retryAfter
+        : undefined;
     return serviceUnavailable(
       `${endpoint} answered HTTP ${status} to ${request}${attempts}.`,
       {
@@ -74,6 +78,7 @@ export function upstreamFault(
         ...data,
         status,
         retryable: retryable !== false && isTransientHttpStatus(status),
+        ...(validRetryAfter !== undefined && { retryAfter: validRetryAfter }),
       },
       { cause: error },
     );

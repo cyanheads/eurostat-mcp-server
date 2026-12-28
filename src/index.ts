@@ -15,10 +15,12 @@ import { eurostatDataframeQuery } from './mcp-server/tools/definitions/eurostat-
 import { createEurostatDownloadDataset } from './mcp-server/tools/definitions/eurostat-download-dataset.tool.js';
 import { eurostatGetDatasetInfo } from './mcp-server/tools/definitions/eurostat-get-dataset-info.tool.js';
 import { createEurostatGetDimensionValues } from './mcp-server/tools/definitions/eurostat-get-dimension-values.tool.js';
+import { createEurostatListReleases } from './mcp-server/tools/definitions/eurostat-list-releases.tool.js';
 import { createEurostatQueryDataset } from './mcp-server/tools/definitions/eurostat-query-dataset.tool.js';
 import { createEurostatSearchDatasets } from './mcp-server/tools/definitions/eurostat-search-datasets.tool.js';
 import { setCanvas } from './services/canvas-accessor.js';
 import { initEurostatBulkService } from './services/eurostat-bulk/eurostat-bulk-service.js';
+import { initEurostatCalendarService } from './services/eurostat-calendar/eurostat-calendar-service.js';
 import { initEurostatCatalogueService } from './services/eurostat-catalogue/eurostat-catalogue-service.js';
 import { initEurostatDataService } from './services/eurostat-data/eurostat-data-service.js';
 
@@ -107,6 +109,7 @@ await createApp({
     createEurostatGetDimensionValues(clampLimits),
     createEurostatQueryDataset(clampLimits),
     createEurostatDownloadDataset(clampLimits),
+    createEurostatListReleases(clampLimits),
     canvasEnabled ? eurostatDataframeDescribe : disabledTool(eurostatDataframeDescribe, CANVAS_OFF),
     canvasEnabled ? eurostatDataframeQuery : disabledTool(eurostatDataframeQuery, CANVAS_OFF),
     dataframeDropTool(),
@@ -116,7 +119,7 @@ await createApp({
   skills: 'skills',
   usageReporting: { endpoint: 'https://telemetry.cyanheads.com/v1/reports' },
   instructions:
-    'Eurostat statistical data, including Comext DS-* collections; no API key required. Resolve dataset codes with eurostat_search_datasets or eurostat_browse_themes, dimensions with eurostat_get_dataset_info, and their values with eurostat_get_dimension_values before fetching observations. Filter large requests, including frequency on Comext, and keep units and aggregation levels comparable. Previews and incomplete bulk transfers cannot support complete totals; read notices and flags before concluding data is absent. A response with tableName staged a table: pass its canvasId to eurostat_dataframe_describe before eurostat_dataframe_query, and reuse that canvas for joins. Staging needs a deployment canvas. Read eurostat-guide for statistical interpretation and SQL workflows.',
+    'Eurostat statistical data, including Comext DS-* collections; no API key required. Resolve dataset codes with eurostat_search_datasets or eurostat_browse_themes, dimensions with eurostat_get_dataset_info, and their values with eurostat_get_dimension_values before fetching observations. Use eurostat_list_releases for upcoming and past publication dates. Filter large requests, including frequency on Comext, and keep units and aggregation levels comparable. Previews and incomplete bulk transfers cannot support complete totals; read notices and flags before concluding data is absent. A response with tableName staged a table: pass its canvasId to eurostat_dataframe_describe before eurostat_dataframe_query, and reuse that canvas for joins. Staging needs a deployment canvas. Read eurostat-guide for statistical interpretation and SQL workflows.',
   landing: { requireAuth: false },
   setup(core) {
     // Parsed here so a bad value fails startup with the configuration banner, not every call.
@@ -124,6 +127,7 @@ await createApp({
     initEurostatCatalogueService(core.config, core.storage);
     initEurostatDataService(core.config, core.storage);
     initEurostatBulkService(core.config, core.storage);
+    initEurostatCalendarService(core.config, core.storage);
     setCanvas(core.canvas);
   },
 });

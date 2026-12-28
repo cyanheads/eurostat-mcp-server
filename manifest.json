@@ -40,7 +40,7 @@
     "clamp_limits": {
       "type": "boolean",
       "title": "Clamp read limits",
-      "description": "Clamp positive integer preview/search/dimension limits to 500/100/1000 with a notice. Disable to reject over-cap inputs.",
+      "description": "Clamp positive read limits to preview 500, search and releases 100, and dimension values 1,000 with a notice. Disable to reject over-cap inputs.",
       "default": true,
       "required": false
     }

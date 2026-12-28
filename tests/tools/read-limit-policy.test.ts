@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { clampReadLimit } from '@/mcp-server/tools/clamp-read-limit.js';
 import { createEurostatDownloadDataset } from '@/mcp-server/tools/definitions/eurostat-download-dataset.tool.js';
 import { createEurostatGetDimensionValues } from '@/mcp-server/tools/definitions/eurostat-get-dimension-values.tool.js';
+import { createEurostatListReleases } from '@/mcp-server/tools/definitions/eurostat-list-releases.tool.js';
 import { createEurostatQueryDataset } from '@/mcp-server/tools/definitions/eurostat-query-dataset.tool.js';
 import { createEurostatSearchDatasets } from '@/mcp-server/tools/definitions/eurostat-search-datasets.tool.js';
 
@@ -26,6 +27,7 @@ describe('read limit policy', () => {
     ['query', createEurostatQueryDataset, 'preview_limit', 500, 25, { dataset_code: 'x' }],
     ['download', createEurostatDownloadDataset, 'preview_limit', 500, 25, { dataset_code: 'x' }],
     ['search', createEurostatSearchDatasets, 'limit', 100, 20, { query: 'GDP' }],
+    ['releases', createEurostatListReleases, 'limit', 100, 20, {}],
     [
       'dimension',
       createEurostatGetDimensionValues,
@@ -79,6 +81,7 @@ describe('read limit policy', () => {
       ['eurostat_query_dataset', 'preview_limit', 500],
       ['eurostat_download_dataset', 'preview_limit', 500],
       ['eurostat_search_datasets', 'limit', 100],
+      ['eurostat_list_releases', 'limit', 100],
       ['eurostat_get_dimension_values', 'limit', 1_000],
     ] as const) {
       expect(clampReadLimit(cap, cap, field, tool, ctx)).toEqual({ value: cap });
@@ -94,8 +97,8 @@ describe('read limit policy', () => {
         applied: cap,
       });
     }
-    expect(add).toHaveBeenCalledTimes(4);
-    expect(log).toHaveBeenCalledTimes(4);
+    expect(add).toHaveBeenCalledTimes(5);
+    expect(log).toHaveBeenCalledTimes(5);
   });
 
   it('clamps finite integral values beyond the safe-integer range', () => {

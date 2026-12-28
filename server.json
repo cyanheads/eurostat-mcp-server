@@ -23,7 +23,7 @@
       "environmentVariables": [
         {
           "name": "EUROSTAT_CLAMP_LIMITS",
-          "description": "Clamp positive integer preview/search/dimension limits to 500/100/1000 with a notice. False restores schemas rejecting over-cap inputs.",
+          "description": "Clamp positive read limits to preview 500, search and releases 100, and dimension values 1,000 with a notice. False restores schemas rejecting over-cap inputs.",
           "format": "boolean",
           "isRequired": false,
           "default": "true"
@@ -138,7 +138,7 @@
         },
         {
           "name": "EUROSTAT_CLAMP_LIMITS",
-          "description": "Clamp positive integer preview/search/dimension limits to 500/100/1000 with a notice. False restores schemas rejecting over-cap inputs.",
+          "description": "Clamp positive read limits to preview 500, search and releases 100, and dimension values 1,000 with a notice. False restores schemas rejecting over-cap inputs.",
           "format": "boolean",
           "isRequired": false,
           "default": "true"

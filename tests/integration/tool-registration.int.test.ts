@@ -33,6 +33,7 @@ const CORE_TOOLS = [
   'eurostat_get_dimension_values',
   'eurostat_query_dataset',
   'eurostat_download_dataset',
+  'eurostat_list_releases',
 ];
 
 interface RunningServer {
@@ -290,7 +291,7 @@ async function expectDropUncallable(port: number): Promise<void> {
 
 describe('dataframe tool registration', () => {
   it.each(['true', 'false'])(
-    'registers the dimension count policy selected by EUROSTAT_CLAMP_LIMITS=%s',
+    'registers the read-limit policy selected by EUROSTAT_CLAMP_LIMITS=%s',
     async (flag) => {
       await withServer(
         { CANVAS_PROVIDER_TYPE: 'none', EUROSTAT_CLAMP_LIMITS: flag },
@@ -300,14 +301,21 @@ describe('dataframe tool registration', () => {
             name: string;
             inputSchema: { properties: { limit?: Record<string, unknown> } };
           }>;
-          const dimension = tools.find((entry) => entry.name === 'eurostat_get_dimension_values');
-          expect(dimension?.inputSchema.properties.limit).toMatchObject({
-            default: 25,
-            minimum: 1,
-          });
-          if (flag === 'false')
-            expect(dimension?.inputSchema.properties.limit).toHaveProperty('maximum', 1000);
-          else expect(dimension?.inputSchema.properties.limit).not.toHaveProperty('maximum');
+          for (const [name, defaultLimit, maximum] of [
+            ['eurostat_get_dimension_values', 25, 1000],
+            ['eurostat_list_releases', 20, 100],
+          ] as const) {
+            const entry = tools.find((tool) => tool.name === name);
+            expect(entry?.inputSchema.properties.limit, name).toMatchObject({
+              default: defaultLimit,
+              minimum: 1,
+            });
+            if (flag === 'false') {
+              expect(entry?.inputSchema.properties.limit, name).toHaveProperty('maximum', maximum);
+            } else {
+              expect(entry?.inputSchema.properties.limit, name).not.toHaveProperty('maximum');
+            }
+          }
         },
       );
     },
@@ -684,7 +692,7 @@ const descriptionBytes = (entry: unknown): number =>
 
 /** Ceilings in bytes, canvas on: the whole list, and the two data tools, which carry the most. */
 const DESCRIPTION_BUDGET = {
-  total: 42_800,
+  total: 46_500,
   eurostat_query_dataset: 11_400,
   eurostat_download_dataset: 10_200,
 } as const;

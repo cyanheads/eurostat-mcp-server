@@ -20,7 +20,8 @@ export function clampReadLimit(
     | 'eurostat_query_dataset'
     | 'eurostat_download_dataset'
     | 'eurostat_search_datasets'
-    | 'eurostat_get_dimension_values',
+    | 'eurostat_get_dimension_values'
+    | 'eurostat_list_releases',
   ctx: Pick<Context, 'log'>,
 ): { value: number; notice?: string } {
   if (requested <= maximum) return { value: requested };
