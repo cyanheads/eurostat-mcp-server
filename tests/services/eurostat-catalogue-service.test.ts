@@ -2703,3 +2703,644 @@ describe('getEurostatCatalogueService', () => {
     expect(a).toBe(b);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Search — singular retry on no-match (#128)
+// ---------------------------------------------------------------------------
+
+describe('EurostatCatalogueService — singular retry on no-match (#128)', () => {
+  const TOC = [
+    tocLine('Database by themes', 'data', 'folder'),
+    tocLine('    Crime and criminal justice', 'crim', 'folder'),
+    // Breadcrumb-only or lower-tier items placed before Tier 0 items to verify ranking.
+    tocLine('        Recorded offences by offence category', 'crim_gen_reg', 'dataset'),
+    tocLine('        Recorded offences - city statistics', 'met_crim_gen', 'dataset'),
+    tocLine('        Crime by offence category - police data', 'crim_gen', 'dataset'),
+    tocLine('        Intentional homicide offences by legal status', 'crim_hom_soff', 'dataset'),
+    tocLine('        Homicide victim-offender relationship', 'crim_hom_vrel', 'dataset'),
+    tocLine('        Standardised death rate due to homicide', 'sdg_16_10', 'dataset'),
+    tocLine('        Intentional homicide victims per 100 000 inhabitants', 'tps00146', 'table'),
+    tocLine('    Business demography', 'bd', 'folder'),
+    tocLine(
+      '        Registrations of new businesses and bankruptcy declarations - monthly',
+      'sts_rb_m',
+      'dataset',
+    ),
+    tocLine(
+      '        Registrations of new businesses and bankruptcy declarations - quarterly',
+      'sts_rb_q',
+      'dataset',
+    ),
+    tocLine(
+      '        Registrations of new businesses and bankruptcy declarations - annual',
+      'sts_rb_a',
+      'dataset',
+    ),
+    tocLine('    Health', 'hlth', 'folder'),
+    tocLine('        Health personnel', 'hlth_rs_prs2', 'dataset'),
+    tocLine('        Health personnel by NUTS 2', 'hlth_rs_prsrg', 'dataset'),
+    tocLine('        Health sport participation', 'hlth_sport_cat', 'dataset'),
+    tocLine('        Causes of death - malignant neoplasms (cancer)', 'tps00116', 'table'),
+    tocLine('        Causes of death - cancer by NUTS 2 region', 'tgs00058', 'table'),
+    tocLine('        Body mass index (BMI) - obesity', 'hlth_ehis_bm1b', 'dataset'),
+    tocLine('        Obesity rate by body mass index (BMI)', 'sdg_02_10', 'dataset'),
+    tocLine('        Chronic disease prevalence', 'hlth_cd_prev', 'dataset'),
+    tocLine('        Communicable diseases overview', 'hlth_dis_pl', 'dataset'),
+    tocLine('    Suicide rate statistics', 'suic_dir', 'folder'),
+    tocLine('        Death by self-harm (historical)', 'tps00122', 'table'),
+    tocLine('        Crude death rate due to suicide', 'tps00202', 'table'),
+    tocLine('    House price index', 'hpi_dir', 'folder'),
+    tocLine('        HICP - household equipment', 'teicp050', 'table'),
+    tocLine('        Index of house price developments', 'prc_hpi_tier1', 'dataset'),
+    tocLine('        House price index - annual data', 'prc_hpi_a', 'dataset'),
+    tocLine('        House price index - quarterly data', 'prc_hpi_q', 'dataset'),
+    tocLine('    Labour market', 'lm', 'folder'),
+    tocLine('        Job vacancy rate - quarterly data', 'jvs_q_nace2', 'dataset'),
+    tocLine('        Job vacancy rates - annual data', 'jvs_a_nace2', 'dataset'),
+    tocLine('        Unemployment rates by sex and age', 'une_rt_a', 'dataset'),
+    tocLine('    Environment and economy', 'env_econ', 'folder'),
+    tocLine('        Greenhouse gases emissions', 'env_air_gge', 'dataset'),
+    tocLine('        Industrial gas consumption', 'nrg_ind_gas', 'dataset'),
+    tocLine('        Environmental taxes by activity', 'env_ac_tax', 'dataset'),
+    tocLine('        Time series of species diversity', 'env_bio_sp', 'dataset'),
+    tocLine('        Energy use by sector', 'nrg_use_sec', 'dataset'),
+    tocLine('        Monetary base statistics', 'irt_base_m', 'dataset'),
+    tocLine('        Accrual basis accounting', 'gov_basis_a', 'dataset'),
+    tocLine('        Regional indicators for Bas-Rhin', 'reg_bas_rhin', 'dataset'),
+    tocLine('        Big data analysis by activity', 'isoc_eb_bdn2', 'dataset'),
+    tocLine('        Hospital discharges by diagnosis', 'hlth_rinpat1_reg', 'dataset'),
+    tocLine('        Work health problem by type of diagnose', 'hsw_pb5', 'dataset'),
+    tocLine('        Inland waterway transport by type of cargo', 'iww_go_atyca', 'dataset'),
+    tocLine('        Households with expenditure greater than zero', 'hbs_exp_t123b', 'dataset'),
+    tocLine('        Agricultural holdings by legal status', 'ef_mp_manleg', 'dataset'),
+    tocLine('        Asylum applications by citizenship', 'migr_asyapp', 'dataset'),
+    tocLine('        Political participation by country', 'ilc_pol_part', 'dataset'),
+    tocLine('        Trade by partner', 'ext_trd_p', 'dataset'),
+    tocLine('        Vehicles and road transport', 'road_eqr', 'dataset'),
+    tocLine('        Rail and airport segments', 'tran_seg', 'dataset'),
+    tocLine('        AI technologies in enterprises', 'isoc_eb_ai', 'dataset'),
+    tocLine('        Printed media statistics', 'cult_trd_prd', 'dataset'),
+  ];
+
+  const METABASE = [
+    'crim_gen_reg\ticcs\tICCS0501',
+    'crim_gen_reg\ticcs\tICCS0401',
+    'crim_gen_reg\ticcs\tICCS0502',
+    'met_crim_gen\ticcs\tICCS0501',
+    'met_crim_gen\ticcs\tICCS0401',
+    'met_crim_gen\ticcs\tICCS0502',
+    'crim_gen\ticcs\tICCS0501',
+    'crim_gen\ticcs\tICCS0401',
+    'crim_gen\ticcs\tICCS0502',
+    'road_eqr\ticcs\tICCS05022',
+    'hlth_rs_prs2\tmed_spec\tPHYSIO',
+    'hlth_rs_prsrg\tmed_spec\tPHYSIO',
+    'hlth_rs_prs2\tact\tSPORTS',
+    'hlth_rs_prsrg\tact\tSPORTS',
+    'hlth_sport_cat\tact\tSPORTS',
+    'ext_trd_p\tpartner\tCN',
+    'ext_trd_p\tpartner\tUS',
+    'ilc_pol_part\tact\tPOLITICAL',
+    'tran_seg\tseg\tLOS_AIR',
+    'tran_seg\tseg\tFR_SENS',
+    'tran_seg\tseg\tFR_GAZ',
+    'tran_seg\tseg\tCANO_LIMON',
+    'tran_seg\tseg\tOBO_RAIL',
+    'hlth_cd_prev\ticd10\tSENSE_ORG',
+    'isoc_eb_ai\tindic_is\tAI_SYNTH',
+    'isoc_eb_ai\tindic_is\tANALYSE_DATA',
+    'cult_trd_prd\tprod\tPRMED',
+  ].join('\n');
+
+  const CODELIST_XML = [
+    '<?xml version="1.0" encoding="UTF-8"?><m:Structure><m:Structures><s:Codelists>',
+    '<s:Codelist id="ICCS">',
+    '<s:Code id="ICCS0501"><c:Name xml:lang="en">Burglary</c:Name></s:Code>',
+    '<s:Code id="ICCS0401"><c:Name xml:lang="en">Robbery</c:Name></s:Code>',
+    '<s:Code id="ICCS0502"><c:Name xml:lang="en">Theft</c:Name></s:Code>',
+    '<s:Code id="ICCS05022"><c:Name xml:lang="en">Car theft</c:Name></s:Code>',
+    '</s:Codelist>',
+    '<s:Codelist id="MED_SPEC">',
+    '<s:Code id="PHYSIO"><c:Name xml:lang="en">Physiotherapists</c:Name></s:Code>',
+    '</s:Codelist>',
+    '<s:Codelist id="ACT">',
+    '<s:Code id="SPORTS"><c:Name xml:lang="en">Sports activities</c:Name></s:Code>',
+    '<s:Code id="POLITICAL"><c:Name xml:lang="en">Political engagement</c:Name></s:Code>',
+    '</s:Codelist>',
+    '<s:Codelist id="PARTNER">',
+    '<s:Code id="CN"><c:Name xml:lang="en">China</c:Name></s:Code>',
+    '<s:Code id="US"><c:Name xml:lang="en">US</c:Name></s:Code>',
+    '</s:Codelist>',
+    '<s:Codelist id="SEG">',
+    '<s:Code id="LOS_AIR"><c:Name xml:lang="en">LOS ANGELES airport</c:Name></s:Code>',
+    '<s:Code id="FR_SENS"><c:Name xml:lang="en">Sens - Villeneuve</c:Name></s:Code>',
+    '<s:Code id="FR_GAZ"><c:Name xml:lang="en">Gare de Gaz</c:Name></s:Code>',
+    '<s:Code id="CANO_LIMON"><c:Name xml:lang="en">Colombia - Cano-Limon</c:Name></s:Code>',
+    '<s:Code id="OBO_RAIL"><c:Name xml:lang="en">Oberhausen Hbf Obo</c:Name></s:Code>',
+    '</s:Codelist>',
+    '<s:Codelist id="ICD10">',
+    '<s:Code id="SENSE_ORG"><c:Name xml:lang="en">Disorders of the sense organs</c:Name></s:Code>',
+    '</s:Codelist>',
+    '<s:Codelist id="INDIC_IS">',
+    '<s:Code id="AI_SYNTH"><c:Name xml:lang="en">Speech synthesis tools</c:Name></s:Code>',
+    '<s:Code id="ANALYSE_DATA"><c:Name xml:lang="en">Analyse data with spreadsheets</c:Name></s:Code>',
+    '</s:Codelist>',
+    '<s:Codelist id="PROD">',
+    '<s:Code id="PRMED"><c:Name xml:lang="en">Materials related to these products</c:Name></s:Code>',
+    '</s:Codelist>',
+    '</s:Codelists></m:Structures></m:Structure>',
+  ].join('');
+
+  async function* oneChunk(text: string): AsyncGenerator<string> {
+    yield text;
+  }
+
+  const buildIndex = () => buildDimensionValueIndex(oneChunk(METABASE), oneChunk(CODELIST_XML));
+
+  async function serviceWith(
+    slot: Record<string, unknown>,
+    tocLines: string[] = TOC,
+  ): Promise<EurostatCatalogueService> {
+    const svc = await makeLoadedService(tocLines);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (svc as any).valueIndex = { failures: 0, retryAt: 0, ...slot };
+    return svc;
+  }
+
+  const ready = async () => serviceWith({ index: await buildIndex() });
+  const search = (svc: EurostatCatalogueService, query: string, limit = 20, cursor?: string) =>
+    svc.search(query, limit, cursor, createMockContext());
+
+  const invalidCursor = {
+    code: JsonRpcErrorCode.InvalidParams,
+    data: { reason: 'invalid_cursor' },
+  };
+
+  it('keeps baseline queries that already match typed catalogue or value labels unchanged', async () => {
+    const svc = await ready();
+    // "sports" and "physiotherapists" match via typed value labels — must NOT drop to singular catalogue.
+    const sports = await search(svc, 'sports');
+    expect(sports).toMatchObject({ totalMatches: 3, matchedThroughValues: true });
+    expect(sports).not.toHaveProperty('matchedSingularQueries');
+
+    const physio = await search(svc, 'physiotherapists');
+    expect(physio).toMatchObject({ totalMatches: 2, matchedThroughValues: true });
+    expect(physio).not.toHaveProperty('matchedSingularQueries');
+
+    for (const query of ['series', 'species', 'diseases', 'gases', 'taxes', 'unemployment rates']) {
+      const res = await search(svc, query);
+      expect(res.totalMatches, query).toBeGreaterThan(0);
+      expect(res, query).not.toHaveProperty('matchedSingularQueries');
+      expect(res, query).not.toHaveProperty('matchedThroughValues');
+    }
+  });
+
+  it('rescues catalogue plural queries in singular-aware tier order and names only matched forms', async () => {
+    const svc = await ready();
+
+    const homicides = await search(svc, 'homicides');
+    expect(homicides.datasets.map((d) => d.code)).toEqual([
+      'crim_hom_soff',
+      'crim_hom_vrel',
+      'sdg_16_10',
+      'tps00146',
+    ]);
+    expect(homicides.matchedSingularQueries).toEqual(['homicide']);
+    expect(homicides).not.toHaveProperty('matchedThroughValues');
+
+    const bankruptcies = await search(svc, 'bankruptcies');
+    expect(bankruptcies.datasets.map((d) => d.code)).toEqual(['sts_rb_m', 'sts_rb_q', 'sts_rb_a']);
+    expect(bankruptcies.matchedSingularQueries).toEqual(['bankruptcy']);
+
+    const cancerDeaths = await search(svc, 'cancer deaths');
+    expect(cancerDeaths.datasets.map((d) => d.code)).toEqual(['tps00116', 'tgs00058']);
+    expect(cancerDeaths.matchedSingularQueries).toEqual(['cancer death']);
+
+    // Tier 1 (tps00202: both "suicide" and "rate" in label) leads Tier 2 (tps00122: breadcrumb-only).
+    const suicideRates = await search(svc, 'suicide rates');
+    expect(suicideRates.datasets.map((d) => d.code)).toEqual(['tps00202', 'tps00122']);
+    expect(suicideRates.matchedSingularQueries).toEqual(['suicide rate']);
+
+    // Tier 0 (sdg_02_10: "obesity rate" phrase) leads Tier 2 (hlth_ehis_bm1b: "rate" only via breadcrumb/etc., or no rate).
+    const obesityRates = await search(
+      await serviceWith({ index: await buildIndex() }, [
+        tocLine('Database by themes', 'data', 'folder'),
+        tocLine('    Obesity rate indicators', 'ob_dir', 'folder'),
+        tocLine('        Body mass index (BMI) by sex', 'hlth_ehis_bm1b', 'dataset'),
+        tocLine('        Obesity rate by body mass index (BMI)', 'sdg_02_10', 'dataset'),
+      ]),
+      'obesity rates',
+    );
+    expect(obesityRates.datasets.map((d) => d.code)).toEqual(['sdg_02_10', 'hlth_ehis_bm1b']);
+    expect(obesityRates.matchedSingularQueries).toEqual(['obesity rate']);
+
+    // Tier 0 (prc_hpi_a, prc_hpi_q: "house price index") leads Tier 1 (prc_hpi_tier1) and Tier 2 (teicp050).
+    const hpi = await search(svc, 'house price indexes');
+    expect(hpi.datasets.map((d) => d.code)).toEqual([
+      'prc_hpi_a',
+      'prc_hpi_q',
+      'prc_hpi_tier1',
+      'teicp050',
+    ]);
+    // Only matched form "index", never "indexe".
+    expect(hpi.matchedSingularQueries).toEqual(['house price index']);
+  });
+
+  it('rescues value-label plural queries with matchedValues, matchedThroughValues, and matched forms', async () => {
+    const svc = await ready();
+
+    const burglaries = await search(svc, 'burglaries');
+    expect(burglaries).toMatchObject({
+      totalMatches: 3,
+      matchedThroughValues: true,
+      matchedSingularQueries: ['burglary'],
+    });
+    expect(burglaries.datasets.map((d) => [d.code, d.matchedValues])).toEqual([
+      ['crim_gen_reg', [{ dimension: 'iccs', code: 'ICCS0501', label: 'Burglary' }]],
+      ['met_crim_gen', [{ dimension: 'iccs', code: 'ICCS0501', label: 'Burglary' }]],
+      ['crim_gen', [{ dimension: 'iccs', code: 'ICCS0501', label: 'Burglary' }]],
+    ]);
+
+    const robberies = await search(svc, 'robberies');
+    expect(robberies).toMatchObject({
+      totalMatches: 3,
+      matchedThroughValues: true,
+      matchedSingularQueries: ['robbery'],
+    });
+
+    const thefts = await search(svc, 'thefts');
+    expect(thefts).toMatchObject({
+      totalMatches: 4,
+      matchedThroughValues: true,
+      matchedSingularQueries: ['theft'],
+    });
+
+    const carThefts = await search(svc, 'car thefts');
+    expect(carThefts).toMatchObject({
+      totalMatches: 1,
+      matchedThroughValues: true,
+      matchedSingularQueries: ['car theft'],
+    });
+    expect(carThefts.datasets[0]?.code).toBe('road_eqr');
+  });
+
+  it('reports only matched candidates for dual-candidate words and never maps uses -> us', async () => {
+    const svc = await ready();
+
+    const chronicDiseases = await search(svc, 'chronic diseases');
+    expect(chronicDiseases.datasets.map((d) => d.code)).toEqual(['hlth_cd_prev']);
+    expect(chronicDiseases.matchedSingularQueries).toEqual(['chronic disease']);
+
+    const industrialGases = await search(svc, 'industrial gases');
+    expect(industrialGases.datasets.map((d) => d.code)).toEqual(['nrg_ind_gas']);
+    expect(industrialGases.matchedSingularQueries).toEqual(['industrial gas']);
+
+    // When both "base" and "basis" match distinct datasets, both appear in order (never "bas").
+    const bases = await search(svc, 'bases');
+    expect(bases.datasets.map((d) => d.code)).toEqual(['irt_base_m', 'gov_basis_a']);
+    expect(bases.matchedSingularQueries).toEqual(['base', 'basis']);
+
+    // False-stem traps: loses/senses/gazes/theses/canoes/oboes never hit LOS, Sens, Gaz, these, Cano, Obo.
+    expect(await search(svc, 'loses')).toEqual({ datasets: [], totalMatches: 0 });
+    expect(await search(svc, 'gazes')).toEqual({ datasets: [], totalMatches: 0 });
+    expect(await search(svc, 'theses')).toEqual({ datasets: [], totalMatches: 0 });
+    expect(await search(svc, 'canoes')).toEqual({ datasets: [], totalMatches: 0 });
+    expect(await search(svc, 'oboes')).toEqual({ datasets: [], totalMatches: 0 });
+    const senses = await search(svc, 'senses');
+    expect(senses.datasets.map((d) => d.code)).toEqual(['hlth_cd_prev']);
+    expect(senses.matchedSingularQueries).toEqual(['sense']);
+
+    // Greek -ses -> -sis plurals and -oes -> -o plurals plus explicit single-s -es nouns.
+    const analyses = await search(svc, 'analyses');
+    expect(analyses.datasets.map((d) => d.code)).toEqual(['isoc_eb_bdn2']);
+    expect(analyses.matchedSingularQueries).toEqual(['analysis']);
+
+    const diagnoses = await search(svc, 'diagnoses');
+    expect(diagnoses.datasets.map((d) => d.code)).toEqual(['hlth_rinpat1_reg', 'hsw_pb5']);
+    expect(diagnoses.matchedSingularQueries).toEqual(['diagnosis', 'diagnose']);
+
+    const syntheses = await search(svc, 'syntheses');
+    expect(syntheses).toMatchObject({
+      totalMatches: 1,
+      matchedThroughValues: true,
+      matchedSingularQueries: ['synthesis'],
+    });
+    expect(syntheses.datasets[0]?.code).toBe('isoc_eb_ai');
+
+    const cargoes = await search(svc, 'cargoes');
+    expect(cargoes.datasets.map((d) => d.code)).toEqual(['iww_go_atyca']);
+    expect(cargoes.matchedSingularQueries).toEqual(['cargo']);
+
+    const zeroes = await search(svc, 'zeroes');
+    expect(zeroes.datasets.map((d) => d.code)).toEqual(['hbs_exp_t123b']);
+    expect(zeroes.matchedSingularQueries).toEqual(['zero']);
+
+    const statuses = await search(svc, 'statuses');
+    expect(statuses.datasets.map((d) => d.code)).toEqual(['crim_hom_soff', 'ef_mp_manleg']);
+    expect(statuses.matchedSingularQueries).toEqual(['status']);
+
+    // When two tokens both match dual singulars, each joins its matched forms with "/".
+    const dualTwoToc = [
+      tocLine('Database by themes', 'data', 'folder'),
+      tocLine('    Base diagnosis indicator', 'd1', 'dataset'),
+      tocLine('    Basis diagnose indicator', 'd2', 'dataset'),
+    ];
+    const dualTwoSvc = await serviceWith({ index: await buildIndex() }, dualTwoToc);
+    expect((await search(dualTwoSvc, 'bases diagnoses')).matchedSingularQueries).toEqual([
+      'base/basis diagnosis/diagnose',
+    ]);
+
+    // Mixed singular catalogue word + singular value word ("offences burglaries" / "homicides burglaries").
+    const mixedToc = [
+      tocLine('Database by themes', 'data', 'folder'),
+      tocLine('    Intentional homicide records', 'crim_gen_reg', 'dataset'),
+    ];
+    const mixedSvc = await serviceWith({ index: await buildIndex() }, mixedToc);
+    const mixed = await search(mixedSvc, 'homicides burglaries');
+    expect(mixed).toMatchObject({
+      totalMatches: 1,
+      matchedThroughValues: true,
+      matchedSingularQueries: ['homicide burglary'],
+    });
+    expect(mixed.datasets[0]?.matchedValues).toEqual([
+      { dimension: 'iccs', code: 'ICCS0501', label: 'Burglary' },
+    ]);
+
+    // 4-letter "uses" drops only -s ("use"), never matching US value labels.
+    const chinaUses = await search(svc, 'china uses');
+    expect(chinaUses.totalMatches).toBe(0);
+    expect(chinaUses.datasets).toEqual([]);
+
+    const energyUses = await search(svc, 'energy uses');
+    expect(energyUses.datasets.map((d) => d.code)).toEqual(['nrg_use_sec']);
+    expect(energyUses.matchedSingularQueries).toEqual(['energy use']);
+  });
+
+  it('produces deterministic matched forms for multi-word plural combinations', async () => {
+    const svc = await ready();
+
+    const homicidesRates = await search(svc, 'homicides rates');
+    expect(homicidesRates.datasets.map((d) => d.code)).toEqual(['sdg_16_10']);
+    expect(homicidesRates.matchedSingularQueries).toEqual(['homicide rate']);
+
+    // Both jvs_q_nace2 ("vacancy rate") and jvs_a_nace2 ("vacancy rates") match.
+    const vacanciesRates = await search(svc, 'vacancies rates');
+    expect(vacanciesRates.datasets.map((d) => d.code)).toEqual(['jvs_q_nace2', 'jvs_a_nace2']);
+    expect(vacanciesRates.matchedSingularQueries).toEqual(['vacancy rate']);
+
+    // When only one of two plural words actually needed its singular across returned rows,
+    // the word that matched as typed keeps its typed form.
+    const svcOnlyOneNeeded = await serviceWith({ index: await buildIndex() }, [
+      tocLine('Database by themes', 'data', 'folder'),
+      tocLine('    Job vacancy rates - annual data', 'jvs_a_nace2', 'dataset'),
+    ]);
+    const onlyVacancySingular = await search(svcOnlyOneNeeded, 'vacancies rates');
+    expect(onlyVacancySingular.matchedSingularQueries).toEqual(['vacancy rates']);
+  });
+
+  it('keeps negative cases and typed no_match diagnostics isolated from singular marks', async () => {
+    const svc = await ready();
+
+    for (const query of ['politics', 'rabies', 'strikes']) {
+      expect(await search(svc, query), query).toEqual({ datasets: [], totalMatches: 0 });
+    }
+
+    expect(await search(svc, 'asylum seekers')).toEqual({
+      datasets: [],
+      totalMatches: 0,
+      unmatchedWords: ['seekers'],
+      wordRemovalCounts: [{ word: 'seekers', totalMatches: 1 }],
+      valuesSearched: true,
+    });
+
+    // Singular "homicide" matches catalogue and "burglary" matches values, but typed marksByToken
+    // must remain untouched so failed multi-word queries report typed diagnostics unchanged.
+    expect(await search(svc, 'homicides zqxwvplk')).toEqual({
+      datasets: [],
+      totalMatches: 0,
+      unmatchedWords: ['homicides', 'zqxwvplk'],
+      allWordsUnmatched: true,
+      valuesSearched: true,
+    });
+    expect(await search(svc, 'burglaries zqxwvplk')).toEqual({
+      datasets: [],
+      totalMatches: 0,
+      unmatchedWords: ['burglaries', 'zqxwvplk'],
+      allWordsUnmatched: true,
+      valuesSearched: true,
+    });
+  });
+
+  it('pages singular-catalogue and singular-value results, preserves Comext append order, and rejects stale cursors', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const index = await buildIndex();
+      const svc = await serviceWith({ index });
+
+      // Page 1 -> Page 2 of singular catalogue.
+      const p1 = await search(svc, 'house price indexes', 2);
+      expect(p1.datasets.map((d) => d.code)).toEqual(['prc_hpi_a', 'prc_hpi_q']);
+      expect(p1.totalMatches).toBe(4);
+      expect(p1.matchedSingularQueries).toEqual(['house price index']);
+      expect(p1.nextCursor).toBeDefined();
+      const decodedCat = JSON.parse(Buffer.from(p1.nextCursor ?? '', 'base64url').toString());
+      expect(decodedCat.singular).toBe(true);
+      expect(decodedCat.valueIndex).toBeUndefined();
+
+      const p2 = await search(svc, 'house price indexes', 2, p1.nextCursor);
+      expect(p2.datasets.map((d) => d.code)).toEqual(['prc_hpi_tier1', 'teicp050']);
+      expect(p2.totalMatches).toBe(4);
+      expect(p2.matchedSingularQueries).toEqual(['house price index']);
+      expect(p2.nextCursor).toBeUndefined();
+
+      // Forged cursors (missing singular, singular: false, or unexpected valueIndex) are rejected.
+      const { singular: _s, ...withoutSingular } = decodedCat;
+      for (const bad of [
+        encodeCursor(withoutSingular),
+        encodeCursor({ ...withoutSingular, singular: false }),
+        encodeCursor({ ...decodedCat, valueIndex: index.loadedAt }),
+      ]) {
+        await expect(search(svc, 'house price indexes', 2, bad)).rejects.toMatchObject(
+          invalidCursor,
+        );
+      }
+
+      // Comext merge landing mid-walk appends newly merged matches after pre-merge entries.
+      const beforeMerge = await search(svc, 'homicides', 2);
+      expect(beforeMerge.datasets.map((d) => d.code)).toEqual(['crim_hom_soff', 'crim_hom_vrel']);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const existingCache = (svc as any).cache;
+      const mergedEntries = [
+        ...existingCache.entries,
+        {
+          code: 'DS-099999',
+          label: 'Homicide detailed trade (Comext)',
+          type: 'dataset' as const,
+          depth: 1,
+          parentIndex: 0,
+        },
+      ];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (svc as any).cache = {
+        entries: mergedEntries,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        codeIndex: (svc as any).buildCodeIndex(mergedEntries),
+        loadedAt: existingCache.loadedAt,
+      };
+      const page2AfterMerge = await search(svc, 'homicides', 2, beforeMerge.nextCursor);
+      expect(page2AfterMerge.datasets.map((d) => d.code)).toEqual(['sdg_16_10', 'tps00146']);
+      expect(page2AfterMerge.totalMatches).toBe(5);
+      const page3AfterMerge = await search(svc, 'homicides', 2, page2AfterMerge.nextCursor);
+      expect(page3AfterMerge.datasets.map((d) => d.code)).toEqual(['DS-099999']);
+      expect(page3AfterMerge.nextCursor).toBeUndefined();
+
+      // Singular value pagination + invalidation on valueIndex refresh.
+      const vp1 = await search(svc, 'burglaries', 2);
+      expect(vp1.datasets.map((d) => d.code)).toEqual(['crim_gen_reg', 'met_crim_gen']);
+      expect(vp1.matchedThroughValues).toBe(true);
+      expect(vp1.matchedSingularQueries).toEqual(['burglary']);
+      const vp2 = await search(svc, 'burglaries', 2, vp1.nextCursor);
+      expect(vp2.datasets.map((d) => d.code)).toEqual(['crim_gen']);
+      expect(vp2.matchedSingularQueries).toEqual(['burglary']);
+      expect(vp2.nextCursor).toBeUndefined();
+
+      vi.setSystemTime(Date.now() + 60_000);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (svc as any).valueIndex.index = await buildIndex();
+      await expect(search(svc, 'burglaries', 2, vp1.nextCursor)).rejects.toMatchObject(
+        invalidCursor,
+      );
+
+      // Offset past end on singular catalogue and singular value results returns empty datasets with totalMatches.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const curCache = (svc as any).cache;
+      const pastCat = encodeCursor({
+        offset: 50,
+        limit: 2,
+        query: 'house price indexes',
+        generation: curCache.loadedAt.getTime(),
+        entryCount: curCache.entries.length,
+        singular: true,
+      });
+      expect(await search(svc, 'house price indexes', 2, pastCat)).toEqual({
+        datasets: [],
+        totalMatches: 4,
+        matchedSingularQueries: ['house price index'],
+      });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const freshIndex = (svc as any).valueIndex.index as DimensionValueIndex;
+      const pastVal = encodeCursor({
+        offset: 50,
+        limit: 2,
+        query: 'burglaries',
+        generation: curCache.loadedAt.getTime(),
+        entryCount: curCache.entries.length,
+        valueIndex: freshIndex.loadedAt,
+        singular: true,
+      });
+      expect(await search(svc, 'burglaries', 2, pastVal)).toEqual({
+        datasets: [],
+        totalMatches: 3,
+        matchedThroughValues: true,
+        matchedSingularQueries: ['burglary'],
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('rejects a singular-catalogue cursor when a loading value index resolves the typed query, while allowing unaffected walks', async () => {
+    const loadingSvc = await serviceWith({ loading: new Promise(() => {}) });
+    // While valueIndex is loading, "sports" falls through to singular catalogue ("sport").
+    const sportsP1 = await search(loadingSvc, 'sports', 1);
+    expect(sportsP1.datasets.map((d) => d.code)).toEqual(['hlth_sport_cat']);
+    expect(sportsP1.matchedSingularQueries).toEqual(['sport']);
+    expect(sportsP1.nextCursor).toBeUndefined();
+
+    // Seed two singular-catalogue matches so page 1 issues a cursor.
+    const twoSportToc = [
+      ...TOC,
+      tocLine('        Sport participation by age', 'hlth_sport_cat2', 'dataset'),
+    ];
+    const racingSvc = await serviceWith({ loading: new Promise(() => {}) }, twoSportToc);
+    const racingP1 = await search(racingSvc, 'sports', 1);
+    expect(racingP1.nextCursor).toBeDefined();
+    expect(racingP1.matchedSingularQueries).toEqual(['sport']);
+
+    const homicidesP1 = await search(racingSvc, 'homicides', 2);
+    expect(homicidesP1.nextCursor).toBeDefined();
+    expect(homicidesP1.matchedSingularQueries).toEqual(['homicide']);
+
+    // Now the value index finishes loading: "sports" resolves via typed value labels (3 matches),
+    // invalidating the singular-catalogue cursor, while "homicides" still pages cleanly.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (racingSvc as any).valueIndex = { failures: 0, retryAt: 0, index: await buildIndex() };
+    await expect(search(racingSvc, 'sports', 1, racingP1.nextCursor)).rejects.toMatchObject(
+      invalidCursor,
+    );
+    const homicidesP2 = await search(racingSvc, 'homicides', 2, homicidesP1.nextCursor);
+    expect(homicidesP2.datasets.map((d) => d.code)).toEqual(['sdg_16_10', 'tps00146']);
+  });
+
+  it('runs singular catalogue retry while valueIndex is loading or >10 words, keeping valuesNotSearched on miss', async () => {
+    const loadingSvc = await serviceWith({ loading: new Promise(() => {}) });
+    const homicides = await search(loadingSvc, 'homicides');
+    expect(homicides.totalMatches).toBe(4);
+    expect(homicides.matchedSingularQueries).toEqual(['homicide']);
+    expect(homicides).not.toHaveProperty('valuesNotSearched');
+
+    expect(await search(loadingSvc, 'burglaries')).toEqual({
+      datasets: [],
+      totalMatches: 0,
+      valuesNotSearched: 'index_unavailable',
+    });
+
+    // >10 distinct words still retries catalogue text with singulars.
+    const longToc = [
+      tocLine('Database by themes', 'data', 'folder'),
+      tocLine(
+        '    w01 w02 w03 w04 w05 w06 w07 w08 w09 w10 homicide statistics',
+        'long_hom',
+        'dataset',
+      ),
+    ];
+    const readyLong = await serviceWith({ index: await buildIndex() }, longToc);
+    const elevenWordsHit = await search(
+      readyLong,
+      'w01 w02 w03 w04 w05 w06 w07 w08 w09 w10 homicides',
+    );
+    expect(elevenWordsHit.datasets.map((d) => d.code)).toEqual(['long_hom']);
+    expect(elevenWordsHit.matchedSingularQueries).toEqual([
+      'w01 w02 w03 w04 w05 w06 w07 w08 w09 w10 homicide',
+    ]);
+
+    const elevenWordsMiss = await search(
+      await ready(),
+      'w01 w02 w03 w04 w05 w06 w07 w08 w09 w10 burglaries',
+    );
+    expect(elevenWordsMiss.totalMatches).toBe(0);
+    expect(elevenWordsMiss.valuesNotSearched).toBe('too_many_words');
+  });
+
+  it('scores singular-aware tiers in searchTierOf with whole-word bounds and punctuation folding', () => {
+    const hpiTier = searchTierOf(
+      ['house', 'price', 'indexes'],
+      new Map([['indexes', ['indexe', 'index']]]),
+    );
+    expect(hpiTier('house price index - annual data', 'prc_hpi_a')).toBe(0);
+    expect(hpiTier('index of house price changes', 'prc_hpi_1')).toBe(1);
+    expect(hpiTier('house price developments', 'prc_hpi_2')).toBe(2);
+    // Prefix match on a singularized word ("indexation") does not qualify for Tier 0 or Tier 1.
+    expect(hpiTier('house price indexation', 'prc_hpi_3')).toBe(2);
+
+    const polTier = searchTierOf(['eu', 'politics'], new Map([['politics', ['politic']]]));
+    expect(polTier('eu political parties', 'pol_1')).toBe(2);
+    expect(polTier('eu politic review', 'pol_2')).toBe(0);
+
+    const revTier = searchTierOf(
+      ['nace', 'rev.', '2', 'indexes'],
+      new Map([['indexes', ['indexe', 'index']]]),
+    );
+    expect(revTier('enterprises by nace rev.2 index', 'sbs_1')).toBe(0);
+  });
+});

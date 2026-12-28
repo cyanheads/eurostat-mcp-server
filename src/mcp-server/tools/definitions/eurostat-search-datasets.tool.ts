@@ -26,6 +26,46 @@ const UNMATCHED_WORDS_PARTIAL = `Only the first ${MAX_UNMATCHED_WORD_CHECKS} dis
 const MATCHED_THROUGH_VALUES =
   'No dataset label, theme breadcrumb, or code holds every word of the query, so these datasets were found by also matching the words they lack at the start of a word in the English labels of their dimension values. Each row\'s matchedValues names those values; a value\'s code filters its dimension in eurostat_query_dataset, as in filters `{"med_spec": ["PHARM"]}`.';
 
+/** Server-authored stale-catalogue notice suffix, left unescaped in the content[] blockquote. */
+const STALE_RESULTS_SUFFIX =
+  /The catalogue could not be refreshed, so these results come from the copy loaded at [^;]+; datasets Eurostat added or changed since then are not reflected\.$/;
+
+/** Singular-retry disclosure naming only the singular form(s) that actually matched. */
+function singularRetryNotice(query: string, matchedForms: readonly string[]): string {
+  const quoted = matchedForms.map((form) => `"${form}"`);
+  const forms =
+    quoted.length === 1 ? quoted[0] : `${quoted.slice(0, -1).join(', ')} or ${quoted.at(-1)}`;
+  return `No dataset matched "${query}" as typed; these match ${forms}.`;
+}
+
+/**
+ * Render `enrichment.notice` as a CommonMark-safe blockquote: `structuredContent.notice`
+ * stays raw, while any caller-derived prefix (the singular-retry notice and limit clamp)
+ * is escaped for inline Markdown without disturbing the server-authored trailing sentences.
+ */
+function renderNotice(notice: string): string {
+  const authored: string[] = [];
+  let rest = notice;
+  const peel = (match: string) => {
+    authored.unshift(match);
+    rest = rest.length === match.length ? '' : rest.slice(0, rest.length - match.length - 1);
+  };
+  const stale = STALE_RESULTS_SUFFIX.exec(rest);
+  if (stale && (stale.index === 0 || rest[stale.index - 1] === ' ')) peel(stale[0]);
+  if (rest === COMEXT_NOT_SEARCHED || rest.endsWith(` ${COMEXT_NOT_SEARCHED}`)) {
+    peel(COMEXT_NOT_SEARCHED);
+  }
+  if (rest === MATCHED_THROUGH_VALUES || rest.endsWith(` ${MATCHED_THROUGH_VALUES}`)) {
+    peel(MATCHED_THROUGH_VALUES);
+  }
+  const parts = rest ? [escapeMarkdownInline(rest), ...authored] : authored;
+  return parts
+    .join(' ')
+    .split(/\r\n|\r|\n/)
+    .map((line) => (line === '' ? '>' : `> ${line}`))
+    .join('\n');
+}
+
 /** The sentence a `no_match` hint closes with when dimension value labels were not searched. */
 const VALUES_NOT_SEARCHED: Record<ValuesNotSearched, string> = {
   index_unavailable:
@@ -129,7 +169,7 @@ export const createEurostatSearchDatasets = (clampLimits: boolean) =>
         .min(1)
         .regex(/\S/, 'Query must contain at least one non-whitespace search term.')
         .describe(
-          `Search words, at least one. Every word must match, in any order and ignoring case and accents, somewhere in the dataset label, theme breadcrumb or code. Spacing beside punctuation in the catalogue is ignored ("Rev.2" finds "Rev. 2"); a word keeps its own punctuation ("R&D", "DS-045409"). When no dataset holds every word, a query of up to ${MAX_VALUE_SEARCH_WORDS} distinct words is searched again, each word a dataset lacks also matching at the start of a word in the English label of one of its dimension values (time excluded); those rows carry matchedValues. When nothing matches, the error names the words to drop.`,
+          `Search words, at least one. Every word must match, in any order and ignoring case and accents, somewhere in the dataset label, theme breadcrumb or code. Spacing beside punctuation in the catalogue is ignored ("Rev.2" finds "Rev. 2"); a word keeps its own punctuation ("R&D", "DS-045409"). When no dataset holds every word, a query of up to ${MAX_VALUE_SEARCH_WORDS} distinct words is searched again, each word a dataset lacks also matching at the start of a word in the English label of one of its dimension values (time excluded); those rows carry matchedValues. If still unmatched, plural words retry once as whole-word singulars with a notice. When nothing matches, the error names the words to drop.`,
         ),
       limit: (clampLimits ? z.number().multipleOf(1).min(1) : z.number().int().min(1).max(100))
         .default(20)
@@ -234,8 +274,14 @@ export const createEurostatSearchDatasets = (clampLimits: boolean) =>
         .string()
         .optional()
         .describe(
-          'Says when results came through dimension value labels, and names any part of the catalogue missing from this answer and what to do about it.',
+          'Says when results came through singular-word retry or dimension value labels, and names any part of the catalogue missing from this answer and what to do about it.',
         ),
+    },
+
+    enrichmentTrailer: {
+      notice: {
+        render: renderNotice,
+      },
     },
 
     errors: [
@@ -301,6 +347,7 @@ export const createEurostatSearchDatasets = (clampLimits: boolean) =>
         undisseminatedCodes,
         comextListMissing,
         catalogueLoadedAt,
+        matchedSingularQueries,
         matchedThroughValues,
       } = found;
 
@@ -338,6 +385,9 @@ export const createEurostatSearchDatasets = (clampLimits: boolean) =>
       });
       // `notice` is last-wins, so every sentence is collected here and written once.
       const notices: string[] = pageLimit.notice ? [pageLimit.notice] : [];
+      if (matchedSingularQueries?.length) {
+        notices.push(singularRetryNotice(input.query, matchedSingularQueries));
+      }
       if (matchedThroughValues) notices.push(MATCHED_THROUGH_VALUES);
       if (comextListMissing) notices.push(COMEXT_NOT_SEARCHED);
       if (catalogueLoadedAt) {

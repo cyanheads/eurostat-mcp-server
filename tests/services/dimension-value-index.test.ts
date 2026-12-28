@@ -15,7 +15,12 @@ import {
   type DimensionValueIndex,
   fetchDimensionValueIndex,
 } from '@/services/eurostat-catalogue/dimension-value-index.js';
-import { foldSearchText, occursAtWordStart } from '@/services/eurostat-catalogue/search-text.js';
+import {
+  foldSearchText,
+  occursAsWholeWord,
+  occursAtWordStart,
+  singularsOf,
+} from '@/services/eurostat-catalogue/search-text.js';
 
 const FIXTURES = new URL('../fixtures/dimension-value-index/', import.meta.url);
 /** Real metabase lines for nine datasets, a few values each, `time` rows included. */
@@ -573,25 +578,358 @@ describe('word-start matching timing', () => {
     ['a long digit run', (n) => '1'.repeat(n), '11', FULL_SPAN],
   ];
 
-  it.each(shapes)('stays linear over %s', async (_name, make, word, sizes) => {
-    const texts = new Map(sizes.map((size) => [size, `x${make(size)}`]));
-    const batchOf = (size: number) => Math.max(1, Math.round(320_000 / size));
-    expect(occursAtWordStart(texts.get(sizes[0] as number) as string, word)).toBe(false);
-    expectLinear(
-      (size) =>
-        cpuMsPerCall(() => occursAtWordStart(texts.get(size) as string, word), batchOf(size)),
-      sizes,
-    );
-    expectLinear(
-      (size) => cpuMsPerCall(() => foldSearchText(texts.get(size) as string), batchOf(size)),
-      sizes,
-    );
-    const indexes = new Map<number, DimensionValueIndex>();
-    for (const size of sizes) indexes.set(size, await indexOfLabel(make(size)));
-    const folded = foldSearchText(word);
-    expectLinear(
-      (size) => cpuMsPerCall(() => indexes.get(size)?.labelsAtWordStart(folded), batchOf(size)),
-      sizes,
-    );
+  it.each(shapes)(
+    'stays linear over %s',
+    async (_name, make, word, sizes) => {
+      const texts = new Map(sizes.map((size) => [size, `x${make(size)}`]));
+      const batchOf = (size: number) => Math.max(1, Math.round(320_000 / size));
+      expect(occursAtWordStart(texts.get(sizes[0] as number) as string, word)).toBe(false);
+      expectLinear(
+        (size) =>
+          cpuMsPerCall(() => occursAtWordStart(texts.get(size) as string, word), batchOf(size)),
+        sizes,
+      );
+      expectLinear(
+        (size) => cpuMsPerCall(() => foldSearchText(texts.get(size) as string), batchOf(size)),
+        sizes,
+      );
+      const indexes = new Map<number, DimensionValueIndex>();
+      for (const size of sizes) indexes.set(size, await indexOfLabel(make(size)));
+      const folded = foldSearchText(word);
+      expectLinear(
+        (size) => cpuMsPerCall(() => indexes.get(size)?.labelsAtWordStart(folded), batchOf(size)),
+        sizes,
+      );
+    },
+    0,
+  );
+});
+
+describe('singularsOf (#128)', () => {
+  it.each<[string, string[]]>([
+    ['homicides', ['homicide']],
+    ['thefts', ['theft']],
+    ['deaths', ['death']],
+    ['rates', ['rate']],
+    ['seekers', ['seeker']],
+    ['strikes', ['strike']],
+    ['politics', ['politic']],
+    ['cafes', ['cafe']],
+    ['bankruptcies', ['bankruptcy']],
+    ['burglaries', ['burglary']],
+    ['robberies', ['robbery']],
+    ['vacancies', ['vacancy']],
+    ['rabies', ['raby']],
+    // Strict -es suffixes (-sses, -xes, -shes, -zzes) drop -es directly without bogus -e stems.
+    ['classes', ['class']],
+    ['glasses', ['glass']],
+    ['grasses', ['grass']],
+    ['messes', ['mess']],
+    ['indexes', ['index']],
+    ['taxes', ['tax']],
+    ['boxes', ['box']],
+    ['mixes', ['mix']],
+    ['annexes', ['annex']],
+    ['wishes', ['wish']],
+    ['fishes', ['fish']],
+    ['buzzes', ['buzz']],
+    // -ches keeps both -che and -ch singulars (niches -> niche, branches -> branch).
+    ['matches', ['matche', 'match']],
+    ['branches', ['branche', 'branch']],
+    ['niches', ['niche', 'nich']],
+    // Explicit single-s/z -es English nouns and double-z quizzes.
+    ['buses', ['bus']],
+    ['gases', ['gas']],
+    ['biogases', ['biogas']],
+    ['viruses', ['virus']],
+    ['statuses', ['status']],
+    ['censuses', ['census']],
+    ['bonuses', ['bonus']],
+    ['focuses', ['focus']],
+    ['campuses', ['campus']],
+    ['atlases', ['atlas']],
+    ['canvases', ['canvas']],
+    ['biases', ['bias']],
+    ['pluses', ['plus']],
+    ['surpluses', ['surplus']],
+    ['apparatuses', ['apparatus']],
+    ['sinuses', ['sinus']],
+    ['fetuses', ['fetus']],
+    ['geniuses', ['genius']],
+    ['nexuses', ['nexus']],
+    ['circuses', ['circus']],
+    ['octopuses', ['octopus']],
+    ['quizzes', ['quiz']],
+    ['pancreases', ['pancreas']],
+    ['pelvises', ['pelvis']],
+    ['uteruses', ['uterus']],
+    ['oesophaguses', ['oesophagus']],
+    ['bronchuses', ['bronchus']],
+    ['nucleuses', ['nucleus']],
+    ['citruses', ['citrus']],
+    ['lenses', ['lens']],
+    // Greek/Latin -ses -> -sis plurals; theses blocks the pronoun "these".
+    ['analyses', ['analysis', 'analyse']],
+    ['diagnoses', ['diagnosis', 'diagnose']],
+    ['theses', ['thesis']],
+    ['syntheses', ['synthese', 'synthesis']],
+    ['crises', ['crise', 'crisis']],
+    ['hypotheses', ['hypothese', 'hypothesis']],
+    ['emphases', ['emphase', 'emphasis']],
+    ['parentheses', ['parenthese', 'parenthesis']],
+    ['oases', ['oase', 'oasis']],
+    ['scleroses', ['sclerose', 'sclerosis']],
+    ['tuberculoses', ['tuberculose', 'tuberculosis']],
+    ['bases', ['base', 'basis']],
+    // Single-s/z -ses/-zes do NOT strip -es (blocking bas, los, sens, gaz, graz, siz, diseas).
+    ['diseases', ['disease', 'diseasis']],
+    ['loses', ['lose', 'losis']],
+    ['senses', ['sense', 'sensis']],
+    ['gazes', ['gaze']],
+    ['grazes', ['graze']],
+    ['sizes', ['size']],
+    // -oes -> -o for length >= 5, excluding -oe nouns (shoes, canoes, oboes).
+    ['cargoes', ['cargo']],
+    ['zeroes', ['zero']],
+    ['tomatoes', ['tomato']],
+    ['potatoes', ['potato']],
+    ['embargoes', ['embargo']],
+    ['vetoes', ['veto']],
+    ['heroes', ['hero']],
+    ['volcanoes', ['volcano']],
+    ['echoes', ['echo']],
+    ['mosquitoes', ['mosquito']],
+    ['shoes', ['shoe']],
+    ['horseshoes', ['horseshoe']],
+    ['canoes', ['canoe']],
+    ['oboes', ['oboe']],
+    // 4-letter -ses/-xes/-oes drop only s so minimum singular length stays 3 (blocking uses -> us, toes -> to).
+    ['uses', ['use']],
+    ['axes', ['axe']],
+    ['toes', ['toe']],
+    ['foes', ['foe']],
+    ['hoes', ['hoe']],
+    ['woes', ['woe']],
+  ])('singularizes eligible token "%s" to %j', (token, expected) => {
+    expect(singularsOf(token)).toEqual(expected);
   });
+
+  it.each([
+    '',
+    's',
+    'us',
+    'as',
+    'gas',
+    'bus',
+    'tax',
+    'class',
+    'gross',
+    'business',
+    'status',
+    'virus',
+    'surplus',
+    'analysis',
+    'crisis',
+    'basis',
+    'homicide',
+    'burglary',
+    'gdp',
+    'ds-045409',
+    'rev.2',
+    'r&d',
+    'gdp2s',
+    'a_b_s',
+    'straße',
+    'CAPS',
+    'cafés',
+  ])('returns no singular for ineligible token "%s"', (token) => {
+    expect(singularsOf(token)).toEqual([]);
+  });
+});
+
+describe('occursAsWholeWord (#128)', () => {
+  it('matches only when neither side is a Unicode letter or digit', () => {
+    expect(occursAsWholeWord('homicide', 'homicide')).toBe(true);
+    expect(occursAsWholeWord('intentional homicide offences', 'homicide')).toBe(true);
+    expect(occursAsWholeWord('death due to homicide, assault', 'homicide')).toBe(true);
+    expect(occursAsWholeWord('crim_homicide_a', 'homicide')).toBe(true);
+    expect(occursAsWholeWord('product(gdp)', 'gdp')).toBe(true);
+    expect(occursAsWholeWord('political politics', 'politic')).toBe(false);
+    expect(occursAsWholeWord('prehomicide', 'homicide')).toBe(false);
+    expect(occursAsWholeWord('homicide2', 'homicide')).toBe(false);
+    expect(occursAsWholeWord('2homicide', 'homicide')).toBe(false);
+    expect(occursAsWholeWord('caféhomicide', 'homicide')).toBe(false);
+    expect(occursAsWholeWord('homicideé', 'homicide')).toBe(false);
+    expect(occursAsWholeWord('any text', '')).toBe(false);
+  });
+
+  it('finds a later whole-word occurrence after earlier partial occurrences', () => {
+    expect(occursAsWholeWord('political politic', 'politic')).toBe(true);
+    expect(occursAsWholeWord('prehomicide homicide', 'homicide')).toBe(true);
+    expect(occursAsWholeWord('xa a a ', 'a a')).toBe(true);
+  });
+});
+
+describe('labelsAsWholeWord (#128)', () => {
+  it('matches labels only on whole-word boundaries, excluding prefixes and suffixes', async () => {
+    const index = await buildDimensionValueIndex(
+      streamOf(
+        [
+          'crim_gen\ticcs\tICCS0501',
+          'crim_gen\ticcs\tICCS0401',
+          'crim_gen\ticcs\tPOL1',
+          'crim_gen\ticcs\tPOL2',
+          'crim_gen\ticcs\tPHARM',
+          'crim_gen\ticcs\tESSEX',
+        ].join('\n'),
+      ),
+      streamOf(
+        [
+          '<m:Structure><s:Codelists><s:Codelist id="ICCS">',
+          '<s:Code id="ICCS0501"><c:Name xml:lang="en">Burglary</c:Name></s:Code>',
+          '<s:Code id="ICCS0401"><c:Name xml:lang="en">Robbery</c:Name></s:Code>',
+          '<s:Code id="POL1"><c:Name xml:lang="en">Political activity</c:Name></s:Code>',
+          '<s:Code id="POL2"><c:Name xml:lang="en">Political and politic action</c:Name></s:Code>',
+          '<s:Code id="PHARM"><c:Name xml:lang="en">Pharmacists</c:Name></s:Code>',
+          '<s:Code id="ESSEX"><c:Name xml:lang="en">Essex</c:Name></s:Code>',
+          '</s:Codelist></s:Codelists></m:Structure>',
+        ].join(''),
+      ),
+    );
+    const ds = index.datasetOf('crim_gen') as number;
+
+    const burglary = index.labelsAsWholeWord('burglary');
+    expect(burglary).toBeDefined();
+    expect(index.valuesMarked(ds, [burglary as Uint8Array]).map((v) => v.code)).toEqual([
+      'ICCS0501',
+    ]);
+
+    // Unlike labelsAtWordStart, a prefix ("pharmacist" in "Pharmacists") does not match.
+    expect(index.labelsAtWordStart('pharmacist')).toBeDefined();
+    expect(index.labelsAsWholeWord('pharmacist')).toBeUndefined();
+    expect(index.labelsAsWholeWord('sex')).toBeUndefined();
+    expect(index.labelsAsWholeWord('')).toBeUndefined();
+
+    // Skips POL1 ("Political") and still marks POL2 where "politic" appears as a whole word.
+    const politic = index.labelsAsWholeWord('politic');
+    expect(politic).toBeDefined();
+    expect(index.valuesMarked(ds, [politic as Uint8Array]).map((v) => v.code)).toEqual(['POL2']);
+  });
+
+  it('finds a whole word at the start of the next label right after a mismatch run', async () => {
+    const index = await buildDimensionValueIndex(
+      streamOf('ds\tdim\tA\nds\tdim\tB\n'),
+      streamOf(
+        '<m:Structure><s:Codelists><s:Codelist id="DIM"><s:Code id="A"><c:Name xml:lang="en">Political</c:Name></s:Code><s:Code id="B"><c:Name xml:lang="en">Politic</c:Name></s:Code></s:Codelist></s:Codelists></m:Structure>',
+      ),
+    );
+    const ds = index.datasetOf('ds') as number;
+    const flags = index.labelsAsWholeWord('politic');
+    expect(flags).toBeDefined();
+    expect(index.valuesMarked(ds, [flags as Uint8Array]).map((v) => v.code)).toEqual(['B']);
+  });
+});
+
+/**
+ * Whole-word matching timing: grows scanned text by doubling over paired baseline checks
+ * so P/E-core scheduling cannot skew the ratio, verifying linear thread CPU on both
+ * `occursAsWholeWord` and `DimensionValueIndex.labelsAsWholeWord`.
+ */
+describe('whole-word matching timing (#128)', () => {
+  function cpuMsPerCall(run: () => unknown, batch: number): number {
+    let best = Number.POSITIVE_INFINITY;
+    for (let measurement = 0; measurement < 5; measurement++) {
+      const before = process.threadCpuUsage();
+      for (let call = 0; call < batch; call++) run();
+      const { user, system } = process.threadCpuUsage(before);
+      best = Math.min(best, (user + system) / 1000 / batch);
+    }
+    return best;
+  }
+
+  function expectPairedLinear(timeAt: (size: number) => number, sizes: readonly number[]): void {
+    const first = sizes[0] as number;
+    for (const size of sizes.slice(1)) {
+      let bestRatio = Number.POSITIVE_INFINITY;
+      let bestMs = Number.POSITIVE_INFINITY;
+      for (let pair = 0; pair < 3; pair++) {
+        const base = Math.max(timeAt(first), 0.001);
+        const ms = timeAt(size);
+        bestMs = Math.min(bestMs, ms);
+        bestRatio = Math.min(bestRatio, ms / base);
+      }
+      expect(bestMs, `${size} characters`).toBeLessThan(50);
+      expect(bestRatio, `${size} characters`).toBeLessThan(4 * (size / first));
+    }
+  }
+
+  async function indexOfLabel(text: string): Promise<DimensionValueIndex> {
+    return buildDimensionValueIndex(
+      streamOf('ds\tdim\tCODE\n'),
+      streamOf(
+        `<m:Structure><s:Codelists><s:Codelist id="DIM"><s:Code id="CODE"><c:Name xml:lang="en">x${text}y</c:Name></s:Code></s:Codelist></s:Codelists></m:Structure>`,
+      ),
+    );
+  }
+
+  const BELOW_SLOW_MODE = [5_000, 10_000, 20_000, 40_000, 80_000];
+  const FULL_SPAN = [5_000, 10_000, 20_000, 40_000, 80_000, 160_000, 320_000];
+  const shapes: Array<[string, (n: number) => string, (n: number) => string, readonly number[]]> = [
+    [
+      'a section mark, a digit, a blank and a letter',
+      (n) => `${'§1 x'.repeat(n / 4)}\ny`,
+      () => ' x',
+      BELOW_SLOW_MODE,
+    ],
+    ['blanks and line breaks', (n) => '  \r\n'.repeat(n / 4), () => ' \r\n x', BELOW_SLOW_MODE],
+    ['a long digit run', (n) => '1'.repeat(n), () => '11', FULL_SPAN],
+    [
+      'a long letter run with overlapping prefix',
+      (n) => 'a'.repeat(n),
+      (n) => 'a'.repeat(n / 2),
+      FULL_SPAN,
+    ],
+  ];
+
+  it.each(shapes)(
+    'stays linear over %s',
+    async (_name, makeText, makeWord, sizes) => {
+      const texts = new Map(sizes.map((size) => [size, `x${makeText(size)}y`]));
+      const words = new Map(sizes.map((size) => [size, makeWord(size)]));
+      const foldedWords = new Map(
+        sizes.map((size) => [size, foldSearchText(words.get(size) as string)]),
+      );
+      const batchOf = (size: number) => Math.max(1, Math.round(320_000 / size));
+      expect(
+        occursAsWholeWord(
+          texts.get(sizes[0] as number) as string,
+          words.get(sizes[0] as number) as string,
+        ),
+      ).toBe(false);
+      expectPairedLinear(
+        (size) =>
+          cpuMsPerCall(
+            () => occursAsWholeWord(texts.get(size) as string, words.get(size) as string),
+            batchOf(size),
+          ),
+        sizes,
+      );
+      const indexes = new Map<number, DimensionValueIndex>();
+      for (const size of sizes) indexes.set(size, await indexOfLabel(makeText(size)));
+      expect(
+        indexes
+          .get(sizes[0] as number)
+          ?.labelsAsWholeWord(foldedWords.get(sizes[0] as number) as string),
+      ).toBeUndefined();
+      expectPairedLinear(
+        (size) =>
+          cpuMsPerCall(
+            () => indexes.get(size)?.labelsAsWholeWord(foldedWords.get(size) as string),
+            batchOf(size),
+          ),
+        sizes,
+      );
+    },
+    0,
+  );
 });

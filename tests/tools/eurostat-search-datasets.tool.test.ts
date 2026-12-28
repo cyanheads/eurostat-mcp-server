@@ -1087,3 +1087,221 @@ describe('eurostatSearchDatasets — dimension value labels (#103)', () => {
     expect(textOf(allDead)).toContain(`Recovery: ${allDeadHint}`);
   });
 });
+
+/** Singular-retry notices, escaping, and real-service wiring on both surfaces (#128). */
+describe('eurostatSearchDatasets — singular retry (#128)', () => {
+  type Found = Record<string, unknown>;
+  type Result = Awaited<ReturnType<typeof runToolContract>>;
+  const serve = (found: Found) =>
+    vi.mocked(getEurostatCatalogueService).mockReturnValue({
+      search: vi.fn().mockResolvedValue(found),
+    } as never);
+  const run = (query: string, extra: Record<string, unknown> = {}) =>
+    runToolContract(eurostatSearchDatasets, { query, ...extra });
+  const textOf = (result: Result) =>
+    result.content.map((block) => ('text' in block ? block.text : '')).join('\n');
+  const errorOf = (result: Result) =>
+    (
+      result.structuredContent as {
+        error: { message: string; data: { recovery: { hint: string } } };
+      }
+    ).error;
+
+  const THROUGH_VALUES =
+    'No dataset label, theme breadcrumb, or code holds every word of the query, so these datasets were found by also matching the words they lack at the start of a word in the English labels of their dimension values. Each row\'s matchedValues names those values; a value\'s code filters its dimension in eurostat_query_dataset, as in filters `{"med_spec": ["PHARM"]}`.';
+  const COMEXT_UNSEARCHED =
+    'The Comext dataflow list could not be loaded, so the DS-* collections (detailed trade and PRODCOM) were not searched; the merge is retried about once a minute. eurostat_get_dataset_info reads a DS-* code directly.';
+  const INDEX_UNAVAILABLE =
+    'Dimension value labels were not searched because their index has not loaded yet; it loads in the background, so the same search may later find datasets through them.';
+
+  it('emits the singular-retry notice on structuredContent and content[] for single and dual matched forms', async () => {
+    serve({
+      datasets: mockDatasets,
+      totalMatches: 2,
+      matchedSingularQueries: ['homicide'],
+    });
+    const single = await run('homicides');
+    const singleNotice = 'No dataset matched "homicides" as typed; these match "homicide".';
+    expect((single.structuredContent as Record<string, unknown>).notice).toBe(singleNotice);
+    expect(textOf(single)).toContain(`> ${singleNotice}`);
+
+    serve({
+      datasets: mockDatasets,
+      totalMatches: 2,
+      matchedSingularQueries: ['base', 'basis'],
+    });
+    const dual = await run('bases');
+    const dualNotice = 'No dataset matched "bases" as typed; these match "base" or "basis".';
+    expect((dual.structuredContent as Record<string, unknown>).notice).toBe(dualNotice);
+    expect(textOf(dual)).toContain(`> ${dualNotice}`);
+  });
+
+  it('composes limit clamp, singular notice, value-match notice, Comext, and stale disclosures in order', async () => {
+    const loadedAt = '2026-10-14T23:35:00.000Z';
+    serve({
+      datasets: [
+        {
+          code: 'crim_gen',
+          label: 'Crime by offence category',
+          type: 'dataset' as const,
+          themePath: ['Crime'],
+          matchedValues: [{ dimension: 'iccs', code: 'ICCS0501', label: 'Burglary' }],
+        },
+      ],
+      totalMatches: 1,
+      matchedThroughValues: true,
+      matchedSingularQueries: ['burglary'],
+      comextListMissing: true,
+      catalogueLoadedAt: loadedAt,
+    });
+    const result = await run('burglaries', { limit: 1000 });
+    const notice = (result.structuredContent as Record<string, unknown>).notice as string;
+    expect(notice).toBe(
+      `limit requested 1000; applied 100, the supported maximum. No dataset matched "burglaries" as typed; these match "burglary". ${THROUGH_VALUES} ${COMEXT_UNSEARCHED} The catalogue could not be refreshed, so these results come from the copy loaded at ${loadedAt}; datasets Eurostat added or changed since then are not reflected.`,
+    );
+    expect(textOf(result)).toContain(`> ${notice}`);
+  });
+
+  it('keeps structuredContent.notice raw while escaping Markdown-active caller text in content[]', async () => {
+    serve({
+      datasets: mockDatasets,
+      totalMatches: 2,
+      matchedThroughValues: true,
+      matchedSingularQueries: ['foo *bar* index'],
+      comextListMissing: true,
+    });
+    const result = await run('foo *bar* indexes');
+    const rawPrefix =
+      'No dataset matched "foo *bar* indexes" as typed; these match "foo *bar* index".';
+    const structured = result.structuredContent as Record<string, unknown>;
+    expect(structured.notice).toBe(`${rawPrefix} ${THROUGH_VALUES} ${COMEXT_UNSEARCHED}`);
+    const rendered = textOf(result);
+    expect(rendered).toContain(escapeMarkdownInline(rawPrefix));
+    expect(rendered).not.toContain(rawPrefix);
+    // Authored Markdown in the trailing disclosures stays intact.
+    expect(rendered).toContain('`{"med_spec": ["PHARM"]}`');
+    expect(rendered).toContain(COMEXT_UNSEARCHED);
+  });
+
+  it('wires singular catalogue, value-label retry, pagination, and no_match through the real service', async () => {
+    const service = new EurostatCatalogueService({} as never, {} as never);
+    const internals = service as unknown as {
+      buildCache(entries: unknown, flows: unknown[], loadedAt: Date): unknown;
+      cache: unknown;
+      parseToc(text: string): unknown;
+      valueIndex: unknown;
+    };
+    const row = (title: string, code: string, type: string) =>
+      [`"${title}"`, `"${code}"`, `"${type}"`, '""', '""', '""', '""'].join('\t');
+    internals.cache = internals.buildCache(
+      internals.parseToc(
+        [
+          '"title"\t"code"\t"type"\t"last update of data"\t"last table structure change"\t"data start"\t"data end"\t"values"',
+          row('Database by themes', 'data', 'folder'),
+          row('    House price index', 'hpi', 'folder'),
+          row('        HICP - household equipment', 'teicp050', 'table'),
+          row('        House price index - annual data', 'prc_hpi_a', 'dataset'),
+          row('        House price index - quarterly data', 'prc_hpi_q', 'dataset'),
+          row('    Crime', 'crim', 'folder'),
+          row('        Recorded offences by offence category', 'crim_gen_reg', 'dataset'),
+          row('        Health sport participation', 'hlth_sport_cat', 'dataset'),
+          row('        Asylum applications', 'migr_asyapp', 'dataset'),
+        ].join('\n'),
+      ),
+      [],
+      new Date(),
+    );
+    async function* oneChunk(text: string): AsyncGenerator<string> {
+      yield text;
+    }
+    const index = await buildDimensionValueIndex(
+      oneChunk(
+        [
+          'crim_gen_reg\ticcs\tICCS0501',
+          'crim_gen_reg\tact\tSPORTS',
+          'hlth_sport_cat\tact\tSPORTS',
+        ].join('\n'),
+      ),
+      oneChunk(
+        '<?xml version="1.0" encoding="UTF-8"?><m:Structure><m:Structures><s:Codelists><s:Codelist id="ICCS"><s:Code id="ICCS0501"><c:Name xml:lang="en">Burglary</c:Name></s:Code></s:Codelist><s:Codelist id="ACT"><s:Code id="SPORTS"><c:Name xml:lang="en">Sports activities</c:Name></s:Code></s:Codelist></s:Codelists></m:Structures></m:Structure>',
+      ),
+    );
+    internals.valueIndex = { failures: 0, retryAt: 0, index };
+    vi.mocked(getEurostatCatalogueService).mockReturnValue(service);
+
+    // Catalogue singular retry + Tier 0 ordering + page 2 preserves notice.
+    const hpiP1 = await run('house price indexes', { limit: 2 });
+    expect(hpiP1.isError).toBeFalsy();
+    const hpiNotice =
+      'No dataset matched "house price indexes" as typed; these match "house price index".';
+    const hpiS1 = hpiP1.structuredContent as {
+      datasets: Array<{ code: string }>;
+      nextCursor: string;
+      notice: string;
+      totalMatches: number;
+    };
+    expect(hpiS1.datasets.map((d) => d.code)).toEqual(['prc_hpi_a', 'prc_hpi_q']);
+    expect(hpiS1.totalMatches).toBe(3);
+    expect(hpiS1.notice).toBe(hpiNotice);
+    expect(textOf(hpiP1)).toContain(hpiNotice);
+    expect(textOf(hpiP1)).not.toMatch(/\bindexe\b/);
+
+    const hpiP2 = await run('house price indexes', { cursor: hpiS1.nextCursor });
+    expect(
+      hpiP2.structuredContent as { datasets: Array<{ code: string }>; notice: string },
+    ).toMatchObject({
+      datasets: [{ code: 'teicp050' }],
+      notice: hpiNotice,
+    });
+    expect(textOf(hpiP2)).toContain(hpiNotice);
+
+    // Multi-line query with heading syntax stays raw in structuredContent and safely escaped in content[].
+    serve({
+      datasets: mockDatasets,
+      totalMatches: 1,
+      matchedSingularQueries: ['homicide heading'],
+    });
+    const multiline = await run('homicides\n# heading');
+    const rawMulti =
+      'No dataset matched "homicides\n# heading" as typed; these match "homicide heading".';
+    expect((multiline.structuredContent as Record<string, unknown>).notice).toBe(rawMulti);
+    expect(textOf(multiline)).toContain(
+      '> No dataset matched "homicides\\\n> \\# heading" as typed; these match "homicide heading".',
+    );
+    vi.mocked(getEurostatCatalogueService).mockReturnValue(service);
+
+    // Value-label singular retry.
+    const burg = await run('burglaries');
+    expect(burg.structuredContent).toMatchObject({
+      totalMatches: 1,
+      notice: `No dataset matched "burglaries" as typed; these match "burglary". ${THROUGH_VALUES}`,
+      datasets: [
+        {
+          code: 'crim_gen_reg',
+          matchedValues: [{ dimension: 'iccs', code: 'ICCS0501', label: 'Burglary' }],
+        },
+      ],
+    });
+    expect(textOf(burg)).toContain('**Matched values:** `iccs=ICCS0501` Burglary');
+
+    // Baseline typed value match keeps typed rows and emits no singular notice.
+    const sports = await run('sports');
+    expect(sports.structuredContent).toMatchObject({
+      totalMatches: 2,
+      notice: THROUGH_VALUES,
+    });
+    expect((sports.structuredContent as { notice: string }).notice).not.toContain('as typed');
+
+    // Failed singular retry preserves typed no_match hint.
+    const asylum = await run('asylum seekers');
+    expect(errorOf(asylum).data.recovery.hint).toBe(
+      'Without "seekers": 1 match. Search again without one of those words to see its matches.',
+    );
+
+    // While value index is loading, value-only plural keeps INDEX_UNAVAILABLE sentence.
+    internals.valueIndex = { failures: 0, retryAt: 0, loading: new Promise(() => {}) };
+    const burgLoading = await run('burglaries');
+    expect(errorOf(burgLoading).data.recovery.hint).toContain(INDEX_UNAVAILABLE);
+    expect(textOf(burgLoading)).toContain(INDEX_UNAVAILABLE);
+  });
+});

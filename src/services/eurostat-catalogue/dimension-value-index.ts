@@ -9,7 +9,7 @@
 import { fetchWithTimeout, type RequestContext } from '@cyanheads/mcp-ts-core/utils';
 import { getServerConfig } from '@/config/server-config.js';
 import { decodeXmlEntities } from '../xml-entities.js';
-import { continuesWord, foldSearchText } from './search-text.js';
+import { advancePastWordRun, continuesWord, foldSearchText, isWordCharAt } from './search-text.js';
 import type { MatchedValue } from './types.js';
 
 /** The period dimension, listed for every dataset; its codes are dates, not vocabulary. */
@@ -106,6 +106,31 @@ export class DimensionValueIndex {
     while (at !== -1) {
       if (continuesWord(searchText, at)) {
         at = searchText.indexOf(word, at + 1);
+        continue;
+      }
+      const label = this.labelAt(at);
+      flags ??= new Uint8Array(searchStart.length - 1);
+      flags[label] = 1;
+      at = searchText.indexOf(word, searchStart[label + 1]);
+    }
+    return flags;
+  }
+
+  /**
+   * Flags, per label id, whether a folded `word` occurs in the label with no letter or digit
+   * right before or after it; undefined when no label carries it. One scan of the joined
+   * labels; past a label's first match the scan resumes at the next label, and on a boundary
+   * miss inside a word run it skips past that run in linear time.
+   */
+  labelsAsWholeWord(word: string): Uint8Array | undefined {
+    if (!word) return undefined;
+    const { searchStart, searchText } = this.parts;
+    const firstIsWord = isWordCharAt(word, 0);
+    let flags: Uint8Array | undefined;
+    let at = searchText.indexOf(word);
+    while (at !== -1) {
+      if (continuesWord(searchText, at) || isWordCharAt(searchText, at + word.length)) {
+        at = searchText.indexOf(word, advancePastWordRun(searchText, at, firstIsWord));
         continue;
       }
       const label = this.labelAt(at);
