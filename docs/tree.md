@@ -1,6 +1,6 @@
 # eurostat-mcp-server - Directory Structure
 
-Generated on: 2026-12-25 09:10:49
+Generated on: 2026-12-28 21:39:52
 
 ```text
 eurostat-mcp-server/
@@ -27,6 +27,7 @@ eurostat-mcp-server/
 │   ├── 0.1.x/
 │   ├── 0.10.x/
 │   ├── 0.11.x/
+│   ├── 0.12.x/
 │   ├── 0.2.x/
 │   ├── 0.3.x/
 │   ├── 0.4.x/
@@ -143,7 +144,6 @@ eurostat-mcp-server/
 │   ├── lint-mcp.ts
 │   ├── lint-packaging.ts
 │   ├── list-skills.ts
-│   ├── prune-musl-packages.ts
 │   ├── release-github.ts
 │   └── tree.ts
 ├── skills/
@@ -169,6 +169,7 @@ eurostat-mcp-server/
 │   │       │   ├── eurostat-download-dataset.tool.ts
 │   │       │   ├── eurostat-get-dataset-info.tool.ts
 │   │       │   ├── eurostat-get-dimension-values.tool.ts
+│   │       │   ├── eurostat-list-releases.tool.ts
 │   │       │   ├── eurostat-query-dataset.tool.ts
 │   │       │   └── eurostat-search-datasets.tool.ts
 │   │       ├── clamp-read-limit.ts
@@ -179,6 +180,9 @@ eurostat-mcp-server/
 │   ├── services/
 │   │   ├── eurostat-bulk/
 │   │   │   ├── eurostat-bulk-service.ts
+│   │   │   └── types.ts
+│   │   ├── eurostat-calendar/
+│   │   │   ├── eurostat-calendar-service.ts
 │   │   │   └── types.ts
 │   │   ├── eurostat-catalogue/
 │   │   │   ├── dimension-value-index.ts
@@ -235,10 +239,14 @@ eurostat-mcp-server/
 │   │   │   └── metabase-excerpt.tsv
 │   │   ├── dimension-values/
 │   │   │   ├── avia-par-de-airp-pr.json
+│   │   │   ├── bop-euins6-a-constraint.xml
+│   │   │   ├── bop-euins6-a-dataflow.xml
 │   │   │   ├── classification-levels.ts
 │   │   │   ├── demo-r-pjangrp3-geo-nuts3.json
 │   │   │   ├── ds-045409-product-2204-excerpt.json
 │   │   │   ├── ds-045409-product-excerpt.json
+│   │   │   ├── env-air-no2-constraint.xml
+│   │   │   ├── env-air-no2-dataflow.xml
 │   │   │   ├── geo-codes-unmapped-level.xml
 │   │   │   ├── geo-unmapped-levels.ts
 │   │   │   ├── hlth-cd-apr-constraint.xml
@@ -248,10 +256,17 @@ eurostat-mcp-server/
 │   │   │   ├── nama-10-gdp-na-item.json
 │   │   │   ├── nama-10r-2gdp-constraint.xml
 │   │   │   ├── nama-10r-2gdp-dataflow.xml
+│   │   │   ├── prc-colc-rents-constraint.xml
+│   │   │   ├── prc-colc-rents-dataflow.xml
+│   │   │   ├── prc-hicp-ctr-constraint.xml
+│   │   │   ├── prc-hicp-ctr-dataflow.xml
 │   │   │   ├── prc-hicp-manr-coicop.json
 │   │   │   ├── sbs-ovw-act-nace-r2.json
 │   │   │   ├── tgs00010-constraint.xml
 │   │   │   └── tgs00010-dataflow.xml
+│   │   ├── calendar-2027-01.json
+│   │   ├── calendar-edge-cases.json
+│   │   ├── cei-gsr020-rawmat-gr.json
 │   │   ├── demo-r-mwk-ts-de-2022-to-2023.json
 │   │   ├── demo-r-mwk-ts-de-2022-to-2023.tsv
 │   │   ├── ds-045409-queue-ticket.xml
@@ -260,6 +275,18 @@ eurostat-mcp-server/
 │   │   ├── ert-bil-eur-d-usd-no-period.json
 │   │   ├── eurostat-sdmx-descriptions.ts
 │   │   ├── eurostat-sdmx-metadata.ts
+│   │   ├── hicp-ds-045409-en.json
+│   │   ├── hicp-fp-en.json
+│   │   ├── hicp-fpd-en.json
+│   │   ├── hicp-inw-en.json
+│   │   ├── hicp-manr-2025-10.tsv
+│   │   ├── hicp-manr-2026-en.json
+│   │   ├── hicp-manr-2026-fr.json
+│   │   ├── hicp-manr-bare-noresults.json
+│   │   ├── hicp-manr-de.json
+│   │   ├── hicp-manr-en.json
+│   │   ├── hicp-manr-fr.json
+│   │   ├── hicp-minr-en.json
 │   │   ├── hlth-cd-apr-f-dot-i-prvt.json
 │   │   ├── hlth-cd-apr-fi-prev.json
 │   │   ├── hlth-cd-apr-xx-prvt.json
@@ -294,9 +321,17 @@ eurostat-mcp-server/
 │   │   ├── no-results-reply.json
 │   │   ├── nrg-pc-204-de-2022-01-to-2023.json
 │   │   ├── nrg-pc-204-de-2022-06-to-2023.json
+│   │   ├── status-ds-045409.xml
+│   │   ├── status-prc-hicp-fp.xml
+│   │   ├── status-prc-hicp-fpd.xml
+│   │   ├── status-prc-hicp-inw.xml
+│   │   ├── status-prc-hicp-manr.xml
+│   │   ├── status-prc-hicp-minr.xml
 │   │   ├── sts-inpr-m-ie-confidential.json
 │   │   ├── sts-inpr-m-ie-empty.json
 │   │   ├── toc-2026-10-14-excerpt.tsv
+│   │   ├── tps00001-datastructure.xml
+│   │   ├── tps00001-el-de.tsv
 │   │   ├── une-rt-m-geo-de-lower-last1.json
 │   │   ├── une-rt-m-geo-de-lower-last3.json
 │   │   ├── une-rt-m-geo-de-xx-age-zzz-since-2026-01.json
@@ -321,6 +356,7 @@ eurostat-mcp-server/
 │   │   ├── canvas-accessor.test.ts
 │   │   ├── dimension-value-index.test.ts
 │   │   ├── eurostat-bulk-service.test.ts
+│   │   ├── eurostat-calendar-service.test.ts
 │   │   ├── eurostat-catalogue-service.test.ts
 │   │   ├── eurostat-comext-bulk.test.ts
 │   │   ├── eurostat-comext-catalogue.test.ts
@@ -328,6 +364,7 @@ eurostat-mcp-server/
 │   │   ├── eurostat-data-service.test.ts
 │   │   ├── eurostat-filters.test.ts
 │   │   ├── eurostat-hosts.test.ts
+│   │   ├── eurostat-outage.test.ts
 │   │   ├── eurostat-periods.test.ts
 │   │   └── eurostat-sdmx-metadata.test.ts
 │   └── tools/
@@ -340,6 +377,7 @@ eurostat-mcp-server/
 │       ├── eurostat-get-dataset-info.tool.test.ts
 │       ├── eurostat-get-dimension-values.tool.test.ts
 │       ├── eurostat-input-normalization.test.ts
+│       ├── eurostat-list-releases.tool.test.ts
 │       ├── eurostat-query-dataset.tool.test.ts
 │       ├── eurostat-search-datasets.tool.test.ts
 │       ├── narrowing-advice.test.ts
