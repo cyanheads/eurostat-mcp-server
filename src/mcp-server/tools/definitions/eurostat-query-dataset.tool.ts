@@ -26,6 +26,10 @@ import {
   newTableName,
 } from '@/services/canvas-accessor.js';
 import {
+  earlierRegionsOverlapNotice,
+  formatEarlierRegionsLine,
+} from '@/services/eurostat-data/earlier-regions.js';
+import {
   getEurostatDataService,
   observationRowSchema,
   TIME_DIMENSION_KEYS,
@@ -61,6 +65,9 @@ const PREVIEW_MAX = 500;
  * Daily indexes can contain thousands of positions; each disclosure keeps the full count.
  */
 const MATCHED_PERIODS_LISTED = 24;
+
+/** Legend emitted once before rows when at least one `label === code` suffix is omitted. */
+const SELF_LABEL_LEGEND = 'A code with no label on its row or in a list above is its own label.';
 
 /** Selects the advertised limit policy before registration. */
 export const createEurostatQueryDataset = (clampLimits: boolean) =>
@@ -192,13 +199,13 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
         .string()
         .optional()
         .describe(
-          'Canvas holding the staged table; pass it as canvas_id to the dataframe tools or a later staging call. Omitted when nothing was staged.',
+          'Canvas holding the staged table; pass as canvas_id to dataframe tools or later staging; omitted if unstaged.',
         ),
       tableName: z
         .string()
         .optional()
         .describe(
-          'Canvas table holding every matched observation, with flat dimension, label and obs_* columns. Call eurostat_dataframe_describe with canvasId for its columns first, then eurostat_dataframe_query. Omitted when nothing was staged.',
+          'Canvas table of all matched observations (flat dimension, label and obs_* columns). Call eurostat_dataframe_describe with canvasId first, then eurostat_dataframe_query. Omitted if unstaged.',
         ),
       stagedRowCount: z
         .number()
@@ -224,12 +231,25 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
       missingObsCount: z
         .number()
         .describe(
-          'Matched observations with no numeric value, over the whole match: cells published without a number, carrying a flag, a confidentiality marker or text. A wholly confidential slice makes this equal obsCount without the data being absent. A period with no cell at all counts in absentCellCount instead.',
+          'Matched observations with no numeric value over the whole match (flagged, confidential, or text cells). A wholly confidential slice equals obsCount without data being absent; periods with no cell count in absentCellCount.',
         ),
       absentCellCount: z
         .number()
         .describe(
-          "Periods the matched series lack: for each series (one combination of the non-time dimensions) with a cell in the match, the periods of a frequency it carries where Eurostat publishes no cell for it. Only periods from that frequency's first to its latest period with a cell in any series count; one before or after that span is named in the notice instead. A series lacks no period of a frequency it does not carry (an annual series lacks no months). Absent cells are not observations: obsCount, missingObsCount, observations and staged rows leave them out.",
+          "Periods matched series lack: for each series with a cell, periods of a frequency it carries with no Eurostat cell, inside that frequency's first-to-latest populated span (outside-span periods appear in notice). Series lack no periods of frequencies they do not carry. Not observations: obsCount, missingObsCount, observations and staged rows omit them.",
+        ),
+      earlierRegions: z
+        .array(
+          z
+            .object({
+              version: z.string().describe('Earlier version, e.g. NUTS 2021.'),
+              codes: z.array(z.string()).describe('Observed geo codes of this version.'),
+            })
+            .describe('Earlier-version group.'),
+        )
+        .optional()
+        .describe(
+          'Observed geo codes from earlier NUTS or statistical region versions, by version; omitted when none or no geo dimension.',
         ),
       unmatchedValues: z
         .record(z.string(), z.array(z.string()))
@@ -262,7 +282,7 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
         .string()
         .optional()
         .describe(
-          "Disclosures, when any apply: replacement dataset or unchecked status, geographic aliases used, a period a bound excludes, unmatchedValues, emptyValues (up to 24 named), last_n_periods positions with no cell (the newest 24 named), periods before or after a frequency's span and absent cells (see absentCellCount), the inline preview, and staging, with the eurostat_dataframe_describe then eurostat_dataframe_query sequence.",
+          "Disclosures, when any apply: replacement dataset or unchecked status, geographic aliases used, a period a bound excludes, unmatchedValues, emptyValues (up to 24 named), last_n_periods positions with no cell (the newest 24 named), periods before or after a frequency's span and absent cells (see absentCellCount), earlier NUTS region overlap, d-flag pointer to eurostat_get_methodology, the inline preview, and staging, with the eurostat_dataframe_describe then eurostat_dataframe_query sequence.",
         ),
     },
 
@@ -576,9 +596,11 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
       const {
         absentSeries,
         appliedFilters,
+        hasDefinitionDiffersFlag,
         lastUpdated: queryLastUpdated,
         latestWithCell,
         outsideSpans,
+        overlappingEarlierRegions,
         periodCuts,
         replacedBy: queryReplacedBy,
         rows,
@@ -622,9 +644,10 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
         };
       }
 
-      // For lang="EN" the JSON-stat response already carries both updated and the English
-      // description (0 extra requests). For FR/DE the description is translated, so resolve
-      // replacement status from the cached/lightweight dataflow record while keeping `updated`.
+      // For lang="EN" the JSON-stat response already carries UPDATE_DATA (or updated fallback)
+      // and the English description (0 extra requests). For FR/DE the description is translated,
+      // so resolve replacement status from the cached/lightweight dataflow record while keeping
+      // the query's lastUpdated (falling back to status.lastUpdated only when absent).
       const status =
         input.lang !== 'EN' ? await svc.getDatasetStatus(input.dataset_code, ctx) : undefined;
       const lastUpdated = queryLastUpdated ?? (status?.checked ? status.lastUpdated : undefined);
@@ -688,6 +711,14 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
         );
       }
       if (result.emptyValues) notices.push(emptyValuesNotice(result.emptyValues));
+      if (overlappingEarlierRegions?.length) {
+        notices.push(earlierRegionsOverlapNotice(overlappingEarlierRegions));
+      }
+      if (hasDefinitionDiffersFlag) {
+        notices.push(
+          `One or more observations carry a "d" (definition differs) flag — call eurostat_get_methodology with dataset_code: "${escapeMarkdownInline(input.dataset_code)}" to inspect methodology notes.`,
+        );
+      }
       if (result.obsCount > result.observations.length) {
         // This dataset's own dimensions: a DS-* flow has no geo, unit, or na_item to name.
         const filterOn = `dimension filters (${result.dimensionsUsed.filter((dim) => dim !== 'time').join(', ')})`;
@@ -737,6 +768,9 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
           `**Values with no cell:** ${formatValues(result.emptyValues, escapeMarkdownInline)} — in the dataset but with no value or flag in this match, so the rows cover only the other values`,
         );
       }
+      if (result.earlierRegions?.length) {
+        lines.push(formatEarlierRegionsLine(result.earlierRegions));
+      }
       if (result.obsCount > result.observations.length) {
         lines.push(
           `**Inline preview:** first ${result.observations.length} of ${result.obsCount} matched rows — preview_limit changes only this prefix; filters and period controls reduce the match itself`,
@@ -747,30 +781,7 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
           `**Staged:** table \`${result.tableName}\` on canvas \`${result.canvasId}\` (stagedRowCount ${result.stagedRowCount}) — inspect it with eurostat_dataframe_describe first, then query it with eurostat_dataframe_query`,
         );
       }
-      const cell = (obs: (typeof result.observations)[number], dim: string) => {
-        // dimensions is typed as {} from passthrough() — cast to the runtime shape for rendering
-        const value = (
-          obs.dimensions as Record<string, { code: string; label: string } | undefined>
-        )[dim];
-        return value && `${dim}=${value.code} (${value.label})`;
-      };
-      const { header, hoisted } = hoistDimensions(result.observations, result.dimensionsUsed, cell);
-      if (header) lines.push(header);
-      lines.push('');
-
-      // Render every observation so content[] carries the same rows as structuredContent —
-      // both surfaces are already bounded by the row cap the decoder applies.
-      const varying = result.dimensionsUsed.filter((dim) => !hoisted.has(dim));
-      for (const obs of result.observations) {
-        const dimParts = varying.map((dim) => cell(obs, dim) ?? `${dim}=? (?)`);
-        const val = obs.value != null ? String(obs.value) : 'N/A';
-        const textPart = obs.valueText ? ` [valueText "${obs.valueText}"]` : '';
-        const statusPart = obs.status ? ` [${obs.status.code}: ${obs.status.label}]` : '';
-        const confPart = obs.confStatus
-          ? ` [CONF_STATUS ${obs.confStatus.code}: ${obs.confStatus.label}]`
-          : '';
-        lines.push(`${dimParts.join(' | ')} → ${val}${textPart}${statusPart}${confPart}`);
-      }
+      lines.push(...formatObservationSection(result.observations, result.dimensionsUsed));
 
       return [{ type: 'text', text: lines.join('\n') }];
     },
@@ -778,6 +789,127 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
 
 /** Default-on read-limit policy; startup selects the deployment policy explicitly. */
 export const eurostatQueryDataset = createEurostatQueryDataset(true);
+
+type ObservationDimension = { code: string; label: string };
+
+type FormattedObservation = {
+  confStatus?: ObservationDimension | undefined;
+  dimensions: Record<string, unknown>;
+  status?: ObservationDimension | undefined;
+  value: number | null;
+  valueText?: string | undefined;
+};
+
+/**
+ * Render the observation block of `eurostat_query_dataset`: optional single-valued header,
+ * optional `**Labels for <dim>:**` lists for repeating varying dimensions, optional self-label
+ * legend, and the observation rows.
+ *
+ * Fewer than two observations stay on the single-row layout (`dim=code (label)`, no hoisting,
+ * no lists, no legend), keeping `format-parity` and single-row output unchanged.
+ */
+function formatObservationSection(
+  observations: FormattedObservation[],
+  dimensionsUsed: string[],
+): string[] {
+  const dimValue = (obs: FormattedObservation, dim: string): ObservationDimension | undefined =>
+    (obs.dimensions as Record<string, ObservationDimension | undefined>)[dim];
+
+  const multiRow = observations.length >= 2;
+  const formatCell = (dim: string, value: ObservationDimension) =>
+    multiRow && value.label === value.code
+      ? `${dim}=${value.code}`
+      : `${dim}=${value.code} (${value.label})`;
+
+  const { header, hoisted } = hoistDimensions(observations, dimensionsUsed, (obs, dim) => {
+    const value = dimValue(obs, dim);
+    return value && formatCell(dim, value);
+  });
+
+  const lines: string[] = [];
+  if (header) lines.push(header);
+  lines.push('');
+
+  let suppressedSelfLabel = false;
+  if (multiRow) {
+    const firstObs = observations[0];
+    if (firstObs) {
+      for (const dim of hoisted) {
+        const value = dimValue(firstObs, dim);
+        if (value && value.label === value.code) suppressedSelfLabel = true;
+      }
+    }
+  }
+
+  const varying = dimensionsUsed.filter((dim) => !hoisted.has(dim));
+  const listedDims = new Set<string>();
+
+  if (multiRow) {
+    for (const dim of varying) {
+      let complete = true;
+      let consistent = true;
+      const labelsByCode = new Map<string, string>();
+      for (const obs of observations) {
+        const value = dimValue(obs, dim);
+        if (!value) {
+          complete = false;
+          break;
+        }
+        const seen = labelsByCode.get(value.code);
+        if (seen === undefined) {
+          labelsByCode.set(value.code, value.label);
+        } else if (seen !== value.label) {
+          consistent = false;
+          break;
+        }
+      }
+      if (!complete || !consistent || labelsByCode.size >= observations.length) continue;
+
+      const labeledEntries: Array<[string, string]> = [];
+      for (const [code, label] of labelsByCode) {
+        if (label !== code) labeledEntries.push([code, label]);
+      }
+      if (labeledEntries.length === 0) continue;
+
+      listedDims.add(dim);
+      if (labeledEntries.length < labelsByCode.size) suppressedSelfLabel = true;
+      lines.push(`**Labels for ${dim}:**`);
+      for (const [code, label] of labeledEntries) {
+        lines.push(`- ${code} (${label})`);
+      }
+      lines.push('');
+    }
+  }
+
+  // Render every observation so content[] carries the same rows as structuredContent —
+  // both surfaces are already bounded by the row cap the decoder applies.
+  const rowLines: string[] = [];
+  for (const obs of observations) {
+    const dimParts = varying.map((dim) => {
+      const value = dimValue(obs, dim);
+      if (!value) return `${dim}=? (?)`;
+      if (listedDims.has(dim)) return `${dim}=${value.code}`;
+      if (multiRow && value.label === value.code) {
+        suppressedSelfLabel = true;
+        return `${dim}=${value.code}`;
+      }
+      return `${dim}=${value.code} (${value.label})`;
+    });
+    const val = obs.value != null ? String(obs.value) : 'N/A';
+    const textPart = obs.valueText ? ` [valueText "${obs.valueText}"]` : '';
+    const statusPart = obs.status ? ` [${obs.status.code}: ${obs.status.label}]` : '';
+    const confPart = obs.confStatus
+      ? ` [CONF_STATUS ${obs.confStatus.code}: ${obs.confStatus.label}]`
+      : '';
+    rowLines.push(`${dimParts.join(' | ')} → ${val}${textPart}${statusPart}${confPart}`);
+  }
+
+  if (suppressedSelfLabel) {
+    lines.push(SELF_LABEL_LEGEND, '');
+  }
+  lines.push(...rowLines);
+  return lines;
+}
 
 /** The values a query selects with no cell in the match. */
 function emptyValuesNotice(values: Record<string, string[]>): string {

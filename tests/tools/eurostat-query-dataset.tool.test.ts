@@ -2316,38 +2316,143 @@ describe('eurostatQueryDataset — single-valued dimensions in content[] (#86)',
   });
 
   const HEADER = /^\*\*Same in all (\d+) rows shown:\*\* (.*)$/;
+  const LABEL_LIST_HEADER = /^\*\*Labels for ([^:]+):\*\*$/;
+  const LABEL_LIST_ITEM = /^- (\S+) \((.*)\)$/;
+  const SELF_LABEL_LEGEND = 'A code with no label on its row or in a list above is its own label.';
   const MEASURE =
     /^(\S+)(?: \[valueText "(.*)"\])?(?: \[(?!CONF_STATUS )([^:]+): ([^\]]*)\])?(?: \[CONF_STATUS ([^:]+): ([^\]]*)\])?$/;
 
-  /** `dim=code (label)`, the greedy label keeping nested parentheses whole. */
-  const parseCells = (cells: string): Array<readonly [string, Marker]> =>
+  type ParsedRender = {
+    hasLegend: boolean;
+    headerText: string | undefined;
+    labelLists: Map<string, Map<string, string>>;
+    listedOrder: string[];
+    rowLines: string[];
+  };
+
+  /**
+   * Parse `content[]` section-by-section: summary + shared header, optional `**Labels for <dim>:**`
+   * lists, optional self-label legend, then observation rows (after the blank line closing
+   * lists/legend, never by scanning the whole text for `' → '`).
+   */
+  function parseRendered(text: string): ParsedRender {
+    const lines = text.split('\n');
+    let i = 0;
+
+    let headerText: string | undefined;
+    while (i < lines.length && lines[i] !== '') {
+      const m = HEADER.exec(lines[i] as string);
+      if (m) headerText = m[2];
+      i += 1;
+    }
+    if (i < lines.length && lines[i] === '') i += 1;
+
+    const labelLists = new Map<string, Map<string, string>>();
+    const listedOrder: string[] = [];
+    while (i < lines.length) {
+      const listMatch = LABEL_LIST_HEADER.exec(lines[i] as string);
+      if (!listMatch) break;
+      const dim = listMatch[1] as string;
+      if (labelLists.has(dim)) throw new Error(`Duplicate label list for ${dim}`);
+      listedOrder.push(dim);
+      i += 1;
+      const entries = new Map<string, string>();
+      while (i < lines.length && lines[i] !== '') {
+        const itemMatch = LABEL_LIST_ITEM.exec(lines[i] as string);
+        if (!itemMatch) throw new Error(`Unparseable label list item: ${lines[i]}`);
+        const code = itemMatch[1] as string;
+        const label = itemMatch[2] as string;
+        if (label === code) {
+          throw new Error(`Self-labeled code ${code} must not appear in Labels for ${dim}`);
+        }
+        if (entries.has(code)) {
+          throw new Error(`Duplicate code ${code} in Labels for ${dim}`);
+        }
+        entries.set(code, label);
+        i += 1;
+      }
+      if (entries.size === 0) throw new Error(`Empty label list for ${dim}`);
+      labelLists.set(dim, entries);
+      if (i < lines.length && lines[i] === '') i += 1;
+    }
+
+    let hasLegend = false;
+    if (i < lines.length && lines[i] === SELF_LABEL_LEGEND) {
+      hasLegend = true;
+      i += 1;
+      if (lines[i] !== '') throw new Error('Expected blank line after self-label legend');
+      i += 1;
+    }
+
+    const parsedRows: string[] = [];
+    while (i < lines.length && lines[i] !== '') {
+      parsedRows.push(lines[i] as string);
+      i += 1;
+    }
+
+    return { hasLegend, headerText, labelLists, listedOrder, rowLines: parsedRows };
+  }
+
+  /**
+   * `dim=code (label)` (greedy label keeping nested parens whole) or bare `dim=code` resolved
+   * through `**Labels for <dim>:**` or the self-label legend.
+   */
+  const parseCells = (
+    cells: string,
+    labelLists: Map<string, Map<string, string>> = new Map(),
+    hasLegend = false,
+    onSelfLabel?: () => void,
+  ): Array<readonly [string, Marker]> =>
     cells
       .split(' | ')
       .filter((cell) => cell !== '')
       .map((cell) => {
-        const match = /^([^=]+)=(\S+) \((.*)\)$/.exec(cell);
-        if (!match) throw new Error(`Unparseable cell: ${cell}`);
-        return [match[1] as string, { code: match[2] as string, label: match[3] as string }];
+        const labeled = /^([^=]+)=(\S+) \((.*)\)$/.exec(cell);
+        if (labeled) {
+          return [
+            labeled[1] as string,
+            { code: labeled[2] as string, label: labeled[3] as string },
+          ];
+        }
+        const bare = /^([^=]+)=(\S+)$/.exec(cell);
+        if (bare) {
+          const dim = bare[1] as string;
+          const code = bare[2] as string;
+          const listLabel = labelLists.get(dim)?.get(code);
+          if (listLabel !== undefined) return [dim, { code, label: listLabel }];
+          if (!hasLegend) throw new Error(`Bare self-labeled cell ${cell} rendered without legend`);
+          onSelfLabel?.();
+          return [dim, { code, label: code }];
+        }
+        throw new Error(`Unparseable cell: ${cell}`);
       });
 
-  const headerCells = (text: string): string | undefined =>
-    text
-      .split('\n')
-      .map((line) => HEADER.exec(line))
-      .find((match) => match)?.[2];
+  const headerCells = (text: string): string | undefined => parseRendered(text).headerText;
 
-  const rowLines = (text: string) => text.split('\n').filter((line) => line.includes(' → '));
+  const rowLines = (text: string) => parseRendered(text).rowLines;
 
-  /** Everything an observation holds, read back from the header and its row alone. */
+  /** Everything an observation holds, read back from header, label lists, legend, and row alone. */
   function rebuild(text: string): Observation[] {
-    const shared = parseCells(headerCells(text) ?? '');
-    return rowLines(text).map((line) => {
-      const [cells = '', measure = ''] = line.split(' → ');
+    const { headerText, hasLegend, labelLists, rowLines: parsedRows } = parseRendered(text);
+    let sawSelfLabel = false;
+    const shared = parseCells(headerText ?? '', labelLists, hasLegend, () => {
+      sawSelfLabel = true;
+    });
+    const out = parsedRows.map((line) => {
+      const arrow = line.lastIndexOf(' → ');
+      if (arrow === -1) throw new Error(`Missing measure arrow in row: ${line}`);
+      const cells = line.slice(0, arrow);
+      const measure = line.slice(arrow + ' → '.length);
       const match = MEASURE.exec(measure);
       if (!match) throw new Error(`Unparseable measure: ${measure}`);
       const [, value, valueText, statusCode, statusLabel, confCode, confLabel] = match;
       return {
-        dimensions: Object.fromEntries([...shared, ...parseCells(cells)]),
+        dimensions: Object.fromEntries([
+          ...shared,
+          ...parseCells(cells, labelLists, hasLegend, () => {
+            sawSelfLabel = true;
+          }),
+        ]),
         value: value === 'N/A' ? null : Number(value),
         ...(valueText !== undefined && { valueText }),
         ...(statusCode !== undefined && {
@@ -2358,6 +2463,10 @@ describe('eurostatQueryDataset — single-valued dimensions in content[] (#86)',
         }),
       };
     });
+    if (hasLegend && !sawSelfLabel) {
+      throw new Error('Self-label legend emitted without any self-labeled code');
+    }
+    return out;
   }
 
   const rendered = (result: unknown) =>
@@ -2427,6 +2536,7 @@ describe('eurostatQueryDataset — single-valued dimensions in content[] (#86)',
       count: 9,
       hoisted: ['freq', 'indic_ur', 'time'],
       varying: ['cities'],
+      listed: [] as string[],
       sha256: '5099167db84176c5f5fbfa5a18917f91bbb990bab8af1320663d458a7ac9a2f6',
     },
     {
@@ -2442,6 +2552,7 @@ describe('eurostatQueryDataset — single-valued dimensions in content[] (#86)',
       count: 58,
       hoisted: ['freq', 'reporter', 'time'],
       varying: ['product', 'indicators'],
+      listed: ['product', 'indicators'],
       sha256: '59b15d2d6407f5a4a084e15383c6a9acc134e76c05e18faeeafe5483cb2f68d6',
     },
     {
@@ -2456,11 +2567,12 @@ describe('eurostatQueryDataset — single-valued dimensions in content[] (#86)',
       count: 2,
       hoisted: ['freq', 'reporter', 'partner', 'product', 'flow', 'indicators'],
       varying: ['time'],
+      listed: [] as string[],
       sha256: 'f90b65213910d4237cb48d4cae992f362648e5e7a766816d2cd479970feef8ee',
     },
   ];
 
-  for (const { name, fixture, input, count, hoisted, varying, sha256 } of REAL_CALLS) {
+  for (const { name, fixture, input, count, hoisted, varying, listed, sha256 } of REAL_CALLS) {
     describe(name, () => {
       const call = async () => {
         fetchMock.mockImplementation(async () => jsonReply(envelope(fixture)));
@@ -2471,20 +2583,29 @@ describe('eurostatQueryDataset — single-valued dimensions in content[] (#86)',
         return { structured, text: contentText(result) };
       };
 
-      it('rebuilds every observation from the header and its row', async () => {
+      it('rebuilds every observation from the header, label lists, legend, and row', async () => {
         const { structured, text } = await call();
         expect(rebuild(text)).toStrictEqual(structured.observations);
         expect(rebuild(rendered(structured))).toStrictEqual(structured.observations);
       });
 
-      it('lists the single-valued dimensions once and leaves the rest on each row', async () => {
+      it('lists the single-valued dimensions once, hoists repeating labels, and leaves the rest on each row', async () => {
         const { text } = await call();
-        expect(parseCells(headerCells(text) ?? '').map(([dim]) => dim)).toEqual(hoisted);
+        const parsed = parseRendered(text);
+        expect(
+          parseCells(parsed.headerText ?? '', parsed.labelLists, parsed.hasLegend).map(
+            ([dim]) => dim,
+          ),
+        ).toEqual(hoisted);
+        expect(parsed.listedOrder).toEqual(listed);
         expect(text).toContain(`**Same in all ${count} rows shown:**`);
-        expect(rowLines(text)).toHaveLength(count);
-        for (const line of rowLines(text)) {
-          const [cells = ''] = line.split(' → ');
-          expect(parseCells(cells).map(([dim]) => dim)).toEqual(varying);
+        expect(parsed.rowLines).toHaveLength(count);
+        for (const line of parsed.rowLines) {
+          const arrow = line.lastIndexOf(' → ');
+          const cells = line.slice(0, arrow);
+          expect(
+            parseCells(cells, parsed.labelLists, parsed.hasLegend).map(([dim]) => dim),
+          ).toEqual(varying);
         }
       });
 
@@ -2508,7 +2629,7 @@ describe('eurostatQueryDataset — single-valued dimensions in content[] (#86)',
     });
     const text = contentText(result);
     expect(text).toContain(
-      '**Same in all 9 rows shown:** freq=A (Annual) | indic_ur=DE1001V (Population on the 1st of January, total) | time=2025 (2025)\n\ncities=BE (Belgium) → 11883495\n',
+      `**Same in all 9 rows shown:** freq=A (Annual) | indic_ur=DE1001V (Population on the 1st of January, total) | time=2025\n\n${SELF_LABEL_LEGEND}\n\ncities=BE (Belgium) → 11883495\n`,
     );
     expect(text).toContain('cities=BE001C (Bruxelles/Brussel (greater city)) → 1271709\n');
     expect(text).toContain('cities=SE015C (Växjö) → 98335 [e: estimated]');
@@ -2525,8 +2646,10 @@ describe('eurostatQueryDataset — single-valued dimensions in content[] (#86)',
       preview_limit: 500,
     });
     const text = contentText(result);
-    expect(text).toMatch(/\| indicators=QNTUNIT \(Quantity unit\) → N\/A \[valueText "KG"\]\n/);
-    expect(text).toMatch(/\| indicators=PVALFLAG \(.*\) → N\/A \[CONF_STATUS C: confidential\]\n/);
+    expect(text).toContain('**Labels for indicators:**');
+    expect(text).toContain('- QNTUNIT (Quantity unit)');
+    expect(text).toMatch(/\| indicators=QNTUNIT → N\/A \[valueText "KG"\]\n/);
+    expect(text).toMatch(/\| indicators=PVALFLAG → N\/A \[CONF_STATUS C: confidential\]\n/);
   });
 
   it('rebuilds a nested-parenthesis label on a row as well as in the header', () => {
@@ -2587,7 +2710,14 @@ describe('eurostatQueryDataset — single-valued dimensions in content[] (#86)',
       makeObs('G499', 'Country 499', '2024', 499),
     ]);
     expect(headerCells(lastDiffers)).not.toContain('time=');
-    expect(rowLines(lastDiffers).at(-1)).toContain('| time=2024 (2024) → 499');
+    expect(parseRendered(lastDiffers).listedOrder).toEqual([]);
+    expect(parseRendered(lastDiffers).hasLegend).toBe(true);
+    expect(rowLines(lastDiffers).at(-1)).toContain('| time=2024 → 499');
+    expect(rebuild(lastDiffers)).toStrictEqual(
+      JSON.parse(
+        JSON.stringify([...full.slice(0, 499), makeObs('G499', 'Country 499', '2024', 499)]),
+      ),
+    );
   });
 
   it('keeps a dimension on the rows when a later row has no value for it', () => {
@@ -2601,10 +2731,10 @@ describe('eurostatQueryDataset — single-valued dimensions in content[] (#86)',
         { ...lacking, dimensions },
       ],
     });
-    expect(headerCells(text)).toBe(
-      'unit=CP_MEUR (Current prices, million euro) | time=2023 (2023)',
-    );
-    expect(rows(text).split('\n').slice(-3)).toEqual([
+    expect(headerCells(text)).toBe('unit=CP_MEUR (Current prices, million euro) | time=2023');
+    expect(parseRendered(text).listedOrder).toEqual([]);
+    expect(parseRendered(text).hasLegend).toBe(true);
+    expect(rowLines(text)).toEqual([
       'na_item=B1GQ (Gross domestic product at market prices) | geo=DE (Germany) → 1',
       'na_item=B1GQ (Gross domestic product at market prices) | geo=FR (France) → 2',
       'na_item=? (?) | geo=IT (Italy) → 3',
@@ -2625,7 +2755,381 @@ describe('eurostatQueryDataset — single-valued dimensions in content[] (#86)',
     const observations = [observation({ unit: 'PC', geo: 'DE' }, 1), relabelled];
     const text = rendered(payload(['unit', 'geo'], observations));
     expect(headerCells(text)).toBeUndefined();
+    expect(parseRendered(text).listedOrder).toEqual([]);
     expect(rebuild(text)).toStrictEqual(observations);
+  });
+
+  describe('repeated varying dimension labels and self-label suppression (#138)', () => {
+    it('lists repeated varying dimensions once in dimensionsUsed + first-seen order and suppresses self-labels', () => {
+      const periods = [
+        '2025-10',
+        '2025-11',
+        '2025-12',
+        '2026-01',
+        '2026-02',
+        '2026-03',
+        '2026-04',
+        '2026-05',
+        '2026-06',
+        '2026-07',
+        '2026-08',
+        '2026-09',
+        '2026-10',
+        '2026-11',
+      ];
+      const eaLabel =
+        'Euro area (EA11-1999, EA12-2001, EA13-2007, EA15-2008, EA16-2009, EA17-2011, EA18-2014, EA19-2015, EA20-2023, EA21-2026)';
+      const coicops: Array<[string, string]> = [
+        ['CP11', 'Restaurants and accommodation services'],
+        ['TOTAL', 'Total'],
+      ];
+      const geos: Array<[string, string]> = [
+        ['BG', 'Bulgaria'],
+        ['EA', eaLabel],
+      ];
+      const observations: Observation[] = [];
+      let n = 0;
+      for (const [cCode, cLabel] of coicops) {
+        for (const [gCode, gLabel] of geos) {
+          for (const p of periods) {
+            observations.push({
+              dimensions: {
+                freq: { code: 'M', label: 'Monthly' },
+                unit: { code: 'RCH_A', label: 'Annual rate of change' },
+                coicop18: { code: cCode, label: cLabel },
+                geo: { code: gCode, label: gLabel },
+                time: { code: p, label: p },
+              },
+              value: Number((2 + (n++ % 10) * 0.1).toFixed(1)),
+            });
+          }
+        }
+      }
+      const text = rendered({
+        ...mockQueryResult,
+        datasetCode: 'prc_hicp_minr',
+        datasetLabel: 'HICP - monthly data',
+        dimensionsUsed: ['freq', 'unit', 'coicop18', 'geo', 'time'],
+        observations,
+        obsCount: observations.length,
+        missingObsCount: 0,
+      });
+
+      const parsed = parseRendered(text);
+      expect(parsed.headerText).toBe('freq=M (Monthly) | unit=RCH_A (Annual rate of change)');
+      expect(parsed.listedOrder).toEqual(['coicop18', 'geo']);
+      // Preserves first-seen order (CP11 before TOTAL, BG before EA).
+      expect([...(parsed.labelLists.get('coicop18')?.keys() ?? [])]).toEqual(['CP11', 'TOTAL']);
+      expect([...(parsed.labelLists.get('geo')?.keys() ?? [])]).toEqual(['BG', 'EA']);
+      expect(parsed.hasLegend).toBe(true);
+      expect(text).not.toContain('**Labels for time:**');
+      expect(parsed.rowLines[0]).toBe('coicop18=CP11 | geo=BG | time=2025-10 → 2');
+      // Ea label appears once (in Labels for geo), never repeated on the 28 EA rows.
+      expect(text.split(eaLabel)).toHaveLength(2);
+      expect(rebuild(text)).toStrictEqual(observations);
+    });
+
+    it('round-trips labels with nested parens, commas, middle dot, =, |, →, and empty labels', () => {
+      const observations: Observation[] = [
+        {
+          dimensions: {
+            flow: { code: 'F1', label: 'Trade A → B | C=1, D · E (outer (inner))' },
+            note: { code: 'EMPTY', label: '' },
+            geo: { code: 'DE', label: 'Germany (DE)' },
+          },
+          value: 10,
+        },
+        {
+          dimensions: {
+            flow: { code: 'F1', label: 'Trade A → B | C=1, D · E (outer (inner))' },
+            note: { code: 'EMPTY', label: '' },
+            geo: { code: 'FR', label: 'France, incl. DOM · A=B|C (nested (p))' },
+          },
+          value: 20,
+        },
+        {
+          dimensions: {
+            flow: { code: 'F2', label: 'Reverse B → A' },
+            note: { code: 'FULL', label: 'Non-empty' },
+            geo: { code: 'IT', label: 'Italy → north=south' },
+          },
+          value: 30,
+        },
+      ];
+      const text = rendered(payload(['flow', 'note', 'geo'], observations));
+      const parsed = parseRendered(text);
+      expect(parsed.listedOrder).toEqual(['flow', 'note']);
+      expect(parsed.hasLegend).toBe(false);
+      expect(text).toContain('- F1 (Trade A → B | C=1, D · E (outer (inner)))');
+      expect(text).toContain('- F2 (Reverse B → A)');
+      expect(text).toContain('- EMPTY ()');
+      expect(text).toContain('- FULL (Non-empty)');
+      // Row count equals 3 even though two label-list lines contain `' → '`.
+      expect(parsed.rowLines).toHaveLength(3);
+      expect(rebuild(text)).toStrictEqual(observations);
+    });
+
+    it('handles mixed label===code and label!==code within one listed dimension', () => {
+      const observations: Observation[] = [
+        {
+          dimensions: {
+            geo: { code: 'DE', label: 'Germany' },
+            period: { code: 'P1', label: 'First period' },
+          },
+          value: 1,
+        },
+        {
+          dimensions: {
+            geo: { code: 'XX', label: 'XX' },
+            period: { code: 'P2', label: 'Second period' },
+          },
+          value: 2,
+        },
+        {
+          dimensions: {
+            geo: { code: 'DE', label: 'Germany' },
+            period: { code: 'P3', label: 'Third period' },
+          },
+          value: 3,
+        },
+        {
+          dimensions: {
+            geo: { code: 'FR', label: 'France' },
+            period: { code: 'P4', label: 'Fourth period' },
+          },
+          value: 4,
+        },
+      ];
+      const text = rendered(payload(['geo', 'period'], observations));
+      const parsed = parseRendered(text);
+      expect(parsed.listedOrder).toEqual(['geo']);
+      expect([...(parsed.labelLists.get('geo')?.entries() ?? [])]).toEqual([
+        ['DE', 'Germany'],
+        ['FR', 'France'],
+      ]);
+      // Omitting XX from `**Labels for geo:**` alone triggers the legend.
+      expect(parsed.hasLegend).toBe(true);
+      expect(parsed.rowLines[1]).toBe('geo=XX | period=P2 (Second period) → 2');
+      expect(rebuild(text)).toStrictEqual(observations);
+    });
+
+    it('omits the self-label legend whenever no code had label===code suppressed', () => {
+      const observations: Observation[] = [
+        observation({ geo: 'DE', period: 'P1' }, 1),
+        observation({ geo: 'DE', period: 'P2' }, 2),
+        observation({ geo: 'FR', period: 'P3' }, 3),
+      ];
+      const text = rendered(payload(['geo', 'period'], observations));
+      const parsed = parseRendered(text);
+      expect(parsed.listedOrder).toEqual(['geo']);
+      expect(parsed.hasLegend).toBe(false);
+      expect(text).not.toContain(SELF_LABEL_LEGEND);
+      expect(rebuild(text)).toStrictEqual(observations);
+    });
+
+    it('keeps 1-code-per-row varying dimensions inline even at 316 rows (urb_cpop1 shape)', () => {
+      const observations: Observation[] = Array.from({ length: 316 }, (_, i) => ({
+        dimensions: {
+          freq: { code: 'A', label: 'Annual' },
+          cities: { code: `C${String(i).padStart(3, '0')}`, label: `City ${i}` },
+          time: { code: '2025', label: '2025' },
+        },
+        value: i * 1000,
+      }));
+      const text = rendered(payload(['freq', 'cities', 'time'], observations));
+      const parsed = parseRendered(text);
+      expect(parsed.headerText).toBe('freq=A (Annual) | time=2025');
+      expect(parsed.listedOrder).toEqual([]);
+      expect(parsed.hasLegend).toBe(true);
+      expect(text).not.toContain('**Labels for cities:**');
+      expect(parsed.rowLines[0]).toBe('cities=C000 (City 0) → 0');
+      expect(rebuild(text)).toStrictEqual(observations);
+    });
+
+    it('keeps a repeating varying dimension inline when any row has conflicting labels or a missing entry', () => {
+      const conflicting: Observation[] = [
+        {
+          dimensions: {
+            unit: { code: 'PC', label: 'PC' },
+            geo: { code: 'DE', label: 'Germany' },
+          },
+          value: 1,
+        },
+        {
+          dimensions: {
+            unit: { code: 'PC', label: 'Percentage' },
+            geo: { code: 'FR', label: 'France' },
+          },
+          value: 2,
+        },
+        {
+          dimensions: {
+            unit: { code: 'PC', label: 'PC' },
+            geo: { code: 'IT', label: 'Italy' },
+          },
+          value: 3,
+        },
+      ];
+      const conflictText = rendered(payload(['unit', 'geo'], conflicting));
+      expect(parseRendered(conflictText).listedOrder).toEqual([]);
+      expect(parseRendered(conflictText).hasLegend).toBe(true);
+      expect(parseRendered(conflictText).rowLines).toEqual([
+        'unit=PC | geo=DE (Germany) → 1',
+        'unit=PC (Percentage) | geo=FR (France) → 2',
+        'unit=PC | geo=IT (Italy) → 3',
+      ]);
+      expect(rebuild(conflictText)).toStrictEqual(conflicting);
+
+      const missing: Observation[] = [
+        {
+          dimensions: {
+            unit: { code: 'PC', label: 'Percentage' },
+            geo: { code: 'DE', label: 'Germany' },
+          },
+          value: 1,
+        },
+        {
+          dimensions: {
+            unit: { code: 'PC', label: 'Percentage' },
+            geo: { code: 'FR', label: 'France' },
+          },
+          value: 2,
+        },
+        {
+          dimensions: {
+            geo: { code: 'IT', label: 'Italy' },
+          },
+          value: 3,
+        },
+      ];
+      const missingText = rendered(payload(['unit', 'geo'], missing));
+      expect(parseRendered(missingText).listedOrder).toEqual([]);
+      expect(parseRendered(missingText).hasLegend).toBe(false);
+      expect(parseRendered(missingText).rowLines).toEqual([
+        'unit=PC (Percentage) | geo=DE (Germany) → 1',
+        'unit=PC (Percentage) | geo=FR (France) → 2',
+        'unit=? (?) | geo=IT (Italy) → 3',
+      ]);
+    });
+
+    it('handles prototype-named codes in listed varying dimensions safely', () => {
+      const observations: Observation[] = [
+        {
+          dimensions: {
+            dim: { code: 'constructor', label: 'Constructor label' },
+            row: { code: 'R1', label: 'Row 1' },
+          },
+          value: 1,
+        },
+        {
+          dimensions: {
+            dim: { code: '__proto__', label: 'Proto label' },
+            row: { code: 'R2', label: 'Row 2' },
+          },
+          value: 2,
+        },
+        {
+          dimensions: {
+            dim: { code: 'constructor', label: 'Constructor label' },
+            row: { code: 'R3', label: 'Row 3' },
+          },
+          value: 3,
+        },
+      ];
+      const text = rendered(payload(['dim', 'row'], observations));
+      expect(parseRendered(text).listedOrder).toEqual(['dim']);
+      expect(rebuild(text)).toStrictEqual(observations);
+    });
+
+    it('keeps staged and truncated headers intact alongside label lists and legend', () => {
+      const observations: Observation[] = [
+        {
+          dimensions: {
+            geo: { code: 'DE', label: 'Germany' },
+            time: { code: '2024', label: '2024' },
+          },
+          value: 1,
+        },
+        {
+          dimensions: {
+            geo: { code: 'DE', label: 'Germany' },
+            time: { code: '2025', label: '2025' },
+          },
+          value: 2,
+        },
+        {
+          dimensions: {
+            geo: { code: 'FR', label: 'France' },
+            time: { code: '2024', label: '2024' },
+          },
+          value: 3,
+        },
+      ];
+      const text = rendered({
+        ...mockQueryResult,
+        dimensionsUsed: ['geo', 'time'],
+        observations,
+        obsCount: 6000,
+        missingObsCount: 0,
+        truncated: true,
+        canvasId: 'cnv0000001',
+        tableName: 'df_abcd1234',
+        stagedRowCount: 6000,
+      });
+      expect(text).toContain(
+        '**Truncated:** true — the match crossed the 5,000-row staging threshold',
+      );
+      expect(text).toContain('**Inline preview:** first 3 of 6000 matched rows');
+      expect(text).toContain('**Staged:** table `df_abcd1234` on canvas `cnv0000001`');
+      const parsed = parseRendered(text);
+      expect(parsed.listedOrder).toEqual(['geo']);
+      expect(parsed.hasLegend).toBe(true);
+      expect(rebuild(text)).toStrictEqual(observations);
+    });
+
+    it('preserves the #139 d-flag methodology notice alongside label lists and legend on multi-row results', async () => {
+      fetchMock.mockImplementationOnce(
+        async () =>
+          new Response(
+            readFileSync(
+              join(
+                import.meta.dirname,
+                '..',
+                'fixtures',
+                'methodology',
+                'lfst-r-lfu3rt-es-sample.json',
+              ),
+              'utf8',
+            ),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          ),
+      );
+      const result = await runToolContract(eurostatQueryDataset, {
+        dataset_code: 'lfst_r_lfu3rt',
+        filters: {
+          geo: ['ES11', 'ES30', 'ES51', 'ES61'],
+          sex: ['T'],
+          age: ['Y15-74'],
+          isced11: ['TOTAL'],
+        },
+        preview_limit: 25,
+      });
+      expect(result.isError).not.toBe(true);
+      const structured = result.structuredContent as {
+        notice?: string;
+        observations: Observation[];
+      };
+      const text = contentText(result);
+      expect(structured.notice).toContain(
+        'One or more observations carry a "d" (definition differs) flag — call eurostat_get_methodology with dataset_code: "lfst_r_lfu3rt" to inspect methodology notes.',
+      );
+      expect(text).toContain(structured.notice as string);
+      const parsed = parseRendered(text);
+      expect(parsed.listedOrder).toEqual(['geo']);
+      expect(parsed.hasLegend).toBe(true);
+      expect(text).not.toContain('**Labels for time:**');
+      expect(rebuild(text)).toStrictEqual(structured.observations);
+    });
   });
 });
 
@@ -5340,5 +5844,240 @@ describe('eurostatQueryDataset — lastUpdated and discontinued replacement noti
     await expect(eurostatQueryDataset.handler(input, ctx)).rejects.toMatchObject({
       code: JsonRpcErrorCode.RequestCancelled,
     });
+  });
+
+  it('adds a methodology notice on both surfaces when any matched observation carries a d-flag (#139)', async () => {
+    fetchMock.mockImplementationOnce(
+      async () =>
+        new Response(readFixture('methodology/lfst-r-lfu3rt-es-sample.json'), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+    const result = await runToolContract(eurostatQueryDataset, {
+      dataset_code: 'lfst_r_lfu3rt',
+      filters: { geo: ['ES11', 'ES30'], sex: ['T'], age: ['Y15-74'], isced11: ['TOTAL'] },
+      preview_limit: 1,
+    });
+    expect(result.isError).not.toBe(true);
+    const expectedPointer =
+      'One or more observations carry a "d" (definition differs) flag — call eurostat_get_methodology with dataset_code: "lfst_r_lfu3rt" to inspect methodology notes.';
+    expect((result.structuredContent as { notice?: string }).notice).toContain(expectedPointer);
+    const rendered = result.content.map((b) => ('text' in b ? b.text : '')).join('\n');
+    expect(rendered).toContain(expectedPointer);
+
+    // Observations without a d-flag omit the methodology pointer
+    fetchMock.mockImplementationOnce(
+      async () =>
+        new Response(readFixture('hicp-minr-en.json'), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+    const clean = await runToolContract(eurostatQueryDataset, {
+      dataset_code: 'prc_hicp_minr',
+      last_n_periods: 1,
+    });
+    expect(clean.isError).not.toBe(true);
+    expect((clean.structuredContent as { notice?: string }).notice ?? '').not.toContain(
+      'eurostat_get_methodology',
+    );
+  });
+
+  it('reports UPDATE_DATA ahead of structure-change updated on both surfaces and falls back for FR when both absent (#133)', async () => {
+    fetchMock.mockImplementationOnce(
+      async () =>
+        new Response(readFixture('cei-gsr020-rawmat-gr.json'), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+    const diverged = await runToolContract(eurostatQueryDataset, {
+      dataset_code: 'cei_gsr020',
+      filters: { rawmat: ['GR'] },
+    });
+    expect(diverged.isError).not.toBe(true);
+    expect((diverged.structuredContent as { lastUpdated?: string }).lastUpdated).toBe(
+      '2023-05-12T23:00:00+0200',
+    );
+    expect(contentText(diverged as never)).toContain('**Last updated:** 2023-05-12T23:00:00+0200');
+    expect(contentText(diverged as never)).not.toContain('2025-08-06T23:00:00+0200');
+
+    // Without UPDATE_DATA, falls back to trimmed top-level updated
+    fetchMock.mockImplementationOnce(
+      async () =>
+        new Response(readFixture('urb-cpop1-de1001v-last1-excerpt.json'), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+    const fallback = await runToolContract(eurostatQueryDataset, {
+      dataset_code: 'urb_cpop1',
+      last_n_periods: 1,
+    });
+    expect(fallback.isError).not.toBe(true);
+    expect((fallback.structuredContent as { lastUpdated?: string }).lastUpdated).toBe(
+      '2026-10-29T23:00:00+0100',
+    );
+    expect(contentText(fallback as never)).toContain('**Last updated:** 2026-10-29T23:00:00+0100');
+
+    // When both UPDATE_DATA and updated are absent on lang="FR", falls back to getDatasetStatus
+    const statusXml = readFixture('status-prc-hicp-manr.xml');
+    fetchMock.mockImplementation(async (input: unknown) => {
+      const url = new URL(String(input));
+      if (url.pathname.includes('/statistics/1.0/data/')) {
+        return jsonReply({
+          version: '2.0',
+          class: 'dataset',
+          label: 'FR no dates',
+          id: ['geo', 'time'],
+          size: [1, 1],
+          dimension: {
+            geo: { category: { index: { DE: 0 }, label: { DE: 'Allemagne' } } },
+            time: { category: { index: { '2025': 0 }, label: { '2025': '2025' } } },
+          },
+          value: { '0': 1.2 },
+        });
+      }
+      if (url.pathname.includes('/sdmx/2.1/dataflow/')) {
+        return new Response(statusXml, { status: 200 });
+      }
+      return unmockedFetch(input);
+    });
+    const frFallback = await runToolContract(eurostatQueryDataset, {
+      dataset_code: 'prc_hicp_manr',
+      lang: 'FR',
+    });
+    expect(frFallback.isError).not.toBe(true);
+    expect((frFallback.structuredContent as { lastUpdated?: string }).lastUpdated).toBe(
+      '2026-02-06T23:00:00+0100',
+    );
+    expect(contentText(frFallback as never)).toContain(
+      '**Last updated:** 2026-02-06T23:00:00+0100',
+    );
+  });
+
+  it('reports earlierRegions on both surfaces and overlap notice naming only overlapping codes on demo_r_d2jan NUTS 2 (#134)', async () => {
+    fetchMock.mockImplementationOnce(
+      async () =>
+        new Response(readFixture('demo-r-d2jan-nuts2-2013-2023.json'), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+    const result = await runToolContract(eurostatQueryDataset, {
+      dataset_code: 'demo_r_d2jan',
+      filters: { sex: ['T'], age: ['TOTAL'] },
+      geo_level: 'nuts2',
+      since_period: '2013',
+      until_period: '2023',
+      preview_limit: 5,
+    });
+    expect(result.isError).not.toBe(true);
+    const structured = result.structuredContent as {
+      earlierRegions?: Array<{ codes: string[]; version: string }>;
+      notice?: string;
+    };
+    expect(structured.earlierRegions?.map((g) => g.version)).toEqual([
+      'NUTS 2016',
+      'NUTS 2021',
+      'statistical region 2016',
+    ]);
+    expect(structured.notice).toContain(
+      'HR04, NL31, NL33, NO01, NO03, NO04, NO05, PT16, PT17, PT18',
+    );
+    // Overlap notice must NOT list non-overlapping UK* codes, while earlierRegions and content[] list all 51
+    const overlapSentence = structured.notice?.match(
+      /Earlier NUTS or statistical region codes[^.]+\./,
+    )?.[0];
+    expect(overlapSentence).toBeDefined();
+    expect(overlapSentence).not.toContain('UKC1');
+    const rendered = contentText(result as never);
+    expect(rendered).toContain('**Earlier region versions:**');
+    expect(rendered).toContain('NUTS 2016: HR04');
+    expect(rendered).toContain('UKC1');
+    expect(rendered).toContain('statistical region 2016: NO01, NO03, NO04, NO05');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('fires two-possibility overlap notice on lfst_r_lfu3rt 2018 without telling callers to drop NL31, stays silent on UK-only with UKX/UKXX/UKXXX and country slices (#134)', async () => {
+    // 1. lfst_r_lfu3rt 2018–2019: NL31/NL33 beside unmarked NL regions
+    fetchMock.mockImplementationOnce(
+      async () =>
+        new Response(readFixture('lfst-r-lfu3rt-nuts2-2018-2019.json'), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+    const lfst = await runToolContract(eurostatQueryDataset, {
+      dataset_code: 'lfst_r_lfu3rt',
+      geo_level: 'nuts2',
+      since_period: '2018',
+      until_period: '2019',
+      preview_limit: 5,
+    });
+    expect(lfst.isError).not.toBe(true);
+    const lfstNotice = (lfst.structuredContent as { notice?: string }).notice ?? '';
+    expect(lfstNotice).toContain('NL31, NL33');
+    expect(lfstNotice).toContain('only figure for its territory');
+    expect(lfstNotice).not.toMatch(/\bdrop\b/i);
+
+    // 2. UK-only NUTS 2 slice carrying unmarked UKX/UKXX/UKXXX: earlierRegions set, NO overlap notice
+    fetchMock.mockImplementationOnce(async () =>
+      jsonReply({
+        version: '2.0',
+        class: 'dataset',
+        label: 'Patents by NUTS 2',
+        id: ['geo', 'time'],
+        size: [5, 1],
+        dimension: {
+          geo: {
+            category: {
+              index: { UKC1: 0, UKC2: 1, UKX: 2, UKXX: 3, UKXXX: 4 },
+              label: {
+                UKC1: 'Tees Valley and Durham (NUTS 2021)',
+                UKC2: 'Northumberland and Tyne and Wear (NUTS 2021)',
+                UKX: 'Not regionalised/Unknown NUTS 1',
+                UKXX: 'Not regionalised/Unknown NUTS 2',
+                UKXXX: 'Not regionalised/Unknown NUTS 3',
+              },
+            },
+          },
+          time: { category: { index: { '2019': 0 }, label: { '2019': '2019' } } },
+        },
+        value: { '0': 10, '1': 12, '2': 1, '3': 2, '4': 3 },
+      }),
+    );
+    const ukOnly = await runToolContract(eurostatQueryDataset, {
+      dataset_code: 'pat_ep_ripc',
+      filters: { geo: ['UKC1', 'UKC2', 'UKX', 'UKXX', 'UKXXX'] },
+    });
+    expect(ukOnly.isError).not.toBe(true);
+    expect((ukOnly.structuredContent as { earlierRegions?: unknown }).earlierRegions).toEqual([
+      { version: 'NUTS 2021', codes: ['UKC1', 'UKC2'] },
+    ]);
+    expect((ukOnly.structuredContent as { notice?: string }).notice ?? '').not.toContain(
+      'Earlier NUTS or statistical region codes',
+    );
+    expect(contentText(ukOnly as never)).toContain(
+      '**Earlier region versions:** NUTS 2021: UKC1, UKC2',
+    );
+
+    // 3. Country slice omits earlierRegions and line on both surfaces
+    fetchMock.mockImplementationOnce(
+      async () =>
+        new Response(readFixture('demo-r-d2jan-country-2013-2023.json'), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+    const country = await runToolContract(eurostatQueryDataset, {
+      dataset_code: 'demo_r_d2jan',
+      geo_level: 'country',
+      preview_limit: 5,
+    });
+    expect(country.isError).not.toBe(true);
+    expect(country.structuredContent).not.toHaveProperty('earlierRegions');
+    expect(contentText(country as never)).not.toContain('**Earlier region versions:**');
   });
 });

@@ -212,9 +212,14 @@ describe('eurostat_query_dataset on DS-* codes (#46)', () => {
     expect(at('20143430', 'QNTUNIT')).toMatchObject({ value: null, valueText: 'KG' });
     expect(at('20143430', 'PVALFLAG')).toMatchObject({ value: null, confStatus: { code: 'C' } });
     expect(at('20143430', 'EXPVAL')).toMatchObject({ value: 32868973 });
-    expect(text(result)).toMatch(/indicators=QNTUNIT \(Quantity unit\) → N\/A \[valueText "KG"\]/);
-    expect(text(result)).toMatch(/^\*\*Same in all \d+ rows shown:\*\* .*\| time=2022 \(2022\)$/m);
-    expect(text(result)).toMatch(/indicators=PVALFLAG .*→ N\/A \[CONF_STATUS C: confidential\]/);
+    expect(text(result)).toContain('**Labels for indicators:**');
+    expect(text(result)).toContain('- QNTUNIT (Quantity unit)');
+    expect(text(result)).toMatch(/indicators=QNTUNIT → N\/A \[valueText "KG"\]/);
+    expect(text(result)).toMatch(/^\*\*Same in all \d+ rows shown:\*\* .*\| time=2022$/m);
+    expect(text(result)).toContain(
+      'A code with no label on its row or in a list above is its own label.',
+    );
+    expect(text(result)).toMatch(/indicators=PVALFLAG → N\/A \[CONF_STATUS C: confidential\]/);
   });
 
   it("names the Comext dataset's own unfiltered dimensions when Eurostat refuses the query as too large", async () => {
@@ -404,6 +409,8 @@ describe('eurostat_download_dataset on DS-* codes and fault 413 (#46)', () => {
       stagedRowCount: 6,
       lastUpdated: '2026-09-15T11:00:00+0200',
     });
+    expect(structured(result)).not.toHaveProperty('earlierRegions');
+    expect(text(result)).not.toContain('Earlier NUTS region versions');
     const data = requests().find((r) => r.route === 'data');
     expect(requests().map((r) => `${r.host}:${r.route}`)).toEqual([
       'comext:datastructure',
