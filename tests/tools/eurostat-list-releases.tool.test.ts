@@ -250,7 +250,7 @@ describe('eurostat_list_releases', () => {
         totalMatches: 1,
       });
 
-      // 3. Zero matches with Markdown syntax in query stays raw in structuredContent.notice and escapes in content[] (VA-4)
+      // 3. Zero matches with Markdown syntax in query stays raw in structuredContent.notice and escapes in content[]
       const escapedNotice = await runToolContract(eurostatListReleases, {
         from_date: '2027-01-01',
         to_date: '2027-02-01',
@@ -566,7 +566,7 @@ describe('eurostat_list_releases', () => {
       expect(textOf(codeMiss.content)).toContain('nama_10r_2gdp');
       expect(textOf(codeMiss.content)).toContain(expectedSentence);
 
-      // Zero-match title-only query (no dataset-code shape) omits the no-dataset-code sentence (VA-5)
+      // Zero-match title-only query (no dataset-code shape) omits the no-dataset-code sentence
       for (const titleQuery of [
         'nonexistent',
         'GDP 2028',
@@ -585,7 +585,7 @@ describe('eurostat_list_releases', () => {
         );
       }
 
-      // Zero-match real non-underscore and Comext dataset codes still append the reminder (VA-5)
+      // Zero-match real non-underscore and Comext dataset codes still append the reminder
       for (const codeQuery of ['tps00001', 'tgs00010', 'tai02', 'tqoe1c2', 'DS-045409']) {
         const nonUnderMiss = await runToolContract(eurostatListReleases, {
           from_date: '2027-01-01',

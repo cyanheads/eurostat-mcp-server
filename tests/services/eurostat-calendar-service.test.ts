@@ -1050,7 +1050,7 @@ describe('EurostatCalendarService', () => {
     }
   });
 
-  it('classifies real Eurostat dataset-code shapes vs natural title+number queries in hasDatasetCodeToken (VA-5 / #137)', () => {
+  it('classifies real Eurostat dataset-code shapes vs natural title+number queries in hasDatasetCodeToken (#137)', () => {
     for (const codeLike of [
       'nama_10_gdp',
       'prc_hicp',

@@ -4475,7 +4475,7 @@ describe('eurostatGetDimensionValues — geo_level "other" for unmapped geo code
     });
   });
 
-  it('forwards availableGeoLevels on wire error.data for mixed, unleveled, and absent cases (VA-3 / #131)', async () => {
+  it('forwards availableGeoLevels on wire error.data for mixed, unleveled, and absent cases (#131)', async () => {
     // 1. Mixed dataset (env_air_no2) omitted geo_level -> ['aggregate', 'other']
     serveFixture('env-air-no2');
     const mixedOmitted = await runToolContract(eurostatGetDimensionValues, {
@@ -4526,7 +4526,7 @@ describe('eurostatGetDimensionValues — geo_level "other" for unmapped geo code
     expect(absentData).not.toHaveProperty('availableGeoLevels');
   });
 
-  it('omits "pass another geo_level" on single-level datasets and names actual alternatives on multi-level datasets (VA-2 / #131)', async () => {
+  it('omits "pass another geo_level" on single-level datasets and names actual alternatives on multi-level datasets (#131)', async () => {
     const noticeOf = (res: Awaited<ReturnType<typeof runToolContract>>) =>
       (res.structuredContent as { notice?: string }).notice;
 
