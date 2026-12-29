@@ -7,14 +7,17 @@ import { tool, z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
 import { escapeMarkdownInline } from '@cyanheads/mcp-ts-core/utils';
 import { clampReadLimit } from '@/mcp-server/tools/clamp-read-limit.js';
-import { getEurostatCalendarService } from '@/services/eurostat-calendar/eurostat-calendar-service.js';
+import {
+  getEurostatCalendarService,
+  hasDatasetCodeToken,
+} from '@/services/eurostat-calendar/eurostat-calendar-service.js';
 
 /** Selects the advertised limit policy before registration. */
 export const createEurostatListReleases = (clampLimits: boolean) =>
   tool('eurostat_list_releases', {
     title: 'List Eurostat Releases',
     description:
-      "List upcoming and past entries from Eurostat's release calendar (typically ~2 years back and ~1 year ahead, dated in Europe/Luxembourg). Defaults to data releases over the next 90 days; filter by title keywords, date range, or set include_articles to include news articles, Statistics Explained, publications, and events. Dataset codes are often omitted and some HICP entries name discontinued codes — check eurostat_get_dataset_info for replacements.",
+      "List upcoming and past entries from Eurostat's release calendar (typically ~2 years back and ~1 year ahead, dated in Europe/Luxembourg). Defaults to data releases over the next 90 days; filter by title words or dataset codes, date range, or set include_articles to include news articles, Statistics Explained, publications, and events. Dataset codes are often omitted and some HICP entries name discontinued codes — check eurostat_get_dataset_info for replacements.",
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
     input: z.object({
       query: z
@@ -22,7 +25,7 @@ export const createEurostatListReleases = (clampLimits: boolean) =>
         .max(200)
         .optional()
         .describe(
-          'Title filter: every word must match, ignoring case, accents, and spacing beside punctuation. Blank counts as unset.',
+          'Words must match the title (ignoring case, accents, quotes/dashes, letters like ł/ø, punctuation spacing) or, with a digit or "_", prefix-match a dataset code. Blank is unset.',
         ),
       from_date: z.iso
         .date()
@@ -90,6 +93,9 @@ export const createEurostatListReleases = (clampLimits: boolean) =>
         .describe('Cursor for the next page; omitted on the last page.'),
       query: z.string().optional().describe('Submitted query terms; omitted when unset.'),
       notice: z.string().optional().describe('Limit clamp disclosure or empty-result guidance.'),
+    },
+    enrichmentTrailer: {
+      notice: { render: escapeMarkdownInline },
     },
     errors: [
       {
@@ -174,7 +180,7 @@ export const createEurostatListReleases = (clampLimits: boolean) =>
         const subject = input.include_articles ? 'calendar entries' : 'data releases';
         const base =
           query !== undefined
-            ? `No ${subject} matched "${escapeMarkdownInline(query)}" between ${fromDate} and ${toDate}.`
+            ? `No ${subject} matched "${query}" between ${fromDate} and ${toDate}.`
             : `No ${subject} scheduled between ${fromDate} and ${toDate}.`;
         if (!input.include_articles && hiddenArticleMatches > 0) {
           const noun = hiddenArticleMatches === 1 ? 'entry' : 'entries';
@@ -183,7 +189,10 @@ export const createEurostatListReleases = (clampLimits: boolean) =>
             `${base} ${hiddenArticleMatches} non-data-release ${noun} matched in this window; pass include_articles: true to include ${pronoun}.`,
           );
         } else if (query !== undefined) {
-          notices.push(`${base} Broaden the query or widen from_date/to_date.`);
+          const codeHint = hasDatasetCodeToken(query)
+            ? ' Most calendar entries name no dataset code, so the release may be listed by title alone.'
+            : '';
+          notices.push(`${base} Broaden the query or widen from_date/to_date.${codeHint}`);
         } else {
           notices.push(
             `${base} Eurostat's calendar covers roughly two years back and one year ahead; try an earlier or wider date window.`,

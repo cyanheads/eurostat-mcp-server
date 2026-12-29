@@ -250,7 +250,7 @@ describe('eurostat_list_releases', () => {
         totalMatches: 1,
       });
 
-      // 3. Zero matches with Markdown syntax in query escapes it in notice
+      // 3. Zero matches with Markdown syntax in query stays raw in structuredContent.notice and escapes in content[] (VA-4)
       const escapedNotice = await runToolContract(eurostatListReleases, {
         from_date: '2027-01-01',
         to_date: '2027-02-01',
@@ -260,8 +260,24 @@ describe('eurostat_list_releases', () => {
       expect(escapedNotice.structuredContent).toMatchObject({
         releases: [],
         totalMatches: 0,
-        notice: expect.stringContaining('no_match \\*wild\\* \\[x\\]'),
+        notice: expect.stringContaining('no_match *wild* [x]'),
       });
+      expect((escapedNotice.structuredContent as { notice: string }).notice).not.toContain(
+        '\\*wild\\*',
+      );
+      expect(textOf(escapedNotice.content)).toContain('no_match \\*wild\\* \\[x\\]');
+
+      const mdQuery = await runToolContract(eurostatListReleases, {
+        from_date: '2027-01-01',
+        to_date: '2027-02-01',
+        query: '*foo_1* [bar]',
+      });
+      expect(mdQuery.isError).not.toBe(true);
+      const mdNotice = (mdQuery.structuredContent as { notice: string }).notice;
+      expect(mdNotice).toContain('"*foo_1* [bar]"');
+      expect(mdNotice).not.toContain('\\*');
+      expect(mdNotice).not.toContain('\\[');
+      expect(textOf(mdQuery.content)).toContain('"\\*foo_1\\* \\[bar\\]"');
     } finally {
       http.restore();
     }
@@ -473,6 +489,140 @@ describe('eurostat_list_releases', () => {
       ).not.toContain('fetchReleaseCalendar');
     } finally {
       cfgSpy.mockRestore();
+      http.restore();
+    }
+  });
+
+  it('matches dataset codes in query, keeps cursor parity, and tunes zero-match notices on both surfaces (#137)', async () => {
+    const articleOnly = JSON.stringify([
+      {
+        recordid: '18696964',
+        start: '2025-03-12T11:00Z',
+        title: 'Services production (volume) index overview',
+        period: '2024',
+        theme: 'Industry, trade and services',
+        euroind: false,
+        datasetCodes: 'sts_sepr_m,sts_sepr_q,sts_sepr_a',
+        types: [{ label: 'Statistics Explained', order: 4 }],
+      },
+    ]);
+    const http = createFetchMock([
+      {
+        match: (req) => req.url.includes('start=2027-01-01'),
+        respond: new Response(JAN_2027_RAW, {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      },
+      {
+        match: (req) => req.url.includes('start=2025-03-01'),
+        respond: new Response(articleOnly, {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      },
+    ]);
+    http.install();
+    try {
+      // Code query + cursor parity across case
+      const p1 = await runToolContract(eurostatListReleases, {
+        from_date: '2027-01-01',
+        to_date: '2027-02-01',
+        query: 'une_rt_m',
+        limit: 1,
+      });
+      expect(p1.isError).not.toBe(true);
+      expect(p1.structuredContent).toMatchObject({
+        totalMatches: 2,
+        truncated: true,
+        releases: [expect.objectContaining({ date: '2027-01-07', datasetCodes: ['une_rt_m'] })],
+      });
+      const p2 = await runToolContract(eurostatListReleases, {
+        from_date: '2027-01-01',
+        to_date: '2027-02-01',
+        query: 'UNE_RT_M',
+        cursor: (p1.structuredContent as { nextCursor: string }).nextCursor,
+      });
+      expect(p2.isError).not.toBe(true);
+      expect(p2.structuredContent).toMatchObject({
+        totalMatches: 2,
+        truncated: false,
+        releases: [expect.objectContaining({ date: '2027-02-01', datasetCodes: ['une_rt_m'] })],
+      });
+
+      // Zero-match code query appends no-dataset-code guidance on both surfaces
+      const codeMiss = await runToolContract(eurostatListReleases, {
+        from_date: '2027-01-01',
+        to_date: '2027-02-01',
+        query: 'nama_10r_2gdp',
+      });
+      const expectedSentence =
+        'Most calendar entries name no dataset code, so the release may be listed by title alone.';
+      expect(codeMiss.structuredContent).toMatchObject({
+        releases: [],
+        totalMatches: 0,
+        notice: `No data releases matched "nama_10r_2gdp" between 2027-01-01 and 2027-02-01. Broaden the query or widen from_date/to_date. ${expectedSentence}`,
+      });
+      expect(textOf(codeMiss.content)).toContain('nama_10r_2gdp');
+      expect(textOf(codeMiss.content)).toContain(expectedSentence);
+
+      // Zero-match title-only query (no dataset-code shape) omits the no-dataset-code sentence (VA-5)
+      for (const titleQuery of [
+        'nonexistent',
+        'GDP 2028',
+        'inflation Q4 2027',
+        'CO2 emissions',
+        'EU27',
+        '100',
+      ]) {
+        const titleMiss = await runToolContract(eurostatListReleases, {
+          from_date: '2027-01-01',
+          to_date: '2027-02-01',
+          query: titleQuery,
+        });
+        expect((titleMiss.structuredContent as { notice: string }).notice).toBe(
+          `No data releases matched "${titleQuery}" between 2027-01-01 and 2027-02-01. Broaden the query or widen from_date/to_date.`,
+        );
+      }
+
+      // Zero-match real non-underscore and Comext dataset codes still append the reminder (VA-5)
+      for (const codeQuery of ['tps00001', 'tgs00010', 'tai02', 'tqoe1c2', 'DS-045409']) {
+        const nonUnderMiss = await runToolContract(eurostatListReleases, {
+          from_date: '2027-01-01',
+          to_date: '2027-02-01',
+          query: codeQuery,
+        });
+        expect((nonUnderMiss.structuredContent as { notice: string }).notice).toBe(
+          `No data releases matched "${codeQuery}" between 2027-01-01 and 2027-02-01. Broaden the query or widen from_date/to_date. ${expectedSentence}`,
+        );
+      }
+
+      // Article-only code match with include_articles: false keeps include_articles: true guidance (no code-omission sentence)
+      const hiddenCode = await runToolContract(eurostatListReleases, {
+        from_date: '2025-03-01',
+        to_date: '2025-03-31',
+        query: 'sts_sepr_m',
+      });
+      expect(hiddenCode.structuredContent).toMatchObject({
+        releases: [],
+        totalMatches: 0,
+        notice:
+          'No data releases matched "sts_sepr_m" between 2025-03-01 and 2025-03-31. 1 non-data-release entry matched in this window; pass include_articles: true to include it.',
+      });
+      expect(textOf(hiddenCode.content)).toContain('include_articles: true');
+      expect(textOf(hiddenCode.content)).not.toContain(expectedSentence);
+
+      const shownCode = await runToolContract(eurostatListReleases, {
+        from_date: '2025-03-01',
+        to_date: '2025-03-31',
+        query: 'sts_sepr_m',
+        include_articles: true,
+      });
+      expect(shownCode.structuredContent).toMatchObject({
+        totalMatches: 1,
+        releases: [expect.objectContaining({ date: '2025-03-12' })],
+      });
+    } finally {
       http.restore();
     }
   });

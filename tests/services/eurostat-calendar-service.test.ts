@@ -13,6 +13,7 @@ import {
   addCalendarDays,
   EurostatCalendarService,
   getEurostatCalendarService,
+  hasDatasetCodeToken,
   initEurostatCalendarService,
   parseCalendarPayload,
   todayInLuxembourg,
@@ -900,5 +901,207 @@ describe('EurostatCalendarService', () => {
   it('initializes and returns the singleton via initEurostatCalendarService/getEurostatCalendarService', () => {
     initEurostatCalendarService(mockConfig, mockStorage);
     expect(getEurostatCalendarService()).toBeInstanceOf(EurostatCalendarService);
+  });
+
+  it('folds quotes, dashes, and ł/ø in calendar queries with cursor parity (#135)', async () => {
+    const payload = JSON.stringify([
+      {
+        recordid: '101',
+        start: '2027-01-05T11:00Z',
+        title: 'Euro area – Łódzkie’s Q1 report (part 1)',
+        types: [{ label: 'Data release', order: 1 }],
+      },
+      {
+        recordid: '102',
+        start: '2027-01-06T11:00Z',
+        title: 'Euro area - Łódzkie’s Q1 report (part 2)',
+        types: [{ label: 'Data release', order: 1 }],
+      },
+    ]);
+    const http = createFetchMock([
+      {
+        match: (req) => req.url.includes('/eurostat/o/calendars/eventsJson'),
+        respond: jsonResponse(payload),
+      },
+    ]);
+    http.install();
+    try {
+      const ctx = createMockContext();
+      const base = {
+        fromDate: '2027-01-01',
+        toDate: '2027-01-31',
+        includeArticles: false,
+        limit: 1,
+      };
+      const p1Plain = await svc.listReleases({ ...base, query: "euro area - lodzkie's" }, ctx);
+      const p1Typo = await svc.listReleases({ ...base, query: 'euro area – łódzkie’s' }, ctx);
+      expect(p1Plain.query).toBe("euro area - lodzkie's");
+      expect(p1Typo.query).toBe('euro area – łódzkie’s');
+      expect({ ...p1Plain, query: undefined }).toEqual({ ...p1Typo, query: undefined });
+      expect(p1Plain.totalMatches).toBe(2);
+      expect(p1Plain.releases[0]?.title).toBe('Euro area – Łódzkie’s Q1 report (part 1)');
+
+      // Cursor from plain spelling continues under typographic spelling.
+      const p2 = await svc.listReleases(
+        { ...base, query: 'euro area – łódzkie’s', cursor: p1Plain.nextCursor },
+        ctx,
+      );
+      expect(p2.releases[0]?.title).toBe('Euro area - Łódzkie’s Q1 report (part 2)');
+      expect(p2.nextCursor).toBeUndefined();
+    } finally {
+      http.restore();
+    }
+  });
+
+  it('matches dataset codes by prefix for digit/underscore tokens while keeping title-only words and article filtering intact (#137)', async () => {
+    // Combine JAN_2027_RAW with the real article-only entry carrying datasetCodes (recordId 18696964).
+    const janEntries = JSON.parse(JAN_2027_RAW) as unknown[];
+    const combined = JSON.stringify([
+      ...janEntries,
+      {
+        recordid: '18696964',
+        start: '2027-01-12T11:00Z',
+        title: 'Services production (volume) index overview',
+        period: '2024',
+        theme: 'Industry, trade and services',
+        euroind: false,
+        datasetCodes: 'sts_sepr_m,sts_sepr_q,sts_sepr_a',
+        types: [{ label: 'Statistics Explained', order: 4 }],
+      },
+    ]);
+    const http = createFetchMock([
+      {
+        match: (req) => req.url.includes('/eurostat/o/calendars/eventsJson'),
+        respond: jsonResponse(combined),
+      },
+    ]);
+    http.install();
+    try {
+      const ctx = createMockContext();
+      const base = {
+        fromDate: '2027-01-01',
+        toDate: '2027-02-01',
+        includeArticles: false,
+        limit: 50,
+      };
+
+      // Exact code (lower, upper) and ANDed title + code return identical releases.
+      const lower = await svc.listReleases({ ...base, query: 'une_rt_m' }, ctx);
+      const upper = await svc.listReleases({ ...base, query: 'UNE_RT_M' }, ctx);
+      const combinedQuery = await svc.listReleases(
+        { ...base, query: 'unemployment une_rt_m' },
+        ctx,
+      );
+      expect(lower.totalMatches).toBe(2);
+      expect(lower.releases.map((r) => r.date)).toEqual(['2027-01-07', '2027-02-01']);
+      expect(upper.releases).toEqual(lower.releases);
+      expect(combinedQuery.releases).toEqual(lower.releases);
+
+      // Cursor from une_rt_m continues under UNE_RT_M.
+      const p1 = await svc.listReleases({ ...base, query: 'une_rt_m', limit: 1 }, ctx);
+      const p2 = await svc.listReleases(
+        { ...base, query: 'UNE_RT_M', limit: 1, cursor: p1.nextCursor },
+        ctx,
+      );
+      expect(p1.releases.map((r) => r.date)).toEqual(['2027-01-07']);
+      expect(p2.releases.map((r) => r.date)).toEqual(['2027-02-01']);
+
+      // Code prefix matches multiple HICP entries; digit-only code matches ESI.
+      const hicp = await svc.listReleases({ ...base, query: 'prc_hicp' }, ctx);
+      expect(hicp.releases.map((r) => [r.date, r.title])).toEqual([
+        ['2027-01-06', 'Flash estimate inflation euro area'],
+        ['2027-01-19', 'Inflation (HICP)'],
+      ]);
+      const esi = await svc.listReleases({ ...base, query: 'teibs010' }, ctx);
+      expect(esi.totalMatches).toBe(2);
+      expect(esi.releases.every((r) => r.datasetCodes?.includes('teibs010'))).toBe(true);
+      // Short single-digit prefix still prefix-matches datasetCodes during search (/[0-9_]/ stays intact).
+      const esiPrefix = await svc.listReleases({ ...base, query: 'teibs0' }, ctx);
+      expect(esiPrefix.totalMatches).toBe(2);
+
+      // Non-prefix code substring does not match; mismatched title+code ANDed returns 0.
+      expect((await svc.listReleases({ ...base, query: 'rt_m' }, ctx)).totalMatches).toBe(0);
+      expect(
+        (await svc.listReleases({ ...base, query: 'unemployment prc_hicp' }, ctx)).totalMatches,
+      ).toBe(0);
+      expect((await svc.listReleases({ ...base, query: 'nama_10r_2gdp' }, ctx)).totalMatches).toBe(
+        0,
+      );
+
+      // Words without digits or underscores never match datasetCodes (title-only).
+      expect((await svc.listReleases({ ...base, query: 'teibs' }, ctx)).totalMatches).toBe(0);
+      expect((await svc.listReleases({ ...base, query: 'prc' }, ctx)).totalMatches).toBe(0);
+
+      // Article-only entry carrying datasetCodes increments hiddenArticleMatches when includeArticles: false.
+      // JAN_2027_RAW has 1 in-window sts_sepr_m data release (plus 1 in post-window overflow); our appended article adds 1 hidden match.
+      const seprData = await svc.listReleases({ ...base, query: 'sts_sepr_m' }, ctx);
+      expect(seprData.totalMatches).toBe(1);
+      expect(seprData.hiddenArticleMatches).toBe(1);
+      const seprAll = await svc.listReleases(
+        { ...base, query: 'sts_sepr_m', includeArticles: true },
+        ctx,
+      );
+      expect(seprAll.totalMatches).toBe(2);
+      expect(seprAll.hiddenArticleMatches).toBe(0);
+
+      expect(http.calls).toHaveLength(1);
+    } finally {
+      http.restore();
+    }
+  });
+
+  it('classifies real Eurostat dataset-code shapes vs natural title+number queries in hasDatasetCodeToken (VA-5 / #137)', () => {
+    for (const codeLike of [
+      'nama_10_gdp',
+      'prc_hicp',
+      'env_air_no2',
+      'une_rt_m',
+      'teibs010',
+      'tps00001',
+      'tgs00010',
+      'tai02',
+      'tipsbp100',
+      'tqoe1c2',
+      'tqoe3a5',
+      'tqoe3b4',
+      'tqoe4a3',
+      'DS-045409',
+      'DS-059358',
+      'DS\u2013045409',
+      'ds-05',
+      'GDP nama_10_gdp',
+      'inflation teibs010',
+    ]) {
+      expect(hasDatasetCodeToken(codeLike), `expected true for ${JSON.stringify(codeLike)}`).toBe(
+        true,
+      );
+    }
+
+    for (const naturalTitle of [
+      'GDP 2028',
+      'inflation Q4 2027',
+      'Q1',
+      'CO2 emissions',
+      'NO2 levels',
+      'PM2.5',
+      'PM10',
+      'EU27',
+      'EA20',
+      'G20',
+      '100',
+      'NUTS2',
+      'NUTS3',
+      'COVID-19',
+      'Rev.2',
+      'Q1/2027',
+      'stats4beginners',
+      'inflation',
+      '___',
+    ]) {
+      expect(
+        hasDatasetCodeToken(naturalTitle),
+        `expected false for ${JSON.stringify(naturalTitle)}`,
+      ).toBe(false);
+    }
   });
 });

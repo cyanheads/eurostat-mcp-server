@@ -54,6 +54,22 @@ const DATA_RELEASE_LABEL = 'Data release';
 
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
+/** Every published calendar dataset code holds at least one digit or underscore (search matching). */
+const DATASET_CODE_TOKEN = /[0-9_]/;
+
+/**
+ * Dataset-code token shapes for the zero-match reminder in `eurostat_list_releases`,
+ * verified against Eurostat's live TOC (7,752 codes) and Comext dataflow list (11 codes):
+ * - underscore codes/prefixes (`nama_10_gdp`, `prc_hicp`, `env_air_no2`),
+ * - Comext `DS-*` codes/prefixes (`ds-045409`, `ds-05`),
+ * - non-underscore predefined table codes, all `t`-prefixed (`tai02`, `teibs010`,
+ *   `tps00001`, `tgs00010`, `tipsbp100`, `tqoe1c2`).
+ * Excludes years (`2028`), quarters (`q4`), chemical/geo abbreviations (`co2`, `eu27`),
+ * `nuts2`/`nuts3`, `covid-19`, and plain numbers.
+ */
+const DATASET_CODE_REMINDER_TOKEN =
+  /^(?:[a-z0-9]+_[a-z0-9_-]*|ds-\d+|t[a-z]{2,}(?:\d{2,}|\d+[a-z]+\d+))$/;
+
 const LUXEMBOURG_DATE = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Europe/Luxembourg',
   year: 'numeric',
@@ -63,10 +79,21 @@ const LUXEMBOURG_DATE = new Intl.DateTimeFormat('en-CA', {
 
 /** Internal cached entry pairing the clean output record with its sort and filter keys. */
 interface CachedReleaseEntry {
+  foldedDatasetCodes: readonly string[];
   foldedTitle: string;
   isDataRelease: boolean;
   recordId: string;
   release: CalendarRelease;
+}
+
+/**
+ * Whether any folded whitespace token of `query` looks like a Eurostat dataset code
+ * (used to decide whether a zero-match notice adds the dataset-code omission reminder).
+ */
+export function hasDatasetCodeToken(query: string): boolean {
+  return foldForMatch(query)
+    .split(/\s+/)
+    .some((token) => DATASET_CODE_REMINDER_TOKEN.test(token));
 }
 
 /** Today's calendar date (`YYYY-MM-DD`) in Eurostat's `Europe/Luxembourg` time zone. */
@@ -298,6 +325,7 @@ export function parseCalendarPayload(
       release,
       recordId,
       foldedTitle: foldSearchText(title),
+      foldedDatasetCodes: datasetCodes ? datasetCodes.map(foldForMatch) : [],
       isDataRelease: types.includes(DATA_RELEASE_LABEL),
     });
   }
@@ -388,12 +416,17 @@ export class EurostatCalendarService {
     const cacheKey = `${url.origin}|${fromDate}..${toDate}`;
     const entries = await this.loadWindow(cacheKey, url, fromDate, toDate, ctx);
 
+    const matchesEntry = (entry: CachedReleaseEntry, token: string): boolean =>
+      entry.foldedTitle.includes(token) ||
+      (DATASET_CODE_TOKEN.test(token) &&
+        entry.foldedDatasetCodes.some((code) => code.startsWith(token)));
+
     const queryMatches =
       trimmedQuery === undefined
         ? entries
         : tokens.length === 0
           ? []
-          : entries.filter((entry) => tokens.every((token) => entry.foldedTitle.includes(token)));
+          : entries.filter((entry) => tokens.every((token) => matchesEntry(entry, token)));
 
     const matched = options.includeArticles
       ? queryMatches

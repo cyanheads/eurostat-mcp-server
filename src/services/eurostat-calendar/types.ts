@@ -31,7 +31,7 @@ export interface ListReleasesInput {
   includeArticles: boolean;
   /** Page size (1–100); ignored when `cursor` is supplied. */
   limit: number;
-  /** Free-text title filter; blank/whitespace counts as unset. */
+  /** Free-text title or dataset-code filter; blank/whitespace counts as unset. */
   query?: string | undefined;
   /** Inclusive end date (`YYYY-MM-DD`); defaults to `fromDate + 90` calendar days. */
   toDate?: string | undefined;
