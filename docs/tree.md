@@ -1,6 +1,6 @@
 # eurostat-mcp-server - Directory Structure
 
-Generated on: 2026-12-28 21:39:52
+Generated on: 2026-12-29 19:58:34
 
 ```text
 eurostat-mcp-server/
@@ -28,6 +28,7 @@ eurostat-mcp-server/
 │   ├── 0.10.x/
 │   ├── 0.11.x/
 │   ├── 0.12.x/
+│   ├── 0.13.x/
 │   ├── 0.2.x/
 │   ├── 0.3.x/
 │   ├── 0.4.x/
@@ -169,6 +170,7 @@ eurostat-mcp-server/
 │   │       │   ├── eurostat-download-dataset.tool.ts
 │   │       │   ├── eurostat-get-dataset-info.tool.ts
 │   │       │   ├── eurostat-get-dimension-values.tool.ts
+│   │       │   ├── eurostat-get-methodology.tool.ts
 │   │       │   ├── eurostat-list-releases.tool.ts
 │   │       │   ├── eurostat-query-dataset.tool.ts
 │   │       │   └── eurostat-search-datasets.tool.ts
@@ -190,8 +192,13 @@ eurostat-mcp-server/
 │   │   │   ├── search-text.ts
 │   │   │   └── types.ts
 │   │   ├── eurostat-data/
+│   │   │   ├── earlier-regions.ts
 │   │   │   ├── eurostat-data-service.ts
 │   │   │   ├── sdmx-metadata.ts
+│   │   │   └── types.ts
+│   │   ├── eurostat-methodology/
+│   │   │   ├── esms-parser.ts
+│   │   │   ├── eurostat-methodology-service.ts
 │   │   │   └── types.ts
 │   │   ├── canvas-accessor.ts
 │   │   ├── eurostat-codelists.ts
@@ -238,6 +245,8 @@ eurostat-mcp-server/
 │   │   │   ├── codelists-excerpt.xml
 │   │   │   └── metabase-excerpt.tsv
 │   │   ├── dimension-values/
+│   │   │   ├── apri-lrnt-constraint.xml
+│   │   │   ├── apri-lrnt-dataflow.xml
 │   │   │   ├── avia-par-de-airp-pr.json
 │   │   │   ├── bop-euins6-a-constraint.xml
 │   │   │   ├── bop-euins6-a-dataflow.xml
@@ -261,12 +270,31 @@ eurostat-mcp-server/
 │   │   │   ├── prc-hicp-ctr-constraint.xml
 │   │   │   ├── prc-hicp-ctr-dataflow.xml
 │   │   │   ├── prc-hicp-manr-coicop.json
+│   │   │   ├── rail-go-natlreg-constraint.xml
+│   │   │   ├── rail-go-natlreg-dataflow.xml
 │   │   │   ├── sbs-ovw-act-nace-r2.json
 │   │   │   ├── tgs00010-constraint.xml
 │   │   │   └── tgs00010-dataflow.xml
+│   │   ├── methodology/
+│   │   │   ├── df-lfst-r-lfu3rt-none.xml
+│   │   │   ├── df-nrg-d-cv-none.xml
+│   │   │   ├── df-une-rt-m-none.xml
+│   │   │   ├── ef_sims.htm.txt
+│   │   │   ├── employ_esms.htm.txt
+│   │   │   ├── employ_esqrs_uk.htm.txt
+│   │   │   ├── employ_simslfs2_es.htm.txt
+│   │   │   ├── lfst-r-lfu3rt-es-sample.json
+│   │   │   ├── nrg_bal_esms.htm.txt
+│   │   │   ├── reg_lmk_esms.htm.txt
+│   │   │   ├── sdg_01_41_esmsip2.htm.txt
+│   │   │   └── une_rt_m_esms.htm.txt
 │   │   ├── calendar-2027-01.json
 │   │   ├── calendar-edge-cases.json
 │   │   ├── cei-gsr020-rawmat-gr.json
+│   │   ├── codelist-geo-earlier-sample.xml
+│   │   ├── demo-r-d2jan-country-2013-2023.json
+│   │   ├── demo-r-d2jan-nuts2-2013-2023.json
+│   │   ├── demo-r-d2jan-t-total-2013-2023.tsv
 │   │   ├── demo-r-mwk-ts-de-2022-to-2023.json
 │   │   ├── demo-r-mwk-ts-de-2022-to-2023.tsv
 │   │   ├── ds-045409-queue-ticket.xml
@@ -293,6 +321,7 @@ eurostat-mcp-server/
 │   │   ├── ilc-li02-datastructure.xml
 │   │   ├── ilc-li02-fr-indic-il-incgrp-150.json
 │   │   ├── lfsa-egan-mt-lu-cy-ee-2010-to-2022.json
+│   │   ├── lfst-r-lfu3rt-nuts2-2018-2019.json
 │   │   ├── nama-10-gdp-country-level-2022-06-to-2023-06.json
 │   │   ├── nama-10-gdp-datastructure.xml
 │   │   ├── nama-10-gdp-de-1975-to-1995.json
@@ -330,6 +359,7 @@ eurostat-mcp-server/
 │   │   ├── sts-inpr-m-ie-confidential.json
 │   │   ├── sts-inpr-m-ie-empty.json
 │   │   ├── toc-2026-10-14-excerpt.tsv
+│   │   ├── tour-cap-nuts2-lt-2015-2016.json
 │   │   ├── tps00001-datastructure.xml
 │   │   ├── tps00001-el-de.tsv
 │   │   ├── une-rt-m-geo-de-lower-last1.json
@@ -353,8 +383,12 @@ eurostat-mcp-server/
 │   ├── resources/
 │   │   └── eurostat-dataset.resource.test.ts
 │   ├── services/
+│   │   ├── eurostat-methodology/
+│   │   │   ├── esms-parser.test.ts
+│   │   │   └── eurostat-methodology-service.test.ts
 │   │   ├── canvas-accessor.test.ts
 │   │   ├── dimension-value-index.test.ts
+│   │   ├── earlier-regions.test.ts
 │   │   ├── eurostat-bulk-service.test.ts
 │   │   ├── eurostat-calendar-service.test.ts
 │   │   ├── eurostat-catalogue-service.test.ts
@@ -366,7 +400,8 @@ eurostat-mcp-server/
 │   │   ├── eurostat-hosts.test.ts
 │   │   ├── eurostat-outage.test.ts
 │   │   ├── eurostat-periods.test.ts
-│   │   └── eurostat-sdmx-metadata.test.ts
+│   │   ├── eurostat-sdmx-metadata.test.ts
+│   │   └── fold-for-match.test.ts
 │   └── tools/
 │       ├── eurostat-browse-themes.tool.test.ts
 │       ├── eurostat-comext-tools.test.ts
@@ -376,6 +411,7 @@ eurostat-mcp-server/
 │       ├── eurostat-download-dataset.tool.test.ts
 │       ├── eurostat-get-dataset-info.tool.test.ts
 │       ├── eurostat-get-dimension-values.tool.test.ts
+│       ├── eurostat-get-methodology.tool.test.ts
 │       ├── eurostat-input-normalization.test.ts
 │       ├── eurostat-list-releases.tool.test.ts
 │       ├── eurostat-query-dataset.tool.test.ts

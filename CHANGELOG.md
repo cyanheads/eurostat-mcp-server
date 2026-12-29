@@ -2,6 +2,10 @@
 
 All notable changes to this project. Each entry links to its full per-version file in [changelog/](changelog/).
 
+## [0.13.0](changelog/0.13.x/0.13.0.md) — 2026-12-29
+
+Eurostat ESMS/SIMS methodology tool, earlier NUTS region version reporting, geo_level "other" listing, compact repeated query labels, matchedValues cap, calendar dataset-code search, UPDATE_DATA lastUpdated priority, and Unicode folding
+
 ## [0.12.0](changelog/0.12.x/0.12.0.md) — 2026-12-28 · ⚠️ Breaking
 
 Eurostat release calendar tool, discontinued dataset replacement notices, unleveled geo listing, widened GR/GB aliasing, plural-to-singular search retry, and mcp-ts-core 0.13.29 SQL-gate narrowings
