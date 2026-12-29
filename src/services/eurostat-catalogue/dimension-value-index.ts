@@ -15,6 +15,9 @@ import type { MatchedValue } from './types.js';
 /** The period dimension, listed for every dataset; its codes are dates, not vocabulary. */
 const TIME_DIMENSION = 'time';
 
+/** Most matching dimension values returned per search result row. */
+export const MAX_MATCHED_VALUES = 10;
+
 /** Joins labels and codes. A search word holds no whitespace, so no match spans two labels. */
 const SEPARATOR = '\n';
 
@@ -191,33 +194,76 @@ export class DimensionValueIndex {
   }
 
   /**
-   * The values of `dataset` whose label any of `flagSets` marks: those marked by the most
-   * flag sets first, so a value carrying every word leads the ones carrying one of them,
-   * then metabase order.
+   * Up to {@link MAX_MATCHED_VALUES} values of `dataset` whose label any of `flagSets` marks,
+   * alongside the uncapped `totalCount`. Ranked by most flag sets matched first, then metabase
+   * order. When more than {@link MAX_MATCHED_VALUES} values match, selects the first matching
+   * entry per flag set (deduplicating multi-word hits), fills remaining slots in ranked order,
+   * and emits the selected entries in their ranked index order.
    */
-  valuesMarked(dataset: number, flagSets: readonly Uint8Array[]): MatchedValue[] {
-    const { codeStart, codeText, datasetStart, datasetValues, dimensions, labelStart, labelText } =
-      this.parts;
-    const values: Array<{ marked: number; value: MatchedValue }> = [];
+  valuesMarked(
+    dataset: number,
+    flagSets: readonly Uint8Array[],
+  ): { totalCount: number; values: MatchedValue[] } {
+    const {
+      codeStart,
+      codeText,
+      datasetStart,
+      datasetValues,
+      dimensions,
+      labelStart,
+      labelText,
+      valueDimension,
+      valueLabel,
+    } = this.parts;
+    const matches: Array<{ label: number; marked: number; value: number }> = [];
     for (
-      let at = datasetStart[dataset] as number;
-      at < (datasetStart[dataset + 1] as number);
+      let at = datasetStart[dataset] as number, end = datasetStart[dataset + 1] as number;
+      at < end;
       at++
     ) {
       const value = datasetValues[at] as number;
-      const label = this.parts.valueLabel[value] as number;
-      const marked = label < 0 ? 0 : flagSets.filter((flags) => flags[label] === 1).length;
+      const label = valueLabel[value] as number;
+      if (label < 0) continue;
+      let marked = 0;
+      for (const flags of flagSets) {
+        if (flags[label] === 1) marked += 1;
+      }
       if (marked === 0) continue;
-      values.push({
-        marked,
-        value: {
-          dimension: dimensions[this.parts.valueDimension[value] as number] as string,
-          code: codeText.slice(codeStart[value], (codeStart[value + 1] as number) - 1),
-          label: labelText.slice(labelStart[label], (labelStart[label + 1] as number) - 1),
-        },
-      });
+      matches.push({ value, label, marked });
     }
-    return values.sort((a, b) => b.marked - a.marked).map(({ value }) => value);
+    matches.sort((a, b) => b.marked - a.marked);
+
+    const totalCount = matches.length;
+    let chosen: Array<{ label: number; marked: number; value: number }>;
+    if (totalCount <= MAX_MATCHED_VALUES) {
+      chosen = matches;
+    } else {
+      const picked = new Set<number>();
+      for (const flags of flagSets) {
+        if (picked.size >= MAX_MATCHED_VALUES) break;
+        for (let i = 0; i < matches.length; i++) {
+          if (flags[(matches[i] as { label: number }).label] === 1) {
+            picked.add(i);
+            break;
+          }
+        }
+      }
+      for (let i = 0; i < matches.length && picked.size < MAX_MATCHED_VALUES; i++) {
+        picked.add(i);
+      }
+      chosen = [...picked]
+        .sort((a, b) => a - b)
+        .map((i) => matches[i] as { label: number; marked: number; value: number });
+    }
+
+    return {
+      totalCount,
+      values: chosen.map(({ value, label }) => ({
+        dimension: dimensions[valueDimension[value] as number] as string,
+        code: codeText.slice(codeStart[value], (codeStart[value + 1] as number) - 1),
+        label: labelText.slice(labelStart[label], (labelStart[label + 1] as number) - 1),
+      })),
+    };
   }
 
   private someValue(dataset: number, test: (label: number) => boolean): boolean {

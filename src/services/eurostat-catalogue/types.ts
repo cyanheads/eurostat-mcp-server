@@ -42,7 +42,9 @@ export interface DatasetResult {
   dataStart?: string;
   label: string;
   lastUpdated?: string;
-  /** Values whose labels carry the search words this dataset's own text lacks. */
+  /** Total matching dimension values before the per-row cap; present whenever `matchedValues` is. */
+  matchedValueCount?: number;
+  /** Values whose labels carry the search words this dataset's own text lacks (capped per row). */
   matchedValues?: MatchedValue[];
   obsCount?: number;
   /** Breadcrumb path from root to this entry's parent folder. */

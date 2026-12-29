@@ -72,7 +72,7 @@ function datasetsWith(index: DimensionValueIndex, word: string): string[] {
 /** The values of `dataset` whose label carries any of `words` at a word start. */
 function valuesWith(index: DimensionValueIndex, dataset: string, ...words: string[]) {
   const flagSets = words.flatMap((word) => index.labelsAtWordStart(foldSearchText(word)) ?? []);
-  return index.valuesMarked(index.datasetOf(dataset) as number, flagSets);
+  return index.valuesMarked(index.datasetOf(dataset) as number, flagSets).values;
 }
 
 /** Everything the index answers for a set of words, to compare two builds. */
@@ -334,7 +334,7 @@ describe('labelsAtWordStart', () => {
     // prc_hicp_ct has "kitchen" and "furniture" only in separate coicop18 values.
     expect(marks.every((flag) => index.hasValue(prcHicpCt, flag))).toBe(true);
     expect(index.hasValueMarkedByAll(prcHicpCt, marks)).toBe(false);
-    expect(index.valuesMarked(prcHicpCt, marks).map(({ code }) => code)).toEqual([
+    expect(index.valuesMarked(prcHicpCt, marks).values.map(({ code }) => code)).toEqual([
       'CP05111',
       'CP05311',
       'CP05403',
@@ -346,11 +346,9 @@ describe('labelsAtWordStart', () => {
     const marks = ['kitchen', 'furniture'].map((word) => index.labelsAtWordStart(word));
     const stsInprM = index.datasetOf('sts_inpr_m') as number;
     // The metabase lists C31 and C3101 ("furniture" alone) before C3102 ("kitchen furniture").
-    expect(index.valuesMarked(stsInprM, marks as Uint8Array[]).map(({ code }) => code)).toEqual([
-      'C3102',
-      'C31',
-      'C3101',
-    ]);
+    expect(
+      index.valuesMarked(stsInprM, marks as Uint8Array[]).values.map(({ code }) => code),
+    ).toEqual(['C3102', 'C31', 'C3101']);
   });
 
   it('reports which needed flag sets match any value of a dataset in one bitmask pass (#123)', async () => {
@@ -800,7 +798,7 @@ describe('labelsAsWholeWord (#128)', () => {
 
     const burglary = index.labelsAsWholeWord('burglary');
     expect(burglary).toBeDefined();
-    expect(index.valuesMarked(ds, [burglary as Uint8Array]).map((v) => v.code)).toEqual([
+    expect(index.valuesMarked(ds, [burglary as Uint8Array]).values.map((v) => v.code)).toEqual([
       'ICCS0501',
     ]);
 
@@ -813,7 +811,9 @@ describe('labelsAsWholeWord (#128)', () => {
     // Skips POL1 ("Political") and still marks POL2 where "politic" appears as a whole word.
     const politic = index.labelsAsWholeWord('politic');
     expect(politic).toBeDefined();
-    expect(index.valuesMarked(ds, [politic as Uint8Array]).map((v) => v.code)).toEqual(['POL2']);
+    expect(index.valuesMarked(ds, [politic as Uint8Array]).values.map((v) => v.code)).toEqual([
+      'POL2',
+    ]);
   });
 
   it('finds a whole word at the start of the next label right after a mismatch run', async () => {
@@ -826,7 +826,7 @@ describe('labelsAsWholeWord (#128)', () => {
     const ds = index.datasetOf('ds') as number;
     const flags = index.labelsAsWholeWord('politic');
     expect(flags).toBeDefined();
-    expect(index.valuesMarked(ds, [flags as Uint8Array]).map((v) => v.code)).toEqual(['B']);
+    expect(index.valuesMarked(ds, [flags as Uint8Array]).values.map((v) => v.code)).toEqual(['B']);
   });
 });
 
@@ -932,4 +932,222 @@ describe('whole-word matching timing (#128)', () => {
     },
     0,
   );
+});
+
+describe('DimensionValueIndex — quote/dash/letter folding (#135) and matchedValues cap (#136)', () => {
+  it('matches labels with curly quotes, dashes, and ł/ø/æ/ð/ħ/ı/þ via plain ASCII while returning published labels (#135)', async () => {
+    const metabase = [
+      'reg_ds\tgeo\tPL71',
+      'reg_ds\tgeo\tDK011',
+      'reg_ds\tgeo\tITC2',
+      'reg_ds\tgeo\tEA21',
+      'reg_ds\tgeo\tDE715',
+    ].join('\n');
+    const codelists = [
+      '<m:Structure><s:Codelists><s:Codelist id="GEO">',
+      '<s:Code id="PL71"><c:Name xml:lang="en">Łódzkie</c:Name></s:Code>',
+      '<s:Code id="DK011"><c:Name xml:lang="en">Byen København</c:Name></s:Code>',
+      '<s:Code id="ITC2"><c:Name xml:lang="en">Valle d’Aosta/Vallée d’Aoste</c:Name></s:Code>',
+      '<s:Code id="EA21"><c:Name xml:lang="en">Euro area – 21 countries</c:Name></s:Code>',
+      '<s:Code id="DE715"><c:Name xml:lang="en">Bergstraße</c:Name></s:Code>',
+      '</s:Codelist></s:Codelists></m:Structure>',
+    ].join('');
+    const index = await buildDimensionValueIndex(streamOf(metabase), streamOf(codelists));
+    const ds = index.datasetOf('reg_ds') as number;
+
+    const lodz = index.labelsAtWordStart(foldSearchText('lodzkie'));
+    expect(lodz).toBeDefined();
+    expect(index.valuesMarked(ds, [lodz as Uint8Array])).toEqual({
+      totalCount: 1,
+      values: [{ dimension: 'geo', code: 'PL71', label: 'Łódzkie' }],
+    });
+
+    const cph = index.labelsAtWordStart(foldSearchText('kobenhavn'));
+    expect(cph).toBeDefined();
+    expect(index.valuesMarked(ds, [cph as Uint8Array])).toEqual({
+      totalCount: 1,
+      values: [{ dimension: 'geo', code: 'DK011', label: 'Byen København' }],
+    });
+
+    const aosta = index.labelsAtWordStart(foldSearchText("d'aosta"));
+    expect(aosta).toBeDefined();
+    expect(index.valuesMarked(ds, [aosta as Uint8Array])).toEqual({
+      totalCount: 1,
+      values: [{ dimension: 'geo', code: 'ITC2', label: 'Valle d’Aosta/Vallée d’Aoste' }],
+    });
+
+    // ß remains distinct from ss (#116)
+    expect(index.labelsAtWordStart(foldSearchText('bergstrasse'))).toBeUndefined();
+    expect(index.labelsAtWordStart(foldSearchText('bergstraße'))).toBeDefined();
+  });
+
+  it('caps matchedValues at 10 while rescuing late-index missing words and returning uncapped totalCount (#136)', async () => {
+    // Mirrors inn_cis14_bas: index 0 = geo=DE, indices 1..31 = 31 "Manufacture of ..." codes, index 32 = N78 "Employment activities".
+    const metabaseLines = ['inn_cis14_bas\tgeo\tDE'];
+    const naceCodes: string[] = [];
+    for (let i = 1; i <= 31; i++) {
+      const code = `C${String(i).padStart(2, '0')}`;
+      metabaseLines.push(`inn_cis14_bas\tnace_r2\t${code}`);
+      naceCodes.push(
+        `<s:Code id="${code}"><c:Name xml:lang="en">Manufacture of item ${i}</c:Name></s:Code>`,
+      );
+    }
+    metabaseLines.push('inn_cis14_bas\tnace_r2\tN78');
+    naceCodes.push(
+      '<s:Code id="N78"><c:Name xml:lang="en">Employment activities</c:Name></s:Code>',
+    );
+
+    const codelists = [
+      '<m:Structure><s:Codelists>',
+      '<s:Codelist id="GEO"><s:Code id="DE"><c:Name xml:lang="en">Germany</c:Name></s:Code></s:Codelist>',
+      `<s:Codelist id="NACE_R2">${naceCodes.join('')}</s:Codelist>`,
+      '</s:Codelists></m:Structure>',
+    ].join('');
+
+    const index = await buildDimensionValueIndex(
+      streamOf(metabaseLines.join('\n')),
+      streamOf(codelists),
+    );
+    const ds = index.datasetOf('inn_cis14_bas') as number;
+    const marks = ['manufacture', 'employment', 'germany'].map(
+      (w) => index.labelsAtWordStart(w) as Uint8Array,
+    );
+    const result = index.valuesMarked(ds, marks);
+    expect(result.totalCount).toBe(33);
+    expect(result.values).toHaveLength(10);
+    // Preserves original index order: [0..8, 32] -> DE, C01..C08, N78.
+    expect(result.values.map((v) => v.code)).toEqual([
+      'DE',
+      'C01',
+      'C02',
+      'C03',
+      'C04',
+      'C05',
+      'C06',
+      'C07',
+      'C08',
+      'N78',
+    ]);
+  });
+
+  it('deduplicates multi-word hits in pass 1 and rescues late words without duplicating (#136)', async () => {
+    // Mirrors prc_hicp_aind: idx 0 matches energy+electricity, idx 1 matches prices+energy, idx 2..24 match energy, idx 25 matches france.
+    const metabaseLines = ['prc_hicp_aind\tcoicop\tELC_GAS', 'prc_hicp_aind\tcoicop\tAP_NRG'];
+    const coicopCodes = [
+      '<s:Code id="ELC_GAS"><c:Name xml:lang="en">Electricity, gas, solid fuels and heat energy</c:Name></s:Code>',
+      '<s:Code id="AP_NRG"><c:Name xml:lang="en">Administered prices, energy</c:Name></s:Code>',
+    ];
+    for (let i = 1; i <= 23; i++) {
+      const code = `NRG_${String(i).padStart(2, '0')}`;
+      metabaseLines.push(`prc_hicp_aind\tcoicop\t${code}`);
+      coicopCodes.push(
+        `<s:Code id="${code}"><c:Name xml:lang="en">Energy sub-item ${i}</c:Name></s:Code>`,
+      );
+    }
+    metabaseLines.push('prc_hicp_aind\tgeo\tFR');
+
+    const codelists = [
+      '<m:Structure><s:Codelists>',
+      `<s:Codelist id="COICOP">${coicopCodes.join('')}</s:Codelist>`,
+      '<s:Codelist id="GEO"><s:Code id="FR"><c:Name xml:lang="en">France</c:Name></s:Code></s:Codelist>',
+      '</s:Codelists></m:Structure>',
+    ].join('');
+
+    const index = await buildDimensionValueIndex(
+      streamOf(metabaseLines.join('\n')),
+      streamOf(codelists),
+    );
+    const ds = index.datasetOf('prc_hicp_aind') as number;
+    const marks = ['energy', 'prices', 'electricity', 'france'].map(
+      (w) => index.labelsAtWordStart(w) as Uint8Array,
+    );
+    const result = index.valuesMarked(ds, marks);
+    expect(result.totalCount).toBe(26);
+    expect(result.values).toHaveLength(10);
+    // Pass 1 selects {0, 1, 25} (3 slots covering all 4 words), pass 2 fills {2..8}, emitted in order.
+    expect(result.values.map((v) => v.code)).toEqual([
+      'ELC_GAS',
+      'AP_NRG',
+      'NRG_01',
+      'NRG_02',
+      'NRG_03',
+      'NRG_04',
+      'NRG_05',
+      'NRG_06',
+      'NRG_07',
+      'FR',
+    ]);
+  });
+
+  it('keeps at least one value per word up to 10 missing words and respects exact 10/11/0 boundaries (#136)', async () => {
+    const metabaseLines: string[] = [];
+    const codes: string[] = [];
+    // 10 distinct words, each repeated 3 times (30 values total), interleaved so word 10 starts at idx 27.
+    for (let w = 0; w < 10; w++) {
+      for (let k = 0; k < 3; k++) {
+        const code = `W${w}_${k}`;
+        metabaseLines.push(`ten_words\tdim\t${code}`);
+        codes.push(
+          `<s:Code id="${code}"><c:Name xml:lang="en">Word${w} label ${k}</c:Name></s:Code>`,
+        );
+      }
+    }
+    // Boundary datasets: 10 matching values (uncut) and 11 matching values (cut).
+    for (let i = 0; i < 10; i++) {
+      const code = `B${i}`;
+      metabaseLines.push(`exact_ten\tdim\t${code}`);
+      metabaseLines.push(`eleven\tdim\t${code}`);
+      codes.push(`<s:Code id="${code}"><c:Name xml:lang="en">Bound item ${i}</c:Name></s:Code>`);
+    }
+    metabaseLines.push('eleven\tdim\tB10');
+    codes.push('<s:Code id="B10"><c:Name xml:lang="en">Bound item 10</c:Name></s:Code>');
+
+    const codelists = `<m:Structure><s:Codelists><s:Codelist id="DIM">${codes.join('')}</s:Codelist></s:Codelists></m:Structure>`;
+    const index = await buildDimensionValueIndex(
+      streamOf(metabaseLines.join('\n')),
+      streamOf(codelists),
+    );
+
+    const tenMarks = Array.from(
+      { length: 10 },
+      (_, w) => index.labelsAtWordStart(`word${w}`) as Uint8Array,
+    );
+    const tenRes = index.valuesMarked(index.datasetOf('ten_words') as number, tenMarks);
+    expect(tenRes.totalCount).toBe(30);
+    expect(tenRes.values.map((v) => v.code)).toEqual([
+      'W0_0',
+      'W1_0',
+      'W2_0',
+      'W3_0',
+      'W4_0',
+      'W5_0',
+      'W6_0',
+      'W7_0',
+      'W8_0',
+      'W9_0',
+    ]);
+
+    const boundMark = index.labelsAtWordStart('bound') as Uint8Array;
+    expect(index.valuesMarked(index.datasetOf('exact_ten') as number, [boundMark])).toMatchObject({
+      totalCount: 10,
+      values: expect.arrayContaining([
+        expect.objectContaining({ code: 'B0' }),
+        expect.objectContaining({ code: 'B9' }),
+      ]),
+    });
+    expect(
+      index.valuesMarked(index.datasetOf('exact_ten') as number, [boundMark]).values,
+    ).toHaveLength(10);
+
+    const elevenRes = index.valuesMarked(index.datasetOf('eleven') as number, [boundMark]);
+    expect(elevenRes.totalCount).toBe(11);
+    expect(elevenRes.values).toHaveLength(10);
+    expect(elevenRes.values.at(-1)?.code).toBe('B9');
+
+    // Empty flagSets returns 0.
+    expect(index.valuesMarked(index.datasetOf('exact_ten') as number, [])).toEqual({
+      totalCount: 0,
+      values: [],
+    });
+  });
 });

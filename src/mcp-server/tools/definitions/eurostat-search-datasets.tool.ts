@@ -7,6 +7,7 @@ import { tool, z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode, type McpError } from '@cyanheads/mcp-ts-core/errors';
 import { escapeMarkdownInline } from '@cyanheads/mcp-ts-core/utils';
 import { clampReadLimit } from '@/mcp-server/tools/clamp-read-limit.js';
+import { MAX_MATCHED_VALUES } from '@/services/eurostat-catalogue/dimension-value-index.js';
 import {
   getEurostatCatalogueService,
   MAX_UNMATCHED_WORD_CHECKS,
@@ -25,6 +26,8 @@ const UNMATCHED_WORDS_PARTIAL = `Only the first ${MAX_UNMATCHED_WORD_CHECKS} dis
 
 const MATCHED_THROUGH_VALUES =
   'No dataset label, theme breadcrumb, or code holds every word of the query, so these datasets were found by also matching the words they lack at the start of a word in the English labels of their dimension values. Each row\'s matchedValues names those values; a value\'s code filters its dimension in eurostat_query_dataset, as in filters `{"med_spec": ["PHARM"]}`.';
+
+const MATCHED_VALUES_CAPPED = `Each row lists at most ${MAX_MATCHED_VALUES} matchedValues (matchedValueCount gives the total); call eurostat_get_dimension_values with dimension and filter to inspect every matching code.`;
 
 /** Server-authored stale-catalogue notice suffix, left unescaped in the content[] blockquote. */
 const STALE_RESULTS_SUFFIX =
@@ -54,6 +57,9 @@ function renderNotice(notice: string): string {
   if (stale && (stale.index === 0 || rest[stale.index - 1] === ' ')) peel(stale[0]);
   if (rest === COMEXT_NOT_SEARCHED || rest.endsWith(` ${COMEXT_NOT_SEARCHED}`)) {
     peel(COMEXT_NOT_SEARCHED);
+  }
+  if (rest === MATCHED_VALUES_CAPPED || rest.endsWith(` ${MATCHED_VALUES_CAPPED}`)) {
+    peel(MATCHED_VALUES_CAPPED);
   }
   if (rest === MATCHED_THROUGH_VALUES || rest.endsWith(` ${MATCHED_THROUGH_VALUES}`)) {
     peel(MATCHED_THROUGH_VALUES);
@@ -169,7 +175,7 @@ export const createEurostatSearchDatasets = (clampLimits: boolean) =>
         .min(1)
         .regex(/\S/, 'Query must contain at least one non-whitespace search term.')
         .describe(
-          `Search words, at least one. Every word must match, in any order and ignoring case and accents, somewhere in the dataset label, theme breadcrumb or code. Spacing beside punctuation in the catalogue is ignored ("Rev.2" finds "Rev. 2"); a word keeps its own punctuation ("R&D", "DS-045409"). When no dataset holds every word, a query of up to ${MAX_VALUE_SEARCH_WORDS} distinct words is searched again, each word a dataset lacks also matching at the start of a word in the English label of one of its dimension values (time excluded); those rows carry matchedValues. If still unmatched, plural words retry once as whole-word singulars with a notice. When nothing matches, the error names the words to drop.`,
+          `Search words (at least one). Every word must match in any order — ignoring case, accents, quotes/dashes, and letters like ł/ø — in the dataset label, theme breadcrumb, or code. Spacing beside punctuation in the catalogue is ignored ("Rev.2" finds "Rev. 2"); a word keeps its own punctuation ("R&D", "DS-045409"). When no dataset holds every word, a query of up to ${MAX_VALUE_SEARCH_WORDS} distinct words is searched again, each word a dataset lacks also matching at the start of a word in the English label of one of its dimension values (time excluded); those rows carry up to ${MAX_MATCHED_VALUES} matchedValues. If still unmatched, plural words retry once as whole-word singulars with a notice. When nothing matches, the error names the words to drop.`,
         ),
       limit: (clampLimits ? z.number().multipleOf(1).min(1) : z.number().int().min(1).max(100))
         .default(20)
@@ -238,7 +244,13 @@ export const createEurostatSearchDatasets = (clampLimits: boolean) =>
                 )
                 .optional()
                 .describe(
-                  "Only when no dataset's own text holds every query word: this dataset's dimension values whose labels carry the words its text lacks, those carrying the most words first, then in Eurostat's order.",
+                  `Only when no dataset's text holds every word: up to ${MAX_MATCHED_VALUES} dimension values carrying the missing words (at least one per word), most words first, then Eurostat's order.`,
+                ),
+              matchedValueCount: z
+                .number()
+                .optional()
+                .describe(
+                  `Total matching values before the ${MAX_MATCHED_VALUES}-value cap; present with matchedValues.`,
                 ),
             })
             .describe('A matched dataset entry.'),
@@ -274,7 +286,7 @@ export const createEurostatSearchDatasets = (clampLimits: boolean) =>
         .string()
         .optional()
         .describe(
-          'Says when results came through singular-word retry or dimension value labels, and names any part of the catalogue missing from this answer and what to do about it.',
+          'Says when results came through singular-word retry or dimension value labels (and if matchedValues were capped), and names any missing catalogue part.',
         ),
     },
 
@@ -384,11 +396,18 @@ export const createEurostatSearchDatasets = (clampLimits: boolean) =>
         ...(catalogueLoadedAt && { catalogueLoadedAt }),
       });
       // `notice` is last-wins, so every sentence is collected here and written once.
+      const hasCutMatchedValues = datasets.some(
+        (d) =>
+          d.matchedValues !== undefined &&
+          d.matchedValueCount !== undefined &&
+          d.matchedValueCount > d.matchedValues.length,
+      );
       const notices: string[] = pageLimit.notice ? [pageLimit.notice] : [];
       if (matchedSingularQueries?.length) {
         notices.push(singularRetryNotice(input.query, matchedSingularQueries));
       }
       if (matchedThroughValues) notices.push(MATCHED_THROUGH_VALUES);
+      if (hasCutMatchedValues) notices.push(MATCHED_VALUES_CAPPED);
       if (comextListMissing) notices.push(COMEXT_NOT_SEARCHED);
       if (catalogueLoadedAt) {
         notices.push(
@@ -417,7 +436,11 @@ export const createEurostatSearchDatasets = (clampLimits: boolean) =>
         if (d.lastUpdated) lines.push(`**Last updated:** ${d.lastUpdated}`);
         if (d.themePath.length > 0) lines.push(`**Theme:** ${d.themePath.join(' › ')}`);
         if (d.matchedValues) {
-          lines.push(`**Matched values:** ${renderMatchedValues(d.matchedValues)}`);
+          const heading =
+            d.matchedValueCount !== undefined && d.matchedValueCount > d.matchedValues.length
+              ? `**Matched values (${d.matchedValues.length} of ${d.matchedValueCount}):**`
+              : '**Matched values:**';
+          lines.push(`${heading} ${renderMatchedValues(d.matchedValues)}`);
         }
       }
       if (result.nextStep) lines.push(`\n**Next step:** ${result.nextStep}`);

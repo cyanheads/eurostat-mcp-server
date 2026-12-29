@@ -1656,6 +1656,7 @@ describe('EurostatCatalogueService — dimension value labels when no catalogue 
       type: 'dataset',
       themePath: ['Database by themes', 'Health care resources'],
       matchedValues: [PHARM],
+      matchedValueCount: 1,
     });
     expect(result).toMatchObject({ totalMatches: 5, matchedThroughValues: true });
     expect(result).not.toHaveProperty('nextCursor');
@@ -3342,5 +3343,148 @@ describe('EurostatCatalogueService — singular retry on no-match (#128)', () =>
       new Map([['indexes', ['indexe', 'index']]]),
     );
     expect(revTier('enterprises by nace rev.2 index', 'sbs_1')).toBe(0);
+  });
+});
+
+describe('quote/dash/letter folding (#135) and matchedValues cap (#136) in EurostatCatalogueService', () => {
+  async function* oneChunk(text: string): AsyncGenerator<string> {
+    yield text;
+  }
+
+  async function loadedWithIndex(tocLines: string[], metabase: string, codelists: string) {
+    const svc = await makeLoadedService(tocLines);
+    const index = await buildDimensionValueIndex(oneChunk(metabase), oneChunk(codelists));
+    (svc as unknown as { valueIndex: unknown }).valueIndex = { failures: 0, retryAt: 0, index };
+    return svc;
+  }
+
+  it('matches quotes, dashes, and ł/ø identically with cursor parity across catalogue and value fallback (#135)', async () => {
+    const svc = await loadedWithIndex(
+      [
+        tocLine('Database by themes', 'data', 'folder'),
+        tocLine('    Prices', 'prc', 'folder'),
+        tocLine('        HICP - monthly data', 'prc_hicp_m1', 'dataset'),
+        tocLine('        HICP - monthly data (index)', 'prc_hicp_m2', 'dataset'),
+        tocLine(
+          '        EU Blue Card holders’ family members admitted for long-term mobility',
+          'migr_resbc34',
+          'dataset',
+        ),
+        tocLine('    Regional', 'reg', 'folder'),
+        tocLine('        Regional GDP page 1', 'reg_gdp_1', 'dataset'),
+        tocLine('        Regional GDP page 2', 'reg_gdp_2', 'dataset'),
+      ],
+      ['reg_gdp_1\tgeo\tPL71', 'reg_gdp_2\tgeo\tPL71', 'reg_gdp_1\tgeo\tDK011'].join('\n'),
+      [
+        '<m:Structure><s:Codelists><s:Codelist id="GEO">',
+        '<s:Code id="PL71"><c:Name xml:lang="en">Łódzkie</c:Name></s:Code>',
+        '<s:Code id="DK011"><c:Name xml:lang="en">Byen København</c:Name></s:Code>',
+        '</s:Codelist></s:Codelists></m:Structure>',
+      ].join(''),
+    );
+    const ctx = createMockContext();
+
+    // En-dash vs ASCII hyphen + cursor parity
+    const dashP1 = await svc.search('HICP – monthly data', 1, undefined, ctx);
+    const hyphenP1 = await svc.search('HICP - monthly data', 1, undefined, ctx);
+    expect(dashP1).toEqual(hyphenP1);
+    expect(dashP1.totalMatches).toBe(2);
+    expect(dashP1.datasets[0]?.code).toBe('prc_hicp_m1');
+    const dashP2 = await svc.search('HICP - monthly data', 1, dashP1.nextCursor, ctx);
+    expect(dashP2.datasets[0]?.code).toBe('prc_hicp_m2');
+
+    // Straight apostrophe vs right single curly quote
+    const straightQuote = await svc.search(
+      "EU Blue Card holders' family members",
+      20,
+      undefined,
+      ctx,
+    );
+    const curlyQuote = await svc.search('EU Blue Card holders’ family members', 20, undefined, ctx);
+    expect(straightQuote).toEqual(curlyQuote);
+    expect(straightQuote.datasets.map((d) => d.code)).toEqual(['migr_resbc34']);
+
+    // Plain ASCII vs ł/ø in dimension-value fallback + cursor parity + verbatim labels
+    const lodzAscii = await svc.search('lodzkie', 1, undefined, ctx);
+    const lodzNative = await svc.search('łódzkie', 1, undefined, ctx);
+    expect(lodzAscii).toEqual(lodzNative);
+    expect(lodzAscii.datasets[0]).toMatchObject({
+      code: 'reg_gdp_1',
+      matchedValues: [{ dimension: 'geo', code: 'PL71', label: 'Łódzkie' }],
+      matchedValueCount: 1,
+    });
+    const lodzP2 = await svc.search('łódzkie', 1, lodzAscii.nextCursor, ctx);
+    expect(lodzP2.datasets[0]?.code).toBe('reg_gdp_2');
+
+    const cphAscii = await svc.search('kobenhavn', 20, undefined, ctx);
+    const cphNative = await svc.search('københavn', 20, undefined, ctx);
+    expect(cphAscii).toEqual(cphNative);
+    expect(cphAscii.datasets[0]?.matchedValues).toEqual([
+      { dimension: 'geo', code: 'DK011', label: 'Byen København' },
+    ]);
+  });
+
+  it('caps matchedValues at 10 with matchedValueCount on both typed and singular value passes while preserving order and cursors (#136)', async () => {
+    const metabaseLines = ['ds_cut\tgeo\tDE', 'ds_uncut\tgeo\tDE'];
+    const naceCodes: string[] = [];
+    for (let i = 1; i <= 14; i++) {
+      const code = `M${String(i).padStart(2, '0')}`;
+      metabaseLines.push(`ds_cut\tnace_r2\t${code}`);
+      naceCodes.push(
+        `<s:Code id="${code}"><c:Name xml:lang="en">Manufacture of widget ${i}</c:Name></s:Code>`,
+      );
+    }
+    metabaseLines.push('ds_cut\tnace_r2\tN78');
+    naceCodes.push('<s:Code id="N78"><c:Name xml:lang="en">Employment activity</c:Name></s:Code>');
+    metabaseLines.push('ds_uncut\tnace_r2\tM01');
+    metabaseLines.push('ds_uncut\tnace_r2\tN78');
+
+    const svc = await loadedWithIndex(
+      [
+        tocLine('Database by themes', 'data', 'folder'),
+        tocLine('    Business', 'bus', 'folder'),
+        tocLine('        Structural statistics A', 'ds_cut', 'dataset'),
+        tocLine('        Structural statistics B', 'ds_uncut', 'dataset'),
+        tocLine('        Plain catalogue title', 'ds_cat', 'dataset'),
+      ],
+      metabaseLines.join('\n'),
+      [
+        '<m:Structure><s:Codelists>',
+        '<s:Codelist id="GEO"><s:Code id="DE"><c:Name xml:lang="en">Germany</c:Name></s:Code></s:Codelist>',
+        `<s:Codelist id="NACE_R2">${naceCodes.join('')}</s:Codelist>`,
+        '</s:Codelists></m:Structure>',
+      ].join(''),
+    );
+    const ctx = createMockContext();
+
+    // Catalogue hit omits both matchedValues and matchedValueCount.
+    const catHit = await svc.search('plain catalogue', 20, undefined, ctx);
+    expect(catHit.datasets[0]).not.toHaveProperty('matchedValues');
+    expect(catHit.datasets[0]).not.toHaveProperty('matchedValueCount');
+
+    // Typed value fallback: page 1 (cut row) + page 2 (uncut row) via cursor.
+    const typedP1 = await svc.search('manufacture employment germany', 1, undefined, ctx);
+    expect(typedP1.totalMatches).toBe(2);
+    expect(typedP1.datasets[0]?.code).toBe('ds_cut');
+    expect(typedP1.datasets[0]?.matchedValues).toHaveLength(10);
+    expect(typedP1.datasets[0]?.matchedValueCount).toBe(16);
+    expect(typedP1.datasets[0]?.matchedValues?.map((v) => v.code)).toContain('DE');
+    expect(typedP1.datasets[0]?.matchedValues?.map((v) => v.code)).toContain('N78');
+
+    const typedP2 = await svc.search('manufacture employment germany', 1, typedP1.nextCursor, ctx);
+    expect(typedP2.datasets[0]?.code).toBe('ds_uncut');
+    expect(typedP2.datasets[0]?.matchedValues).toHaveLength(3);
+    expect(typedP2.datasets[0]?.matchedValueCount).toBe(3);
+
+    // Singular value fallback ("widgets activities" -> singulars "widget", "activity"): same 10-value cap + rescue + matchedValueCount.
+    const singularRes = await svc.search('widgets activities', 20, undefined, ctx);
+    expect(singularRes.matchedThroughValues).toBe(true);
+    expect(singularRes.matchedSingularQueries).toEqual(['widget activity']);
+    expect(singularRes.datasets.map((d) => d.code)).toEqual(['ds_cut', 'ds_uncut']);
+    expect(singularRes.datasets[0]?.matchedValues).toHaveLength(10);
+    expect(singularRes.datasets[0]?.matchedValueCount).toBe(15);
+    expect(singularRes.datasets[0]?.matchedValues?.map((v) => v.code)).toContain('N78');
+    expect(singularRes.datasets[1]?.matchedValues).toHaveLength(2);
+    expect(singularRes.datasets[1]?.matchedValueCount).toBe(2);
   });
 });

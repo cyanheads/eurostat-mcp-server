@@ -5,6 +5,7 @@
 
 import { readFileSync } from 'node:fs';
 import { JsonRpcErrorCode, type McpError } from '@cyanheads/mcp-ts-core/errors';
+import { validateDefinitions } from '@cyanheads/mcp-ts-core/linter';
 import { createMockContext, getEnrichment, runToolContract } from '@cyanheads/mcp-ts-core/testing';
 import { escapeMarkdownInline } from '@cyanheads/mcp-ts-core/utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -1303,5 +1304,172 @@ describe('eurostatSearchDatasets — singular retry (#128)', () => {
     const burgLoading = await run('burglaries');
     expect(errorOf(burgLoading).data.recovery.hint).toContain(INDEX_UNAVAILABLE);
     expect(textOf(burgLoading)).toContain(INDEX_UNAVAILABLE);
+  });
+
+  it('passes MCP definition linter with zero errors and zero warnings', () => {
+    const report = validateDefinitions({ tools: [eurostatSearchDatasets] });
+    expect(report.passed).toBe(true);
+    expect(report.errors).toEqual([]);
+    expect(report.warnings).toEqual([]);
+  });
+
+  it('renders matchedValueCount and cut-row notice on both surfaces while keeping authored backticks unescaped (#136)', async () => {
+    const CAPPED_NOTICE =
+      'Each row lists at most 10 matchedValues (matchedValueCount gives the total); call eurostat_get_dimension_values with dimension and filter to inspect every matching code.';
+    const tenValues = Array.from({ length: 10 }, (_, idx) => ({
+      dimension: idx === 0 ? 'geo' : 'nace_r2',
+      code: idx === 0 ? 'DE' : `C${String(idx).padStart(2, '0')}`,
+      label: idx === 0 ? 'Germany' : `Manufacture of item ${idx}`,
+    }));
+    const uncutRow = {
+      code: 'migr_asyunaa',
+      label: 'Asylum applicants',
+      type: 'dataset' as const,
+      themePath: ['Population'],
+      matchedValues: [{ dimension: 'geo', code: 'DE', label: 'Germany' }],
+      matchedValueCount: 1,
+    };
+    const cutRow = {
+      code: 'sbs_sc_ind_r2',
+      label: 'Annual enterprise statistics',
+      type: 'dataset' as const,
+      themePath: ['Business'],
+      matchedValues: tenValues,
+      matchedValueCount: 105,
+    };
+
+    // Uncut page: no cut-row notice, heading stays "**Matched values:**"
+    serve({
+      datasets: [uncutRow],
+      totalMatches: 1,
+      matchedThroughValues: true,
+    });
+    const uncut = await run('asylum germany');
+    expect((uncut.structuredContent as { notice: string }).notice).toBe(THROUGH_VALUES);
+    expect(textOf(uncut)).toContain('**Matched values:** `geo=DE` Germany');
+    expect(textOf(uncut)).not.toContain('Matched values (');
+
+    // Mixed page (one cut row + one uncut row): renders "(10 of 105)" on cut row, plain heading on uncut row, one cut-row notice.
+    serve({
+      datasets: [cutRow, uncutRow],
+      totalMatches: 2,
+      matchedThroughValues: true,
+    });
+    const mixed = await run('manufacture germany');
+    expect(mixed.structuredContent).toMatchObject({
+      datasets: [
+        { code: 'sbs_sc_ind_r2', matchedValueCount: 105 },
+        { code: 'migr_asyunaa', matchedValueCount: 1 },
+      ],
+      notice: `${THROUGH_VALUES} ${CAPPED_NOTICE}`,
+    });
+    const mixedText = textOf(mixed);
+    expect(mixedText).toContain('**Matched values (10 of 105):** `geo=DE` Germany;');
+    expect(mixedText).toContain('**Matched values:** `geo=DE` Germany');
+    // Authored backticks in MATCHED_THROUGH_VALUES stay unescaped when followed by CAPPED_NOTICE.
+    expect(mixedText).toContain('`{"med_spec": ["PHARM"]}`');
+    expect(mixedText).toContain(CAPPED_NOTICE);
+
+    // Full composed notice stack: limit clamp + singular with Markdown + THROUGH_VALUES + CAPPED_NOTICE + COMEXT + STALE.
+    const loadedAt = '2026-10-14T23:35:00.000Z';
+    serve({
+      datasets: [cutRow],
+      totalMatches: 1,
+      matchedThroughValues: true,
+      matchedSingularQueries: ['foo *bar* widget'],
+      comextListMissing: true,
+      catalogueLoadedAt: loadedAt,
+    });
+    const composed = await run('foo *bar* widgets', { limit: 500 });
+    const rawPrefix =
+      'limit requested 500; applied 100, the supported maximum. No dataset matched "foo *bar* widgets" as typed; these match "foo *bar* widget".';
+    const staleSentence = `The catalogue could not be refreshed, so these results come from the copy loaded at ${loadedAt}; datasets Eurostat added or changed since then are not reflected.`;
+    const expectedNotice = `${rawPrefix} ${THROUGH_VALUES} ${CAPPED_NOTICE} ${COMEXT_UNSEARCHED} ${staleSentence}`;
+    expect((composed.structuredContent as { notice: string }).notice).toBe(expectedNotice);
+    const composedText = textOf(composed);
+    expect(composedText).toContain(escapeMarkdownInline(rawPrefix));
+    expect(composedText).not.toContain(rawPrefix);
+    expect(composedText).toContain('`{"med_spec": ["PHARM"]}`');
+    expect(composedText).toContain(CAPPED_NOTICE);
+    expect(composedText).toContain(COMEXT_UNSEARCHED);
+    expect(composedText).toContain(staleSentence);
+  });
+
+  it('wires matchedValues capping and per-page cut-row notices through the real service (#136)', async () => {
+    const CAPPED_NOTICE =
+      'Each row lists at most 10 matchedValues (matchedValueCount gives the total); call eurostat_get_dimension_values with dimension and filter to inspect every matching code.';
+    const service = new EurostatCatalogueService({} as never, {} as never);
+    const internals = service as unknown as {
+      buildCache(entries: unknown, flows: unknown[], loadedAt: Date): unknown;
+      cache: unknown;
+      parseToc(text: string): unknown;
+      valueIndex: unknown;
+    };
+    const row = (title: string, code: string, type: string) =>
+      [`"${title}"`, `"${code}"`, `"${type}"`, '""', '""', '""', '""'].join('\t');
+    internals.cache = internals.buildCache(
+      internals.parseToc(
+        [
+          '"title"\t"code"\t"type"\t"last update of data"\t"last table structure change"\t"data start"\t"data end"\t"values"',
+          row('Database by themes', 'data', 'folder'),
+          row('    Business', 'bus', 'folder'),
+          row('        Enterprise statistics cut', 'ds_cut', 'dataset'),
+          row('        Enterprise statistics uncut', 'ds_uncut', 'dataset'),
+        ].join('\n'),
+      ),
+      [],
+      new Date(),
+    );
+    const metabaseLines = ['ds_cut\tgeo\tDE', 'ds_uncut\tgeo\tDE'];
+    const naceXml: string[] = [];
+    for (let i = 1; i <= 12; i++) {
+      const code = `M${String(i).padStart(2, '0')}`;
+      metabaseLines.push(`ds_cut\tnace_r2\t${code}`);
+      naceXml.push(
+        `<s:Code id="${code}"><c:Name xml:lang="en">Manufacture item ${i}</c:Name></s:Code>`,
+      );
+    }
+    metabaseLines.push('ds_cut\tnace_r2\tN78', 'ds_uncut\tnace_r2\tM01', 'ds_uncut\tnace_r2\tN78');
+    naceXml.push('<s:Code id="N78"><c:Name xml:lang="en">Employment activities</c:Name></s:Code>');
+    async function* oneChunk(text: string): AsyncGenerator<string> {
+      yield text;
+    }
+    const index = await buildDimensionValueIndex(
+      oneChunk(metabaseLines.join('\n')),
+      oneChunk(
+        `<m:Structure><s:Codelists><s:Codelist id="GEO"><s:Code id="DE"><c:Name xml:lang="en">Germany</c:Name></s:Code></s:Codelist><s:Codelist id="NACE_R2">${naceXml.join('')}</s:Codelist></s:Codelists></m:Structure>`,
+      ),
+    );
+    internals.valueIndex = { failures: 0, retryAt: 0, index };
+    vi.mocked(getEurostatCatalogueService).mockReturnValue(service);
+
+    // Page 1 has ds_cut (14 matching values -> capped at 10) => cut-row notice present
+    const p1 = await run('manufacture employment germany', { limit: 1 });
+    expect(p1.isError).toBeFalsy();
+    const s1 = p1.structuredContent as {
+      datasets: Array<{ code: string; matchedValueCount?: number; matchedValues?: unknown[] }>;
+      nextCursor: string;
+      notice: string;
+    };
+    expect(s1.datasets[0]?.code).toBe('ds_cut');
+    expect(s1.datasets[0]?.matchedValues).toHaveLength(10);
+    expect(s1.datasets[0]?.matchedValueCount).toBe(14);
+    expect(s1.notice).toBe(`${THROUGH_VALUES} ${CAPPED_NOTICE}`);
+    expect(textOf(p1)).toContain('**Matched values (10 of 14):**');
+    expect(textOf(p1)).toContain('`nace_r2=N78`');
+
+    // Page 2 has ds_uncut (3 matching values -> uncut) => NO cut-row notice
+    const p2 = await run('manufacture employment germany', { cursor: s1.nextCursor });
+    expect(p2.isError).toBeFalsy();
+    const s2 = p2.structuredContent as {
+      datasets: Array<{ code: string; matchedValueCount?: number; matchedValues?: unknown[] }>;
+      notice: string;
+    };
+    expect(s2.datasets[0]?.code).toBe('ds_uncut');
+    expect(s2.datasets[0]?.matchedValues).toHaveLength(3);
+    expect(s2.datasets[0]?.matchedValueCount).toBe(3);
+    expect(s2.notice).toBe(THROUGH_VALUES);
+    expect(textOf(p2)).toContain('**Matched values:**');
+    expect(textOf(p2)).not.toContain('Matched values (');
   });
 });

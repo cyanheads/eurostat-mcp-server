@@ -1469,7 +1469,7 @@ export class EurostatCatalogueService {
 
   /**
    * Search datasets by keyword. The query is tokenized on whitespace and every
-   * token must match (AND), ignoring case and accents, somewhere in a combined
+   * token must match (AND), folded via {@link foldForMatch} (ignoring case, accents, quotes/dashes, and letters like ł/ø), somewhere in a combined
    * `label + themePath + code` haystack — so concept-order and theme-named
    * queries resolve even when no single label contains the phrase verbatim.
    * Whitespace beside punctuation is removed from the haystack, never from a token,
@@ -1644,10 +1644,14 @@ export class EurostatCatalogueService {
           throw invalidCursor();
         }
         return {
-          datasets: rows.slice(offset, offset + pageSize).map(({ dataset, i, marks }) => ({
-            ...this.toDatasetResult(toc.entries, toc.entries[i] as TocEntry, i),
-            matchedValues: valueSearch.index.valuesMarked(dataset, marks),
-          })),
+          datasets: rows.slice(offset, offset + pageSize).map(({ dataset, i, marks }) => {
+            const { values, totalCount } = valueSearch.index.valuesMarked(dataset, marks);
+            return {
+              ...this.toDatasetResult(toc.entries, toc.entries[i] as TocEntry, i),
+              matchedValues: values,
+              matchedValueCount: totalCount,
+            };
+          }),
           totalMatches: rows.length,
           matchedThroughValues: true,
           ...sources,
@@ -1720,10 +1724,14 @@ export class EurostatCatalogueService {
             throw invalidCursor();
           }
           return {
-            datasets: rows.slice(offset, offset + pageSize).map(({ dataset, i, marks }) => ({
-              ...this.toDatasetResult(toc.entries, toc.entries[i] as TocEntry, i),
-              matchedValues: valueSearch.index.valuesMarked(dataset, marks),
-            })),
+            datasets: rows.slice(offset, offset + pageSize).map(({ dataset, i, marks }) => {
+              const { values, totalCount } = valueSearch.index.valuesMarked(dataset, marks);
+              return {
+                ...this.toDatasetResult(toc.entries, toc.entries[i] as TocEntry, i),
+                matchedValues: values,
+                matchedValueCount: totalCount,
+              };
+            }),
             totalMatches: rows.length,
             matchedThroughValues: true,
             matchedSingularQueries,
