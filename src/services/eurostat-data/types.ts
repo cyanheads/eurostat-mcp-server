@@ -4,6 +4,7 @@
  */
 
 import type { EmptyRange, PeriodCut } from '@/services/eurostat-periods.js';
+import type { EarlierRegionGroup } from './earlier-regions.js';
 
 /** Raw JSON-stat 2.0 response from the Statistics API. */
 export interface JsonStatResponse {
@@ -18,7 +19,12 @@ export interface JsonStatResponse {
   size?: number[];
   /** Status codes for non-normal observations: linear_index (as string) → status code. */
   status?: Record<string, string>;
-  /** ISO 8601 timestamp of the last data update, verbatim (e.g. `2026-02-06T23:00:00+0100`). */
+  /**
+   * Top-level JSON-stat ISO 8601 timestamp (e.g. `2026-02-06T23:00:00+0100`). Reflects
+   * `UPDATE_STRUCTURE` when a structure change is newer than the last data update, so
+   * callers read `UPDATE_DATA` first and use this only as a fallback when `UPDATE_DATA`
+   * is absent.
+   */
   updated?: string;
   /**
    * Flat dict: linear_index → value. Numeric, or null for missing — except on the
@@ -96,6 +102,8 @@ export interface DatasetNote {
 export interface DatasetStatus {
   /** Verbatim `UPDATE_DATA` ISO 8601 timestamp; omitted when unreported. */
   lastUpdated?: string;
+  /** ESMS/SIMS metadata page URL (`ESMS_HTML` annotation); omitted when unreported. */
+  metadataUrl?: string;
   /** Replacement dataset code parsed from the English description; omitted when none is declared. */
   replacedBy?: string;
 }
@@ -155,12 +163,14 @@ export interface DimensionInfo {
 }
 
 export interface DimensionValuesResult {
+  /** Distinct `geo` levels present on the dataset's constrained `geo` values, in canonical order. */
+  availableGeoLevels?: DimensionGeoLevel[];
   /** Distinct `LEVEL` values present on a leveled non-`geo` dimension, in canonical order. */
   availableLevels?: string[];
   dimensionCode: string;
   dimensionLabel: string;
   /** Effective hierarchy level for `geo`, including the omitted-input default. */
-  geoLevel?: GeoLevel;
+  geoLevel?: DimensionGeoLevel;
   /** True when a non-`geo` dimension carries at least one `LEVEL` annotation. */
   hasLevels?: boolean;
   /**
@@ -215,6 +225,12 @@ export interface QueryResult {
   datasetLabel: string;
   dimensionsUsed: string[];
   /**
+   * Observed `geo` codes belonging to an earlier NUTS or statistical region version,
+   * grouped by version and sorted ascending by version and code. Omitted when none appear
+   * or the dataset has no `geo` dimension.
+   */
+  earlierRegions?: EarlierRegionGroup[];
+  /**
    * Values the query selects that the reply lists but no cell of the match carries, keyed
    * by dimension: filter values under the key and in the spelling sent, each once, and
    * under `geo_level` every `geo` code of the level. Never a value `unmatchedValues` holds,
@@ -222,6 +238,11 @@ export interface QueryResult {
    * Absent when every one has a cell.
    */
   emptyValues?: Record<string, string[]>;
+  /**
+   * True when any matched observation across the whole match carries an `OBS_FLAG`
+   * containing `d` ("definition differs (see metadata)"). Omitted otherwise.
+   */
+  hasDefinitionDiffersFlag?: boolean;
   /** ISO 8601 timestamp of the last data update, verbatim. Absent when unreported. */
   lastUpdated?: string;
   /** Observations with no value across the whole match, not just the decoded page. */
@@ -321,6 +342,11 @@ export interface QueryExecution extends QueryResult {
    * out. Set only when some frequency has such a period.
    */
   outsideSpans?: OutsideSpan[];
+  /**
+   * Marked NUTS-shaped `geo` codes that appear beside an unmarked current territorial region
+   * of the same country and length in the same period, sorted ascending. Set only when non-empty.
+   */
+  overlappingEarlierRegions?: string[];
   /** Periods a bound excludes, read from the reply's own frequencies and coverage. */
   periodCuts?: PeriodCut[];
   /** Replacement dataset code parsed from the English description, when Eurostat marks one. */
@@ -357,3 +383,17 @@ export const GEO_LEVEL_VALUES = [
   'nuts2',
   'nuts3',
 ] as const satisfies readonly GeoLevel[];
+
+/**
+ * Valid `geo_level` values for `eurostat_get_dimension_values`: the 5 NUTS levels plus
+ * `'other'` for constrained `geo` codes carrying no mapped NUTS level (`LEVEL=5`,
+ * `LEVEL=OTH`, or unannotated). Kept separate from {@link GeoLevel} because the Eurostat
+ * Statistics API (`eurostat_query_dataset`) accepts only the 5 NUTS levels.
+ */
+export type DimensionGeoLevel = GeoLevel | 'other';
+
+/** Tuple of valid DimensionGeoLevel values — use with `z.enum(DIMENSION_GEO_LEVEL_VALUES)` in `eurostat_get_dimension_values`. */
+export const DIMENSION_GEO_LEVEL_VALUES = [
+  ...GEO_LEVEL_VALUES,
+  'other',
+] as const satisfies readonly DimensionGeoLevel[];

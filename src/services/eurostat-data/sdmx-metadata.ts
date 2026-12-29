@@ -631,9 +631,9 @@ export function extractReplacementDataset(description: string | undefined): stri
 }
 
 /**
- * Read lightweight dataset status (`UPDATE_DATA` timestamp and any replacement dataset named
- * in the direct English `<c:Description>`) from a single-dataset SDMX 2.1 dataflow response
- * (`sdmx/2.1/dataflow/ESTAT/{code}?references=none`).
+ * Read lightweight dataset status (`UPDATE_DATA` timestamp, `ESMS_HTML` metadata URL,
+ * and any replacement dataset named in the direct English `<c:Description>`) from a
+ * single-dataset SDMX 2.1 dataflow response (`sdmx/2.1/dataflow/ESTAT/{code}?references=none`).
  */
 export function parseSdmxDataflowStatus(xml: string, datasetCode: string): DatasetStatus {
   const root = parseXml(xml);
@@ -643,9 +643,11 @@ export function parseSdmxDataflowStatus(xml: string, datasetCode: string): Datas
   if (!dataflow) throw new Error(`SDMX dataflow response omitted dataset "${datasetCode}"`);
 
   const lastUpdated = annotationValue(dataflow, 'UPDATE_DATA', 'AnnotationTitle');
+  const metadataUrl = annotationValue(dataflow, 'ESMS_HTML', 'AnnotationURL');
   const replacedBy = extractReplacementDataset(dataflowDescription(dataflow));
   return {
     ...(lastUpdated && { lastUpdated }),
+    ...(metadataUrl && { metadataUrl }),
     ...(replacedBy && { replacedBy }),
   };
 }

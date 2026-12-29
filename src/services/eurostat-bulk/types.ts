@@ -73,10 +73,21 @@ export interface BulkStats {
    */
   emptyValues?: Record<string, string[]>;
   /**
+   * True when any emitted observation carries an `OBS_FLAG` containing `d`
+   * ("definition differs (see metadata)"). Omitted otherwise.
+   */
+  hasDefinitionDiffersFlag?: boolean;
+  /**
    * Emitted rows carrying no numeric value: observations published without a number (a
    * flagged `:`, a text value) and the rows of unflagged `:` cells.
    */
   missingCount: number;
+  /**
+   * Per observed period, the distinct `geo` codes carrying an actual observation (value,
+   * flag, status, or text — never unflagged `:` rows; emitted prefix on a budget cut).
+   * Set only when the TSV carries a `geo` dimension and at least one observation.
+   */
+  observedGeoByPeriod?: ReadonlySet<string>[];
   /**
    * Per frequency, finest first, the periods no emitted line has an observation in outside
    * that frequency's span (or every period of a frequency with none), and `rowCount`, the

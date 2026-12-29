@@ -2001,6 +2001,7 @@ describe('EurostatBulkService — the time budget (#72, #108)', () => {
       bytesRead: utf8(chunks.join('')).length,
       compressed: false,
       missingCount: 1,
+      observedGeoByPeriod: [new Set(['AT']), new Set(['AT', 'DE'])],
       periodsSeen: ['2023', '2024'],
       rowCount: 4,
     });
@@ -2375,6 +2376,86 @@ describe('EurostatBulkService — the time budget (#72, #108)', () => {
 
     expect(download.stats.budgetExceeded).toBe(false);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('tracks stats.hasDefinitionDiffersFlag for OBS_FLAG containing d without matching non-d or CONF_STATUS (#139)', async () => {
+    const svc = new EurostatBulkService(mockConfig, mockStorage);
+    const ctx = createMockContext();
+
+    // Flagged cell with `bd` sets hasDefinitionDiffersFlag
+    vi.mocked(fetchWithTimeout).mockResolvedValueOnce(
+      new Response('freq,geo\\TIME_PERIOD\t2020 \t2021 \nA,ES11\t12.0 \t11.6 bd@C\n', {
+        status: 200,
+      }),
+    );
+    const withD = await svc.startDownload('lfst_r_lfu3rt', [], {}, undefined, undefined, ctx);
+    for await (const _row of withD.rows()) {
+      // drain
+    }
+    expect(withD.stats.hasDefinitionDiffersFlag).toBe(true);
+
+    // Non-d flags (`p`, `@C`) leave hasDefinitionDiffersFlag omitted
+    vi.mocked(fetchWithTimeout).mockResolvedValueOnce(
+      new Response('freq,geo\\TIME_PERIOD\t2020 \t2021 \nA,DE\t10.0 p\t: @C\n', { status: 200 }),
+    );
+    const withoutD = await svc.startDownload('nama_10_gdp', [], {}, undefined, undefined, ctx);
+    for await (const _row of withoutD.rows()) {
+      // drain
+    }
+    expect(withoutD.stats.hasDefinitionDiffersFlag).toBeUndefined();
+  });
+
+  it('tracks stats.observedGeoByPeriod for observed cells only, omitting unflagged ":" rows, non-geo datasets, and unread budget suffixes (#134)', async () => {
+    const svc = new EurostatBulkService(mockConfig, mockStorage);
+    const ctx = createMockContext();
+
+    // 1. Observed cells (number, flagged ":", confidential "@C") recorded per period; unflagged ":" ignored
+    vi.mocked(fetchWithTimeout).mockResolvedValueOnce(
+      new Response(
+        [
+          'freq,geo\\TIME_PERIOD\t2018 \t2019 ',
+          'A,NL11\t10.0 \t11.0 ',
+          'A,NL31\t3.4 \t: ',
+          'A,NL33\t: p\t: ',
+          'A,NL35\t: \t2.9 @C',
+          'A,PT16\t: \t: ',
+        ].join('\n'),
+        { status: 200 },
+      ),
+    );
+    const withGeo = await svc.startDownload('lfst_r_lfu3rt', [], {}, undefined, undefined, ctx);
+    for await (const _row of withGeo.rows()) {
+      // drain
+    }
+    expect(withGeo.stats.observedGeoByPeriod?.map((s) => [...s].sort())).toEqual([
+      ['NL11', 'NL31', 'NL33'],
+      ['NL11', 'NL35'],
+    ]);
+
+    // 2. Non-geo dataset omits observedGeoByPeriod
+    vi.mocked(fetchWithTimeout).mockResolvedValueOnce(
+      new Response('freq,cities\\TIME_PERIOD\t2023 \nA,DE1001V\t100 \n', { status: 200 }),
+    );
+    const noGeo = await svc.startDownload('urb_cpop1', [], {}, undefined, undefined, ctx);
+    for await (const _row of noGeo.rows()) {
+      // drain
+    }
+    expect(noGeo.stats.observedGeoByPeriod).toBeUndefined();
+
+    // 3. Budget cut records only emitted prefix lines
+    const prefix = 'freq,geo\\TIME_PERIOD\t2023 \nA,HR02\t100 \n';
+    const full = `${prefix}A,HR04\t200 \n`;
+    vi.spyOn(serverConfig, 'getServerConfig').mockReturnValue({
+      ...serverConfig.getServerConfig(),
+      bulkMaxBytes: prefix.length + 5,
+    });
+    vi.mocked(fetchWithTimeout).mockResolvedValueOnce(new Response(full, { status: 200 }));
+    const cut = await svc.startDownload('demo_r_d2jan', [], {}, undefined, undefined, ctx);
+    for await (const _row of cut.rows()) {
+      // drain
+    }
+    expect(cut.stats.budgetExceeded).toBe('bytes');
+    expect(cut.stats.observedGeoByPeriod?.map((s) => [...s].sort())).toEqual([['HR02']]);
   });
 });
 

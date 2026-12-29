@@ -8,6 +8,7 @@
 
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import type { DataCanvas } from '@cyanheads/mcp-ts-core/canvas';
 import { JsonRpcErrorCode, McpError } from '@cyanheads/mcp-ts-core/errors';
 import { createMockContext, getEnrichment, runToolContract } from '@cyanheads/mcp-ts-core/testing';
@@ -123,19 +124,25 @@ function mockDownload(download: BulkDownload): { startDownload: ReturnType<typeo
 function mockDimensionOrder(order: string[] = DIMENSIONS): {
   getDatasetStatus: ReturnType<typeof vi.fn>;
   getDimensionOrder: ReturnType<typeof vi.fn>;
+  getEarlierGeoRegionVersions: ReturnType<typeof vi.fn>;
 } {
   const getDimensionOrder = vi.fn().mockResolvedValue(order);
   const getDatasetStatus = vi.fn().mockResolvedValue({ checked: true });
+  const getEarlierGeoRegionVersions = vi
+    .fn()
+    .mockResolvedValue({ checked: true, versions: new Map() });
   vi.mocked(getEurostatDataService).mockReturnValue({
     getDimensionOrder,
     getDatasetStatus,
+    getEarlierGeoRegionVersions,
   } as never);
-  return { getDimensionOrder, getDatasetStatus };
+  return { getDimensionOrder, getDatasetStatus, getEarlierGeoRegionVersions };
 }
 
 beforeEach(() => {
   vi.mocked(getEurostatDataService).mockReturnValue({
     getDatasetStatus: vi.fn().mockResolvedValue({ checked: true }),
+    getEarlierGeoRegionVersions: vi.fn().mockResolvedValue({ checked: true, versions: new Map() }),
   } as never);
 });
 
@@ -1373,6 +1380,9 @@ describe('eurostatDownloadDataset — period inputs and SDMX faults (real bulk s
           .fn()
           .mockResolvedValue(['freq', 's_adj', 'age', 'unit', 'sex', 'geo']),
         getDatasetStatus: vi.fn().mockResolvedValue({ checked: true }),
+        getEarlierGeoRegionVersions: vi
+          .fn()
+          .mockResolvedValue({ checked: true, versions: new Map() }),
       } as never);
       fetchMock.mockImplementation(async () => tsvReply());
       const upper = await runToolContract(eurostatDownloadDataset, {
@@ -1394,6 +1404,9 @@ describe('eurostatDownloadDataset — period inputs and SDMX faults (real bulk s
           .fn()
           .mockResolvedValue(['freq', 's_adj', 'age', 'unit', 'sex', 'geo']),
         getDatasetStatus: vi.fn().mockResolvedValue({ checked: true }),
+        getEarlierGeoRegionVersions: vi
+          .fn()
+          .mockResolvedValue({ checked: true, versions: new Map() }),
       } as never);
       fetchMock.mockImplementation(async () => tsvReply());
       const blank = await runToolContract(eurostatDownloadDataset, {
@@ -1417,6 +1430,9 @@ describe('eurostatDownloadDataset — period inputs and SDMX faults (real bulk s
       vi.mocked(getEurostatDataService).mockReturnValue({
         getDimensionOrder,
         getDatasetStatus: vi.fn().mockResolvedValue({ checked: true }),
+        getEarlierGeoRegionVersions: vi
+          .fn()
+          .mockResolvedValue({ checked: true, versions: new Map() }),
       } as never);
       fetchMock.mockImplementation(async () => tsvReply());
       const results = [];
@@ -1992,9 +2008,12 @@ describe('eurostatDownloadDataset — period inputs and SDMX faults (real bulk s
       new URL(String(input)).pathname.includes('/sdmx/2.1/datastructure/');
     const isDataflowRead = (input: unknown) =>
       new URL(String(input)).pathname.includes('/sdmx/2.1/dataflow/');
+    const isCodelistRead = (input: unknown) =>
+      new URL(String(input)).pathname.includes('/sdmx/2.1/codelist/');
+    const isSecondaryRead = (input: unknown) => isDataflowRead(input) || isCodelistRead(input);
     const kinds = () =>
       fetchMock.mock.calls
-        .filter(([input]) => !isDataflowRead(input))
+        .filter(([input]) => !isSecondaryRead(input))
         .map(([input]) => (isStructureRead(input) ? 'structure' : 'data'));
     const filtered = {
       dataset_code: 'nama_10_gdp',
@@ -2092,7 +2111,7 @@ describe('eurostatDownloadDataset — period inputs and SDMX faults (real bulk s
       let dataReads = 0;
       fetchMock.mockImplementation(async (input: unknown) => {
         if (isStructureRead(input)) return namaStructure();
-        if (isDataflowRead(input)) return new Response('', { status: 404 });
+        if (isSecondaryRead(input)) return new Response('', { status: 404 });
         dataReads++;
         return dataReads === 2
           ? new Response(soapFault('150', 'No results found.'), { status: 400 })
@@ -2114,7 +2133,7 @@ describe('eurostatDownloadDataset — period inputs and SDMX faults (real bulk s
       let dataReads = 0;
       fetchMock.mockImplementation(async (input: unknown) => {
         if (isStructureRead(input)) return namaStructure();
-        if (isDataflowRead(input)) return new Response('', { status: 404 });
+        if (isSecondaryRead(input)) return new Response('', { status: 404 });
         dataReads++;
         return dataReads === 2
           ? new Response(soapFault('150', "No results found. allowed: TIME_PERIOD: >= '1975'"), {
@@ -2640,6 +2659,9 @@ describe('eurostatDownloadDataset — an empty download leaves every canvas unto
     vi.mocked(getEurostatDataService).mockReturnValue({
       getDimensionOrder: vi.fn().mockResolvedValue(['freq', 'unit', 'na_item', 'geo']),
       getDatasetStatus: vi.fn().mockResolvedValue({ checked: true }),
+      getEarlierGeoRegionVersions: vi
+        .fn()
+        .mockResolvedValue({ checked: true, versions: new Map() }),
     } as never);
   });
   afterEach(() => {
@@ -3041,7 +3063,9 @@ describe('eurostatDownloadDataset — local transfer limits on both surfaces (#7
       });
 
       expect(result.structuredContent).toMatchObject({ budgetExceeded: true, rowCount: 1 });
-      const dataAndStructure = paths.filter((p) => !p.includes('/sdmx/2.1/dataflow/'));
+      const dataAndStructure = paths.filter(
+        (p) => !p.includes('/sdmx/2.1/dataflow/') && !p.includes('/sdmx/2.1/codelist/'),
+      );
       expect(dataAndStructure).toHaveLength(2);
       expect(dataAndStructure[0]).toContain('/sdmx/2.1/datastructure/');
       expect(paths.some((p) => p.includes('/sdmx/2.1/dataflow/'))).toBe(true);
@@ -4350,6 +4374,7 @@ describe('eurostatDownloadDataset — values and periods with no observation (#9
 describe('eurostatDownloadDataset — lastUpdated and discontinued replacement notices (#126)', () => {
   const readFixture = (name: string) =>
     readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8');
+  const geoCodelistXml = readFixture('codelist-geo-earlier-sample.xml');
 
   let fetchMock: ReturnType<typeof vi.fn>;
   let dataService: EurostatDataService;
@@ -4406,6 +4431,9 @@ describe('eurostatDownloadDataset — lastUpdated and discontinued replacement n
         ) {
           return new Response(statusXml, { status: 200 });
         }
+        if (url.pathname.includes('/sdmx/2.1/codelist/ESTAT/GEO/')) {
+          return new Response(geoCodelistXml, { status: 200 });
+        }
         throw new Error(`Unexpected URL: ${url}`);
       });
 
@@ -4454,6 +4482,9 @@ describe('eurostatDownloadDataset — lastUpdated and discontinued replacement n
         if (url.pathname.includes('/sdmx/2.1/dataflow/')) {
           return new Response(statusXml, { status: 200 });
         }
+        if (url.pathname.includes('/sdmx/2.1/codelist/ESTAT/GEO/')) {
+          return new Response(geoCodelistXml, { status: 200 });
+        }
         throw new Error(`Unexpected URL: ${url}`);
       });
 
@@ -4492,6 +4523,9 @@ describe('eurostatDownloadDataset — lastUpdated and discontinued replacement n
       if (url.pathname.includes('/sdmx/2.1/data/')) {
         return new Response(tsvBody, { status: 200 });
       }
+      if (url.pathname.includes('/sdmx/2.1/codelist/ESTAT/GEO/')) {
+        return new Response(geoCodelistXml, { status: 200 });
+      }
       throw new Error(`Unexpected URL: ${url}`);
     });
 
@@ -4509,9 +4543,10 @@ describe('eurostatDownloadDataset — lastUpdated and discontinued replacement n
         'Eurostat marks prc_hicp_manr as no longer updated and replaced by prc_hicp_minr.',
       ),
     });
-    // Only the TSV data request ran — 0 status requests.
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/sdmx/2.1/data/');
+    // 0 status dataflow requests ran; only the TSV data read and cold GEO codelist read ran.
+    const calledUrls = fetchMock.mock.calls.map(([input]) => String(input));
+    expect(calledUrls.some((u) => u.includes('/sdmx/2.1/dataflow/'))).toBe(false);
+    expect(calledUrls.some((u) => u.includes('/sdmx/2.1/data/'))).toBe(true);
   });
 
   it('sends 0 status requests when startDownload fails (404, 413, async_queued)', async () => {
@@ -4538,6 +4573,9 @@ describe('eurostatDownloadDataset — lastUpdated and discontinued replacement n
       if (url.pathname.includes('/sdmx/2.1/data/')) return new Response(tsvBody, { status: 200 });
       if (url.pathname.includes('/sdmx/2.1/dataflow/')) {
         return new Response('Internal Server Error', { status: 500 });
+      }
+      if (url.pathname.includes('/sdmx/2.1/codelist/ESTAT/GEO/')) {
+        return new Response(geoCodelistXml, { status: 200 });
       }
       throw new Error(`Unexpected URL: ${url}`);
     });
@@ -4571,6 +4609,9 @@ describe('eurostatDownloadDataset — lastUpdated and discontinued replacement n
           );
         });
       }
+      if (url.pathname.includes('/sdmx/2.1/codelist/ESTAT/GEO/')) {
+        return new Response(geoCodelistXml, { status: 200 });
+      }
       throw new Error(`Unexpected URL: ${url}`);
     });
     const empty = await runToolContract(eurostatDownloadDataset, {
@@ -4600,6 +4641,13 @@ describe('eurostatDownloadDataset — lastUpdated and discontinued replacement n
           });
         });
       }
+      if (url.pathname.includes('/sdmx/2.1/codelist/ESTAT/GEO/')) {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), {
+            once: true,
+          });
+        });
+      }
       throw new Error(`Unexpected URL: ${url}`);
     });
 
@@ -4619,6 +4667,9 @@ describe('eurostatDownloadDataset — lastUpdated and discontinued replacement n
     expect((result.structuredContent as { notice?: string }).notice).toContain(
       'replacement status is unverified',
     );
+    expect((result.structuredContent as { notice?: string }).notice).toContain(
+      'Earlier NUTS region versions could not be checked for this download.',
+    );
   });
 
   it('rethrows caller cancellation during concurrent status lookup instead of degrading', async () => {
@@ -4635,6 +4686,9 @@ describe('eurostatDownloadDataset — lastUpdated and discontinued replacement n
           });
         });
       }
+      if (url.pathname.includes('/sdmx/2.1/codelist/ESTAT/GEO/')) {
+        return new Response(geoCodelistXml, { status: 200 });
+      }
       throw new Error(`Unexpected URL: ${url}`);
     });
     const ctx = createMockContext({
@@ -4648,5 +4702,206 @@ describe('eurostatDownloadDataset — lastUpdated and discontinued replacement n
     await expect(eurostatDownloadDataset.handler(input, ctx)).rejects.toMatchObject({
       code: JsonRpcErrorCode.RequestCancelled,
     });
+  });
+
+  it('adds a methodology notice on both surfaces when any downloaded observation carries a d-flag (#139)', async () => {
+    const tsvWithD = 'freq,geo\\TIME_PERIOD\t2020 \t2021 \t2022 \nA,ES11\t12.0 \t11.6 bd\t11.0 d\n';
+    const tsvWithoutD = 'freq,geo\\TIME_PERIOD\t2020 \t2021 \nA,DE\t4.0 \t3.6 p\n';
+    const statusXml = readFixture('methodology/df-lfst-r-lfu3rt-none.xml');
+
+    fetchMock.mockImplementation(async (input: unknown) => {
+      const url = new URL(String(input));
+      if (url.pathname.includes('/sdmx/2.1/data/')) {
+        return new Response(url.pathname.includes('lfst_r_lfu3rt') ? tsvWithD : tsvWithoutD, {
+          status: 200,
+        });
+      }
+      if (url.pathname.includes('/sdmx/2.1/dataflow/')) {
+        return new Response(statusXml, { status: 200 });
+      }
+      if (url.pathname.includes('/sdmx/2.1/codelist/ESTAT/GEO/')) {
+        return new Response(geoCodelistXml, { status: 200 });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    // Even with preview_limit: 1 (first row is unflagged 2020), the d-flag in 2021/2022 triggers the notice
+    const withD = await runToolContract(eurostatDownloadDataset, {
+      dataset_code: 'lfst_r_lfu3rt',
+      preview_limit: 1,
+    });
+    expect(withD.isError).not.toBe(true);
+    const expectedPointer =
+      'One or more observations carry a "d" (definition differs) flag — call eurostat_get_methodology with dataset_code: "lfst_r_lfu3rt" to inspect methodology notes.';
+    expect((withD.structuredContent as { notice?: string }).notice).toContain(expectedPointer);
+    const rendered = withD.content.map((b) => ('text' in b ? b.text : '')).join('\n');
+    expect(rendered).toContain(expectedPointer);
+
+    // Non-d flags omit the methodology pointer
+    const clean = await runToolContract(eurostatDownloadDataset, {
+      dataset_code: 'nama_10_gdp',
+    });
+    expect(clean.isError).not.toBe(true);
+    expect((clean.structuredContent as { notice?: string }).notice ?? '').not.toContain(
+      'eurostat_get_methodology',
+    );
+  });
+
+  it('detects earlierRegions and overlapping codes on demo_r_d2jan TSV via cached gzipped GEO codelist (#134)', async () => {
+    const tsvBody = readFixture('demo-r-d2jan-t-total-2013-2023.tsv');
+    const statusXml = readFixture('status-prc-hicp-minr.xml');
+    const gzippedGeo = gzipSync(Buffer.from(geoCodelistXml, 'utf8'));
+    let geoCalls = 0;
+
+    fetchMock.mockImplementation(async (input: unknown) => {
+      const url = new URL(String(input));
+      if (url.pathname.includes('/sdmx/2.1/data/')) return new Response(tsvBody, { status: 200 });
+      if (url.pathname.includes('/sdmx/2.1/dataflow/')) {
+        return new Response(statusXml, { status: 200 });
+      }
+      if (url.pathname.includes('/sdmx/2.1/codelist/ESTAT/GEO/')) {
+        geoCalls++;
+        expect(url.searchParams.get('compressed')).toBe('true');
+        return new Response(gzippedGeo, { status: 200 });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    const first = await runToolContract(eurostatDownloadDataset, {
+      dataset_code: 'demo_r_d2jan',
+      preview_limit: 5,
+    });
+    expect(first.isError).not.toBe(true);
+    const structured = first.structuredContent as {
+      earlierRegions?: Array<{ codes: string[]; version: string }>;
+      notice?: string;
+    };
+    expect(structured.earlierRegions?.map((g) => g.version)).toEqual([
+      'NUTS 2016',
+      'NUTS 2021',
+      'statistical region 2016',
+    ]);
+    expect(structured.notice).toContain(
+      'HR04, NL31, NL33, NO01, NO03, NO04, NO05, PT16, PT17, PT18',
+    );
+    const overlapSentence = structured.notice?.match(
+      /Earlier NUTS or statistical region codes[^.]+\./,
+    )?.[0];
+    expect(overlapSentence).not.toContain('UKC1');
+    const rendered = textOf(first as never);
+    expect(rendered).toContain('**Earlier region versions:**');
+    expect(rendered).toContain('NUTS 2016: HR04');
+    expect(rendered).toContain('UKC1');
+    expect(geoCalls).toBe(1);
+
+    // Repeat reuses cached GEO version map with 0 extra codelist requests
+    const second = await runToolContract(eurostatDownloadDataset, {
+      dataset_code: 'demo_r_d2jan',
+      preview_limit: 5,
+    });
+    expect(second.isError).not.toBe(true);
+    expect(geoCalls).toBe(1);
+  });
+
+  it('skips GEO codelist fetch on non-geo datasets and failed downloads, ignores unflagged ":" rows, and degrades uncached on GEO failure (#134)', async () => {
+    const statusXml = readFixture('status-prc-hicp-minr.xml');
+    let geoCalls = 0;
+
+    // 1. Non-geo dataset (urb_cpop1 with cities) sends 0 GEO fetches
+    fetchMock.mockImplementation(async (input: unknown) => {
+      const url = new URL(String(input));
+      if (url.pathname.includes('/sdmx/2.1/data/')) {
+        return new Response('freq,cities\\TIME_PERIOD\t2023 \nA,DE1001V\t100 \n', { status: 200 });
+      }
+      if (url.pathname.includes('/sdmx/2.1/dataflow/')) {
+        return new Response(statusXml, { status: 200 });
+      }
+      if (url.pathname.includes('/sdmx/2.1/codelist/ESTAT/GEO/')) {
+        geoCalls++;
+        return new Response(geoCodelistXml, { status: 200 });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    const noGeo = await runToolContract(eurostatDownloadDataset, { dataset_code: 'urb_cpop1' });
+    expect(noGeo.isError).not.toBe(true);
+    expect(noGeo.structuredContent).not.toHaveProperty('earlierRegions');
+    expect((noGeo.structuredContent as { notice?: string }).notice ?? '').not.toContain(
+      'Earlier NUTS region versions',
+    );
+    expect(geoCalls).toBe(0);
+
+    // 2. Failed GEO fetch degrades with unchecked notice, omits earlierRegions, and is NOT cached
+    fetchMock.mockImplementation(async (input: unknown) => {
+      const url = new URL(String(input));
+      if (url.pathname.includes('/sdmx/2.1/data/')) {
+        return new Response('freq,geo\\TIME_PERIOD\t2023 \nA,NL11\t10 \nA,NL31\t20 \n', {
+          status: 200,
+        });
+      }
+      if (url.pathname.includes('/sdmx/2.1/dataflow/')) {
+        return new Response(statusXml, { status: 200 });
+      }
+      if (url.pathname.includes('/sdmx/2.1/codelist/ESTAT/GEO/')) {
+        geoCalls++;
+        return geoCalls === 1
+          ? new Response('Service Unavailable', { status: 503 })
+          : new Response(geoCodelistXml, { status: 200 });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    const failedGeo = await runToolContract(eurostatDownloadDataset, {
+      dataset_code: 'demo_r_d2jan',
+    });
+    expect(failedGeo.isError).not.toBe(true);
+    expect(failedGeo.structuredContent).not.toHaveProperty('earlierRegions');
+    expect((failedGeo.structuredContent as { notice?: string }).notice).toContain(
+      'Earlier NUTS region versions could not be checked for this download.',
+    );
+    expect(textOf(failedGeo as never)).toContain(
+      'Earlier NUTS region versions could not be checked for this download.',
+    );
+
+    // Second call retries GEO fetch and succeeds
+    const recoveredGeo = await runToolContract(eurostatDownloadDataset, {
+      dataset_code: 'demo_r_d2jan',
+    });
+    expect(recoveredGeo.isError).not.toBe(true);
+    expect((recoveredGeo.structuredContent as { earlierRegions?: unknown }).earlierRegions).toEqual(
+      [{ version: 'NUTS 2021', codes: ['NL31'] }],
+    );
+    expect((recoveredGeo.structuredContent as { notice?: string }).notice).toContain('NL31');
+    expect(geoCalls).toBe(2);
+
+    // 3. Unflagged ":" rows for NL31 are ignored; UK-only with UKX/UKXX/UKXXX does not fire overlap notice
+    fetchMock.mockImplementation(async (input: unknown) => {
+      const url = new URL(String(input));
+      if (url.pathname.includes('/sdmx/2.1/data/')) {
+        return new Response(
+          [
+            'freq,geo\\TIME_PERIOD\t2019 ',
+            'A,NL31\t: ',
+            'A,UKC1\t10 ',
+            'A,UKX\t1 ',
+            'A,UKXX\t2 ',
+            'A,UKXXX\t3 ',
+          ].join('\n'),
+          { status: 200 },
+        );
+      }
+      if (url.pathname.includes('/sdmx/2.1/dataflow/')) {
+        return new Response(statusXml, { status: 200 });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    const ukOnly = await runToolContract(eurostatDownloadDataset, { dataset_code: 'pat_ep_ripc' });
+    expect(ukOnly.isError).not.toBe(true);
+    expect((ukOnly.structuredContent as { earlierRegions?: unknown }).earlierRegions).toEqual([
+      { version: 'NUTS 2021', codes: ['UKC1'] },
+    ]);
+    expect((ukOnly.structuredContent as { notice?: string }).notice ?? '').not.toContain(
+      'Earlier NUTS or statistical region codes',
+    );
+    // Warm GEO cache: still 0 additional GEO fetches
+    expect(geoCalls).toBe(2);
   });
 });

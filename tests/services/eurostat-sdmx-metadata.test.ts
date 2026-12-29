@@ -697,32 +697,68 @@ describe('extractReplacementDataset and parseSdmxDataflowStatus (#126)', () => {
     {
       file: 'status-prc-hicp-manr.xml',
       code: 'prc_hicp_manr',
-      expected: { lastUpdated: '2026-02-06T23:00:00+0100', replacedBy: 'prc_hicp_minr' },
+      expected: {
+        lastUpdated: '2026-02-06T23:00:00+0100',
+        metadataUrl: 'https://ec.europa.eu/eurostat/cache/metadata/en/prc_hicp_esms.htm',
+        replacedBy: 'prc_hicp_minr',
+      },
     },
     {
       file: 'status-prc-hicp-fp.xml',
       code: 'PRC_HICP_FP',
-      expected: { lastUpdated: '2026-02-06T23:00:00+0100', replacedBy: 'prc_hicp_fpd' },
+      expected: {
+        lastUpdated: '2026-02-06T23:00:00+0100',
+        metadataUrl: 'https://ec.europa.eu/eurostat/cache/metadata/en/prc_hicp_esms.htm',
+        replacedBy: 'prc_hicp_fpd',
+      },
     },
     {
       file: 'status-prc-hicp-inw.xml',
       code: 'prc_hicp_inw',
-      expected: { lastUpdated: '2025-08-20T11:00:00+0200', replacedBy: 'prc_hicp_iw' },
+      expected: {
+        lastUpdated: '2025-08-20T11:00:00+0200',
+        metadataUrl: 'https://ec.europa.eu/eurostat/cache/metadata/en/prc_hicp_esms.htm',
+        replacedBy: 'prc_hicp_iw',
+      },
     },
     {
       file: 'status-prc-hicp-minr.xml',
       code: 'prc_hicp_minr',
-      expected: { lastUpdated: '2026-12-17T11:00:00+0100' },
+      expected: {
+        lastUpdated: '2026-12-17T11:00:00+0100',
+        metadataUrl: 'https://ec.europa.eu/eurostat/cache/metadata/en/prc_hicp_esms.htm',
+      },
     },
     {
       file: 'status-prc-hicp-fpd.xml',
       code: 'prc_hicp_fpd',
-      expected: { lastUpdated: '2026-12-17T11:00:00+0100' },
+      expected: {
+        lastUpdated: '2026-12-17T11:00:00+0100',
+        metadataUrl: 'https://ec.europa.eu/eurostat/cache/metadata/en/prc_hicp_esms.htm',
+      },
     },
     {
       file: 'status-ds-045409.xml',
       code: 'ds-045409',
-      expected: { lastUpdated: '2026-12-16T11:00:00+0100' },
+      expected: {
+        lastUpdated: '2026-12-16T11:00:00+0100',
+        metadataUrl: 'https://ec.europa.eu/eurostat/cache/metadata/en/ext_go_detail_sims.htm',
+      },
+    },
+    {
+      file: 'methodology/df-lfst-r-lfu3rt-none.xml',
+      code: 'lfst_r_lfu3rt',
+      expected: {
+        lastUpdated: '2026-12-10T23:00:00+0100',
+        metadataUrl: 'https://ec.europa.eu/eurostat/cache/metadata/en/reg_lmk_esms.htm',
+      },
+    },
+    {
+      file: 'methodology/df-nrg-d-cv-none.xml',
+      code: 'nrg_d_cv',
+      expected: {
+        lastUpdated: '2026-11-18T23:00:00+0100',
+      },
     },
   ])('parseSdmxDataflowStatus parses $file for $code', ({ file, code, expected }) => {
     expect(parseSdmxDataflowStatus(readFixture(file), code)).toEqual(expected);
@@ -733,10 +769,15 @@ describe('extractReplacementDataset and parseSdmxDataflowStatus (#126)', () => {
       code: 'only_fr',
       descriptionsXml:
         '<c:Description xml:lang="fr">this dataset is discontinued and replaced by fake_code</c:Description>',
-    }).replace(
-      /<c:Annotation><c:AnnotationTitle>2026-02-09T23:00:00\+0100<\/c:AnnotationTitle><c:AnnotationType>UPDATE_DATA<\/c:AnnotationType><\/c:Annotation>/,
-      '',
-    );
+    })
+      .replace(
+        /<c:Annotation><c:AnnotationTitle>2026-02-09T23:00:00\+0100<\/c:AnnotationTitle><c:AnnotationType>UPDATE_DATA<\/c:AnnotationType><\/c:Annotation>/,
+        '',
+      )
+      .replace(
+        /<c:Annotation><c:AnnotationType>ESMS_HTML<\/c:AnnotationType>.*?<\/c:Annotation>/,
+        '',
+      );
     expect(parseSdmxDataflowStatus(frOnly, 'only_fr')).toEqual({});
 
     expect(() =>

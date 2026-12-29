@@ -17,6 +17,7 @@ import {
 } from '@cyanheads/mcp-ts-core/errors';
 import type { StorageService } from '@cyanheads/mcp-ts-core/storage';
 import {
+  BoundedCache,
   defaultIsTransient,
   fetchWithTimeout,
   withExtra,
@@ -53,6 +54,13 @@ import {
 } from '@/services/eurostat-periods.js';
 import { awaitShared } from '@/services/shared-load.js';
 import {
+  analyzeEarlierRegions,
+  type EarlierGeoVersionsResult,
+  type EarlierRegionsAnalysis,
+  extractEarlierRegionVersion,
+  parseEarlierGeoRegionsXml,
+} from './earlier-regions.js';
+import {
   extractReplacementDataset,
   normalizeDescriptionHtml,
   parseSdmxDataflowStatus,
@@ -64,9 +72,10 @@ import {
   type DatasetMeta,
   type DatasetStatus,
   type DatasetStatusResult,
+  DIMENSION_GEO_LEVEL_VALUES,
+  type DimensionGeoLevel,
   type DimensionValue,
   type DimensionValuesResult,
-  GEO_LEVEL_VALUES,
   type GeoLevel,
   type JsonStatResponse,
   type ListedValue,
@@ -150,6 +159,15 @@ type SdmxStructureResource = 'contentconstraint' | 'dataflow' | 'dataflow-status
 /** Maximum time allowed for a lightweight single-dataset status check (`?references=none`). */
 const STATUS_TIMEOUT_MS = 5_000;
 
+/** Maximum time allowed for a single compressed `ESTAT:GEO` codelist read. */
+const GEO_CODELIST_TIMEOUT_MS = 10_000;
+
+/** Single cache key for the global `ESTAT:GEO` earlier-region version map. */
+const EARLIER_GEO_CACHE_KEY = 'ESTAT:GEO';
+
+/** Byte budget for the `ESTAT:GEO` earlier-region map (~45 KB retained). */
+const EARLIER_GEO_CACHE_MAX_BYTES = 1 * 1024 * 1024;
+
 /**
  * How long a dataset's parsed metadata and its dimension order are reused, each from
  * its own read. Eurostat publishes data at 11:00 and 23:00 Brussels time, so an hour
@@ -175,6 +193,7 @@ const METADATA_CACHE_MAX_BYTES = 64 * 1024 * 1024;
 function estimateMetadataBytes({ meta, valuesByDimension }: SdmxDatasetMetadata): number {
   let bytes = 4_096;
   if (meta.description) bytes += 2 * meta.description.length;
+  if (meta.metadataUrl) bytes += 2 * meta.metadataUrl.length;
   if (meta.notes) {
     for (const { label, url } of meta.notes) bytes += 2 * (label.length + url.length) + 100;
   }
@@ -193,7 +212,13 @@ function estimateOrderBytes(order: readonly string[]): number {
 
 /** {@link estimateMetadataBytes}'s measure for a cached dataflow status. */
 function estimateStatusBytes(status: DatasetStatus): number {
-  return 128 + 2 * ((status.lastUpdated?.length ?? 0) + (status.replacedBy?.length ?? 0));
+  return (
+    128 +
+    2 *
+      ((status.lastUpdated?.length ?? 0) +
+        (status.metadataUrl?.length ?? 0) +
+        (status.replacedBy?.length ?? 0))
+  );
 }
 
 /** The cache key of a dataset: Eurostat matches codes in any case, so it is lowercased. */
@@ -422,6 +447,18 @@ export class EurostatDataService {
    */
   private readonly metadataCache = new Map<string, MetadataCacheEntry>();
 
+  /**
+   * Global `ESTAT:GEO` earlier-region version map cache (~45 KB retained, 1 h TTL).
+   * Backed by `BoundedCache` so concurrent callers share one fetch while each leaves on
+   * its own signal/deadline, and an orphaned load aborts once its last waiter leaves.
+   */
+  private readonly earlierGeoCache = new BoundedCache<ReadonlyMap<string, string>>({
+    name: 'eurostat-earlier-geo',
+    ttlMs: METADATA_CACHE_TTL_MS,
+    maxBytes: EARLIER_GEO_CACHE_MAX_BYTES,
+    sizeOf: (map) => 64 * map.size,
+  });
+
   // config and storage accepted to match the standard service init pattern;
   // this service uses only the Eurostat public API and per-request config.
   // biome-ignore lint/complexity/noUselessConstructor: standard init pattern
@@ -508,7 +545,8 @@ export class EurostatDataService {
       // A read the caller cancelled is the caller's outcome, whatever the last attempt saw.
       if (signal?.aborted) throw error;
       const status = fetchHttpStatus(error);
-      const refused = status !== undefined && status >= 400 && status < 500;
+      const refused =
+        resource !== 'dataflow-status' && status !== undefined && status >= 400 && status < 500;
       throw (
         upstreamFault(
           error,
@@ -555,6 +593,7 @@ export class EurostatDataService {
           const replacedBy = extractReplacementDataset(metadata.meta.description);
           this.cacheStatus(key, {
             ...(metadata.meta.lastUpdated && { lastUpdated: metadata.meta.lastUpdated }),
+            ...(metadata.meta.metadataUrl && { metadataUrl: metadata.meta.metadataUrl }),
             ...(replacedBy && { replacedBy }),
           });
           if (part.bytes > METADATA_CACHE_MAX_BYTES) this.dropPart(key, part);
@@ -617,6 +656,145 @@ export class EurostatDataService {
       });
       return { checked: false };
     }
+  }
+
+  /**
+   * Read the global `ESTAT:GEO` codelist's earlier-region version markers (`code -> version`).
+   *
+   * Returns the cached map (1 h TTL, ~45 KB retained) with zero extra requests when warm.
+   * Concurrent callers share one compressed fetch (`?compressed=true`) through `BoundedCache`:
+   * each caller leaves on its own abort or tighter deadline without failing the others, while
+   * the last waiter leaving aborts an orphaned stalled load so subsequent calls recover at once.
+   * Non-abort failures degrade to `{ checked: false }` without caching; caller cancellation
+   * (`ctx.signal.aborted`) is always rethrown.
+   */
+  async getEarlierGeoRegionVersions(
+    ctx: Context,
+    deadlineMs?: number,
+  ): Promise<EarlierGeoVersionsResult> {
+    if (ctx.signal.aborted) {
+      throw requestCancelled(
+        'The request was cancelled while checking Eurostat earlier NUTS region versions.',
+      );
+    }
+    const cached = this.earlierGeoCache.get(EARLIER_GEO_CACHE_KEY);
+    if (cached) {
+      return { checked: true, versions: cached };
+    }
+
+    const timeoutMs =
+      deadlineMs === undefined
+        ? GEO_CODELIST_TIMEOUT_MS
+        : Math.min(GEO_CODELIST_TIMEOUT_MS, deadlineMs);
+    if (timeoutMs <= 0) return { checked: false };
+
+    const deadlineAbort = new AbortController();
+    const timer = setTimeout(
+      () =>
+        deadlineAbort.abort(
+          new DOMException(
+            `ESTAT:GEO codelist check exceeded ${timeoutMs}ms budget.`,
+            'TimeoutError',
+          ),
+        ),
+      timeoutMs,
+    );
+    const waitSignal = AbortSignal.any([ctx.signal, deadlineAbort.signal]);
+    try {
+      const versions = await this.earlierGeoCache.getOrLoad(
+        EARLIER_GEO_CACHE_KEY,
+        (loadSignal) => this.loadEarlierGeoRegionVersions(ctx, loadSignal),
+        { signal: waitSignal },
+      );
+      return { checked: true, versions };
+    } catch (error) {
+      if (ctx.signal.aborted) {
+        throw error instanceof McpError && error.code === JsonRpcErrorCode.RequestCancelled
+          ? error
+          : requestCancelled(
+              'The request was cancelled while checking Eurostat earlier NUTS region versions.',
+              undefined,
+              { cause: error },
+            );
+      }
+      ctx.log.debug('Could not check Eurostat earlier NUTS region versions', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return { checked: false };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async loadEarlierGeoRegionVersions(
+    ctx: Context,
+    loadSignal: AbortSignal,
+  ): Promise<ReadonlyMap<string, string>> {
+    const url = `${getServerConfig().baseUrl}/sdmx/2.1/codelist/ESTAT/GEO/latest?compressed=true`;
+    const fetchCtx = withExtra(ctx, { endpoint: 'sdmx-codelist-geo' });
+    const response = await fetchWithTimeout(url, GEO_CODELIST_TIMEOUT_MS, fetchCtx, {
+      signal: loadSignal,
+      expectedStatuses: [400, 403, 404, 429, 500, 502, 503, 504],
+    });
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const xml =
+      bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b
+        ? await gunzipToString(bytes)
+        : new TextDecoder('utf-8').decode(bytes);
+    return parseEarlierGeoRegionsXml(xml);
+  }
+
+  /**
+   * Resolve the ESMS/SIMS `metadataUrl` (`ESMS_HTML` annotation) for `datasetCode`.
+   *
+   * Reuses the cached `status` part (populated by `getDatasetInfo`, `getDimensionValues`,
+   * `getDatasetStatus`, or an earlier call here) with zero upstream requests when warm,
+   * including returning `undefined` when a cached status showed no `ESMS_HTML` link.
+   * On miss, fetches `sdmx/2.1/dataflow/ESTAT/{code}?references=none` with full retry and
+   * timeout handling, caches the parsed status on success (never on failure), and throws
+   * `not_found`, `upstream_fault`, or `retry_deadline_exceeded` on failure.
+   */
+  async getDatasetMetadataUrl(datasetCode: string, ctx: Context): Promise<string | undefined> {
+    if (ctx.signal.aborted) {
+      throw requestCancelled(
+        `The request was cancelled while resolving metadata for dataset "${datasetCode}".`,
+      );
+    }
+    const key = metadataKey(datasetCode);
+    const cached = this.liveEntry(key)?.status;
+    if (cached) return cached.value.metadataUrl;
+
+    let xml: string;
+    try {
+      xml = await this.fetchSdmxXml('dataflow-status', datasetCode, ctx, ctx.signal);
+    } catch (error) {
+      if (ctx.signal.aborted) throw error;
+      if (error instanceof McpError && error.data?.reason === 'retry_deadline_exceeded') {
+        const { deadlineMs, elapsedMs, retryAttempts } = error.data as {
+          deadlineMs: number;
+          elapsedMs: number;
+          retryAttempts: number;
+        };
+        throw timeout(
+          `Eurostat's SDMX structure endpoint did not return dataset "${datasetCode}" within its ${deadlineMs.toLocaleString('en-US')} ms deadline (${retryAttempts} attempt${retryAttempts === 1 ? '' : 's'}).`,
+          {
+            reason: 'retry_deadline_exceeded',
+            datasetCode,
+            deadlineMs,
+            elapsedMs,
+            retryAttempts,
+            retryable: true,
+          },
+          { cause: error },
+        );
+      }
+      throw error;
+    }
+
+    const status = parseSdmx(datasetCode, () => parseSdmxDataflowStatus(xml, datasetCode));
+    this.cacheStatus(key, status);
+    this.evictToBudget();
+    return status.metadataUrl;
   }
 
   /** Store a settled lightweight status in {@link metadataCache} for {@link METADATA_CACHE_TTL_MS}. */
@@ -934,8 +1112,10 @@ export class EurostatDataService {
   ): {
     absentCellCount: number;
     absentSeries?: { affected: number; total: number };
+    earlierRegionsAnalysis?: EarlierRegionsAnalysis;
     /** Per tracked dimension the reply carries, the index codes no cell reaches, in index order. */
     emptyCodes: Map<string, string[]>;
+    hasDefinitionDiffersFlag: boolean;
     latestWithCell?: string;
     missingObsCount: number;
     obsCount: number;
@@ -960,6 +1140,26 @@ export class EurostatDataService {
     for (const [code, pos] of Object.entries(timeIndex)) {
       if (pos >= 0 && pos < timeSize) timeCodeAt[pos] = code;
     }
+
+    const geoDim = dims.indexOf('geo');
+    const geoStride = geoDim >= 0 ? (strides[geoDim] ?? 1) : 1;
+    const geoSize = geoDim >= 0 ? (sizes[geoDim] ?? 0) : 0;
+    const geoCodeAt: string[] = [];
+    const geoVersionByCode = new Map<string, string>();
+    if (geoDim >= 0 && geoSize > 0) {
+      const geoIndex = data.dimension?.geo?.category?.index ?? {};
+      const geoLabel = data.dimension?.geo?.category?.label ?? {};
+      for (const [code, pos] of Object.entries(geoIndex)) {
+        if (pos >= 0 && pos < geoSize) geoCodeAt[pos] = code;
+        const label = geoLabel[code];
+        if (label) {
+          const version = extractEarlierRegionVersion(label);
+          if (version) geoVersionByCode.set(code, version);
+        }
+      }
+    }
+    const geoByPeriod: Array<Set<number> | undefined> | undefined =
+      geoVersionByCode.size > 0 ? new Array(Math.max(1, timeSize)) : undefined;
 
     const seenIn = tracked.flatMap((dim) => {
       const d = dims.indexOf(dim);
@@ -1004,6 +1204,16 @@ export class EurostatDataService {
       obsCount++;
       if (missing) missingObsCount++;
       for (const { seen, size, stride } of seenIn) seen[Math.floor(idx / stride) % size] = 1;
+      if (geoByPeriod) {
+        const geoPos = Math.floor(idx / geoStride) % geoSize;
+        const bucketIdx = timeSize === 0 ? 0 : Math.floor(idx / timeStride) % timeSize;
+        let bucket = geoByPeriod[bucketIdx];
+        if (!bucket) {
+          bucket = new Set<number>();
+          geoByPeriod[bucketIdx] = bucket;
+        }
+        bucket.add(geoPos);
+      }
       if (timeSize === 0) return;
       const pos = Math.floor(idx / timeStride) % timeSize;
       timeSeen[pos] = 1;
@@ -1016,7 +1226,20 @@ export class EurostatDataService {
     // A text value (PRODCOM's `:C`, `KG`) carries no number, so it counts as missing.
     for (const key in value) count(key, typeof value[key] !== 'number');
     // A cell flagged in `status` but absent from `value` decodes to a null value.
+    // Track whether any matched cell's OBS_FLAG (before any `|` CONF_STATUS) carries `d`.
+    let hasDefinitionDiffersFlag = false;
     for (const key in status) {
+      if (!hasDefinitionDiffersFlag) {
+        const idx = Number(key);
+        if (Number.isInteger(idx) && idx >= 0 && idx < totalCells) {
+          const raw = status[key];
+          if (raw) {
+            const sep = raw.indexOf(CONF_SEPARATOR);
+            const flagCode = sep === -1 ? raw : raw.slice(0, sep);
+            if (flagCode.includes('d')) hasDefinitionDiffersFlag = true;
+          }
+        }
+      }
       if (!(key in value)) count(key, true);
     }
 
@@ -1070,6 +1293,22 @@ export class EurostatDataService {
           .map(([code]) => code),
       ]),
     );
+    let earlierRegionsAnalysis: EarlierRegionsAnalysis | undefined;
+    if (geoByPeriod) {
+      const observedByPeriod: string[][] = [];
+      for (const bucket of geoByPeriod) {
+        if (!bucket || bucket.size === 0) continue;
+        const codes: string[] = [];
+        for (const pos of bucket) {
+          const code = geoCodeAt[pos];
+          if (code !== undefined) codes.push(code);
+        }
+        if (codes.length > 0) observedByPeriod.push(codes);
+      }
+      earlierRegionsAnalysis = analyzeEarlierRegions(observedByPeriod, (code) =>
+        geoVersionByCode.get(code),
+      );
+    }
     return {
       obsCount,
       missingObsCount,
@@ -1077,7 +1316,9 @@ export class EurostatDataService {
       ...(absentCellCount > 0 && {
         absentSeries: { affected: affectedSeries, total: seriesWithCells },
       }),
+      ...(earlierRegionsAnalysis && { earlierRegionsAnalysis }),
       emptyCodes,
+      hasDefinitionDiffersFlag,
       ...(latest && { latestWithCell: latest.code }),
       outsideSpans,
       timeCodes: timeCodes.sort(),
@@ -1272,16 +1513,17 @@ export class EurostatDataService {
    * Get all valid values for a specific dimension in a dataset.
    *
    * Values come from the dataset's content constraint, not from a populated observation
-   * slice. For `geo`, the requested hierarchy level is applied locally and defaults to
-   * `country` whenever any constrained code carries a mapped NUTS level; when none does
-   * and `geoLevel` is omitted, all constrained codes are returned with `geoLevel` absent.
-   * `listedValues` is the list the default does not narrow: every geo level when none
-   * was requested, each code carrying its level (or `null` when unmapped).
+   * slice. For `geo`, the requested level is applied locally (`'other'` selects codes
+   * carrying no mapped NUTS level) and defaults to `country` whenever any constrained code
+   * carries a mapped NUTS level; when none does and `geoLevel` is omitted, all constrained
+   * codes are returned with `geoLevel` absent. `listedValues` is the list the default does
+   * not narrow: every geo level when none was requested, each code carrying its mapped NUTS
+   * level (or `null` when unmapped).
    */
   async getDimensionValues(
     datasetCode: string,
     dimension: string,
-    geoLevel: GeoLevel | undefined,
+    geoLevel: DimensionGeoLevel | undefined,
     ctx: Context,
     levels?: readonly string[],
   ): Promise<DimensionValuesResult> {
@@ -1326,12 +1568,17 @@ export class EurostatDataService {
     }
 
     if (dimension === 'geo') {
-      const hasAnyGeoLevel = values.some(({ code }) =>
-        Object.hasOwn(metadata.geoLevelsByCode, code),
+      const geoLevelOf = (code: string): GeoLevel | undefined =>
+        Object.hasOwn(metadata.geoLevelsByCode, code) ? metadata.geoLevelsByCode[code] : undefined;
+      const presentGeoLevels = new Set<string>(
+        values.map(({ code }) => geoLevelOf(code) ?? 'other'),
       );
+      const availableGeoLevels = DIMENSION_GEO_LEVEL_VALUES.filter((l) => presentGeoLevels.has(l));
+      const hasAnyGeoLevel = values.some(({ code }) => geoLevelOf(code) !== undefined);
       if (!geoLevel && !hasAnyGeoLevel) {
         // A fresh array either way: the cached list is frozen and shared across calls.
         return {
+          availableGeoLevels,
           dimensionCode: dimension,
           dimensionLabel: dimDef.label,
           values: [...values],
@@ -1341,9 +1588,11 @@ export class EurostatDataService {
       }
 
       // A fresh array either way: the cached list is frozen and shared across calls.
-      const effectiveGeoLevel = geoLevel ?? 'country';
-      const filteredValues = values.filter(
-        ({ code }) => metadata.geoLevelsByCode[code] === effectiveGeoLevel,
+      const effectiveGeoLevel: DimensionGeoLevel = geoLevel ?? 'country';
+      const filteredValues = values.filter(({ code }) =>
+        effectiveGeoLevel === 'other'
+          ? geoLevelOf(code) === undefined
+          : geoLevelOf(code) === effectiveGeoLevel,
       );
       /**
        * Only an explicit level that lists nothing fails here. An empty `country` default
@@ -1355,7 +1604,7 @@ export class EurostatDataService {
         throw geoLevelMiss(
           datasetCode,
           geoLevel,
-          values.map(({ code }) => metadata.geoLevelsByCode[code]),
+          values.map(({ code }) => geoLevelOf(code)),
         );
       }
 
@@ -1363,10 +1612,11 @@ export class EurostatDataService {
         ({ code, label }) => ({
           code,
           label,
-          level: metadata.geoLevelsByCode[code] ?? null,
+          level: geoLevelOf(code) ?? null,
         }),
       );
       return {
+        availableGeoLevels,
         dimensionCode: dimension,
         dimensionLabel: dimDef.label,
         geoLevel: effectiveGeoLevel,
@@ -1561,7 +1811,9 @@ export class EurostatDataService {
       missingObsCount,
       absentCellCount,
       absentSeries,
+      earlierRegionsAnalysis,
       emptyCodes,
+      hasDefinitionDiffersFlag,
       latestWithCell,
       outsideSpans,
       timeCodes,
@@ -1572,7 +1824,9 @@ export class EurostatDataService {
     const latest = this.extractAnnotation(data, 'OBS_PERIOD_OVERALL_LATEST', 'title');
     const coverage = { ...(oldest && { oldest }), ...(latest && { latest }) };
     const lastUpdated =
-      data.updated?.trim() || this.extractAnnotation(data, 'UPDATE_DATA', 'date') || undefined;
+      this.extractAnnotation(data, 'UPDATE_DATA', 'date')?.trim() ||
+      data.updated?.trim() ||
+      undefined;
     const replacedBy =
       lang.toUpperCase() === 'EN' && data.extension?.description
         ? extractReplacementDataset(normalizeDescriptionHtml(data.extension.description))
@@ -1628,6 +1882,13 @@ export class EurostatDataService {
       appliedFilters,
       ...(unmatchedValues && { unmatchedValues }),
       ...(emptyValues && { emptyValues }),
+      ...(earlierRegionsAnalysis && {
+        earlierRegions: earlierRegionsAnalysis.earlierRegions,
+        ...(earlierRegionsAnalysis.overlappingCodes.length > 0 && {
+          overlappingEarlierRegions: earlierRegionsAnalysis.overlappingCodes,
+        }),
+      }),
+      ...(hasDefinitionDiffersFlag && { hasDefinitionDiffersFlag: true }),
       ...(lastN && unpopulatedPeriods.length > 0 && { unpopulatedPeriods }),
       ...(outsideSpans.length > 0 && { outsideSpans, ...(latestWithCell && { latestWithCell }) }),
       ...(cuts.length > 0 && { periodCuts: cuts }),
@@ -1646,6 +1907,42 @@ export class EurostatDataService {
       yield toObservationRow(obs, dimensionsUsed, valueText);
     }
   }
+}
+
+/**
+ * Decompress a gzip byte array into UTF-8 text via the Web-standard `DecompressionStream`.
+ * Eurostat returns `?compressed=true` codelists as raw gzip without a `Content-Encoding` header.
+ */
+async function gunzipToString(bytes: Uint8Array): Promise<string> {
+  const source = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(bytes);
+      controller.close();
+    },
+  });
+  const reader = source
+    .pipeThrough(
+      new DecompressionStream('gzip') as unknown as {
+        readable: ReadableStream<Uint8Array>;
+        writable: WritableStream<Uint8Array>;
+      },
+    )
+    .getReader();
+  const decoder = new TextDecoder('utf-8');
+  const chunks: string[] = [];
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) chunks.push(decoder.decode(value, { stream: true }));
+    }
+    const tail = decoder.decode();
+    if (tail) chunks.push(tail);
+  } finally {
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
+  return chunks.join('');
 }
 
 /**
@@ -1754,24 +2051,28 @@ function sortLevels(levels: Iterable<string>): string[] {
 
 /**
  * The `no_results` of a `geo` level that lists no value of `datasetCode`. Its message
- * and `availableGeoLevels` name the levels the dataset does list, in `GEO_LEVEL_VALUES`
- * order, from the level of each `geo` code it lists. `getDimensionValues` throws it for
- * an explicit level; for the omitted `country` default it returns an empty page, and a
- * caller with nothing to stage fails it from that result's `listedValues`.
+ * and `availableGeoLevels` name the levels the dataset does list, in
+ * `DIMENSION_GEO_LEVEL_VALUES` order (including `'other'` whenever any constrained code
+ * carries no mapped NUTS level), from the level of each `geo` code it lists.
+ * `getDimensionValues` throws it for an explicit level; for the omitted `country` default
+ * it returns an empty page, and a caller with nothing to stage fails it from that
+ * result's `listedValues`.
  */
 export function geoLevelMiss(
   datasetCode: string,
-  level: GeoLevel,
+  level: DimensionGeoLevel,
   listedLevels: readonly (string | null | undefined)[],
 ): McpError {
-  const listed = new Set(listedLevels);
-  const availableGeoLevels = GEO_LEVEL_VALUES.filter((l) => listed.has(l));
+  const listed = new Set<string>(listedLevels.map((value) => (value == null ? 'other' : value)));
+  const availableGeoLevels = DIMENSION_GEO_LEVEL_VALUES.filter((l) => listed.has(l));
+  const detail =
+    availableGeoLevels.length === 0
+      ? 'It lists no "geo" values.'
+      : availableGeoLevels.length === 1 && availableGeoLevels[0] === 'other'
+        ? 'None of its "geo" codes carries a NUTS level.'
+        : `It lists "geo" values at: ${availableGeoLevels.join(', ')}.`;
   return notFound(
-    `Dataset "${datasetCode}" has no "geo" values at the "${level}" level. ${
-      availableGeoLevels.length > 0
-        ? `It lists "geo" values at: ${availableGeoLevels.join(', ')}.`
-        : 'None of its "geo" codes carries a NUTS level.'
-    }`,
+    `Dataset "${datasetCode}" has no "geo" values at the "${level}" level. ${detail}`,
     { reason: 'no_results', datasetCode, dimension: 'geo', geoLevel: level, availableGeoLevels },
   );
 }

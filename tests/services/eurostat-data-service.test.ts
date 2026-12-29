@@ -7,6 +7,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { gzipSync } from 'node:zlib';
 import { JsonRpcErrorCode, type McpError } from '@cyanheads/mcp-ts-core/errors';
 import { createMockContext } from '@cyanheads/mcp-ts-core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,6 +24,7 @@ import {
 } from '@/services/eurostat-data/eurostat-data-service.js';
 import type { SdmxDatasetMetadata } from '@/services/eurostat-data/sdmx-metadata.js';
 import {
+  DIMENSION_GEO_LEVEL_VALUES,
   GEO_LEVEL_VALUES,
   type GeoLevel,
   type JsonStatResponse,
@@ -1068,7 +1070,7 @@ describe('EurostatDataService — dataset-scoped SDMX metadata (#44)', () => {
       await expect(
         service.getDimensionValues('x', 'geo', 'country', createMockContext()),
       ).rejects.toMatchObject({
-        data: { reason: 'no_results', geoLevel: 'country', availableGeoLevels: [] },
+        data: { reason: 'no_results', geoLevel: 'country', availableGeoLevels: ['other'] },
         message:
           'Dataset "x" has no "geo" values at the "country" level. None of its "geo" codes carries a NUTS level.',
       });
@@ -1159,7 +1161,7 @@ describe('EurostatDataService — dataset-scoped SDMX metadata (#44)', () => {
     });
 
     it.each(GEO_LEVEL_VALUES)(
-      'still rejects explicit geo_level "%s" on prc_colc_rents and bop_euins6_a as no_results with availableGeoLevels: []',
+      'still rejects explicit NUTS geo_level "%s" on prc_colc_rents and bop_euins6_a as no_results with availableGeoLevels: ["other"]',
       async (level) => {
         for (const [dataset, fixture] of [
           ['prc_colc_rents', 'prc-colc-rents'],
@@ -1174,7 +1176,7 @@ describe('EurostatDataService — dataset-scoped SDMX metadata (#44)', () => {
               datasetCode: dataset,
               dimension: 'geo',
               geoLevel: level,
-              availableGeoLevels: [],
+              availableGeoLevels: ['other'],
             },
             message: `Dataset "${dataset}" has no "geo" values at the "${level}" level. None of its "geo" codes carries a NUTS level.`,
           });
@@ -1182,7 +1184,7 @@ describe('EurostatDataService — dataset-scoped SDMX metadata (#44)', () => {
       },
     );
 
-    it('returns an empty list with geoLevel omitted when a dataset constrains geo to zero values, and still rejects explicit geo_level', async () => {
+    it('returns an empty list with geoLevel omitted when a dataset constrains geo to zero values, and still rejects explicit geo_level including "other"', async () => {
       fetchMock.mockImplementation(async (input: string | URL) =>
         sdmxMetadataResponse(
           input,
@@ -1204,11 +1206,14 @@ describe('EurostatDataService — dataset-scoped SDMX metadata (#44)', () => {
       expect(omitted.totalCount).toBe(0);
       expect(omitted.listedValues).toEqual([]);
 
-      await expect(
-        service.getDimensionValues('earn_ses_annual', 'geo', 'country', createMockContext()),
-      ).rejects.toMatchObject({
-        data: { reason: 'no_results', geoLevel: 'country', availableGeoLevels: [] },
-      });
+      for (const level of ['country', 'other'] as const) {
+        await expect(
+          service.getDimensionValues('earn_ses_annual', 'geo', level, createMockContext()),
+        ).rejects.toMatchObject({
+          data: { reason: 'no_results', geoLevel: level, availableGeoLevels: [] },
+          message: `Dataset "earn_ses_annual" has no "geo" values at the "${level}" level. It lists no "geo" values.`,
+        });
+      }
     });
 
     it('keeps the country default on env_air_no2 (mixed 1 aggregate + 30 unleveled capitals) and prc_hicp_ctr (aggregate-only)', async () => {
@@ -1232,7 +1237,9 @@ describe('EurostatDataService — dataset-scoped SDMX metadata (#44)', () => {
       await expect(
         svc().getDimensionValues('env_air_no2', 'geo', 'country', createMockContext()),
       ).rejects.toMatchObject({
-        data: { reason: 'no_results', availableGeoLevels: ['aggregate'] },
+        data: { reason: 'no_results', availableGeoLevels: ['aggregate', 'other'] },
+        message:
+          'Dataset "env_air_no2" has no "geo" values at the "country" level. It lists "geo" values at: aggregate, other.',
       });
       const envAgg = await svc().getDimensionValues(
         'env_air_no2',
@@ -1257,6 +1264,198 @@ describe('EurostatDataService — dataset-scoped SDMX metadata (#44)', () => {
       });
       expect(hicpOmitted.listedValues).toHaveLength(1);
       expect(hicpOmitted.listedValues[0]).toMatchObject({ code: 'EA', level: 'aggregate' });
+    });
+  });
+
+  describe('geo_level "other" for unmapped geo codes (#131)', () => {
+    const captured = (name: string) =>
+      readFileSync(new URL(`../fixtures/dimension-values/${name}.xml`, import.meta.url), 'utf8');
+    const serveCaptured = (fixture: string) =>
+      fetchMock.mockImplementation(async (input: string | URL) =>
+        xmlResponse(
+          captured(
+            `${fixture}-${new URL(String(input)).pathname.includes('/dataflow/') ? 'dataflow' : 'constraint'}`,
+          ),
+        ),
+      );
+
+    it('keeps GEO_LEVEL_VALUES to the 5 NUTS levels and extends DIMENSION_GEO_LEVEL_VALUES with "other"', () => {
+      expect(GEO_LEVEL_VALUES).toEqual(['aggregate', 'country', 'nuts1', 'nuts2', 'nuts3']);
+      expect(DIMENSION_GEO_LEVEL_VALUES).toEqual([
+        'aggregate',
+        'country',
+        'nuts1',
+        'nuts2',
+        'nuts3',
+        'other',
+      ]);
+    });
+
+    it('lists all 30 LEVEL=5 capitals on env_air_no2 with geo_level "other" and level null in listedValues', async () => {
+      serveCaptured('env-air-no2');
+      const service = svc();
+      const result = await service.getDimensionValues(
+        'env_air_no2',
+        'geo',
+        'other',
+        createMockContext(),
+      );
+      expect(result.dimensionCode).toBe('geo');
+      expect(result.geoLevel).toBe('other');
+      expect(result.totalCount).toBe(30);
+      expect(result.values).toHaveLength(30);
+      expect(result.values[0]).toEqual({ code: 'BE_CAP', label: 'Bruxelles/Brussel' });
+      expect(result.values.at(-1)).toEqual({ code: 'CH_CAP', label: 'Bern' });
+      expect(result.values.map(({ code }) => code)).not.toContain('EU27_2020');
+      expect(result.values.map(({ code }) => code)).toContain('EL_CAP');
+      expect(result.listedValues).toHaveLength(30);
+      expect(result.listedValues.every(({ level }) => level === null)).toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      // Mutating returned values does not corrupt cached metadata; warm cache adds 0 upstream calls.
+      result.values.pop();
+      const again = await service.getDimensionValues(
+        'env_air_no2',
+        'geo',
+        'other',
+        createMockContext(),
+      );
+      expect(again.values).toHaveLength(30);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('lists all 29 LEVEL=OTH codes on rail_go_natlreg and includes "other" in availableGeoLevels on country miss', async () => {
+      serveCaptured('rail-go-natlreg');
+      const service = svc();
+      const other = await service.getDimensionValues(
+        'rail_go_natlreg',
+        'geo',
+        'other',
+        createMockContext(),
+      );
+      expect(other.geoLevel).toBe('other');
+      expect(other.totalCount).toBe(29);
+      expect(other.values[0]).toEqual({ code: 'BE_NAL', label: 'Belgium, not allocated' });
+      expect(other.values.at(-1)).toEqual({
+        code: 'UK_NAL',
+        label: 'United Kingdom, not allocated',
+      });
+      expect(other.values.map(({ code }) => code)).toContain('DEA_RUHR');
+      expect(other.values.map(({ code }) => code)).toContain('EL_NAL');
+      expect(other.listedValues).toHaveLength(29);
+      expect(other.listedValues.every(({ level }) => level === null)).toBe(true);
+
+      await expect(
+        service.getDimensionValues('rail_go_natlreg', 'geo', 'country', createMockContext()),
+      ).rejects.toMatchObject({
+        data: {
+          reason: 'no_results',
+          geoLevel: 'country',
+          availableGeoLevels: ['aggregate', 'nuts1', 'nuts2', 'nuts3', 'other'],
+        },
+        message:
+          'Dataset "rail_go_natlreg" has no "geo" values at the "country" level. It lists "geo" values at: aggregate, nuts1, nuts2, nuts3, other.',
+      });
+
+      const omitted = await service.getDimensionValues(
+        'rail_go_natlreg',
+        'geo',
+        undefined,
+        createMockContext(),
+      );
+      expect(omitted).toMatchObject({ geoLevel: 'country', totalCount: 0, values: [] });
+      expect(omitted.listedValues).toHaveLength(143);
+      expect(omitted.listedValues.filter(({ level }) => level === null)).toHaveLength(29);
+    });
+
+    it('lists the 2 LEVEL=OTH codes on apri_lrnt under "other" while keeping 26 countries as omitted default', async () => {
+      serveCaptured('apri-lrnt');
+      const service = svc();
+      const other = await service.getDimensionValues(
+        'apri_lrnt',
+        'geo',
+        'other',
+        createMockContext(),
+      );
+      expect(other.geoLevel).toBe('other');
+      expect(other.totalCount).toBe(2);
+      expect(other.values.map(({ code }) => code)).toEqual(['NO01_02_031-033', 'NO034_041_042']);
+      expect(other.listedValues.every(({ level }) => level === null)).toBe(true);
+
+      const omitted = await service.getDimensionValues(
+        'apri_lrnt',
+        'geo',
+        undefined,
+        createMockContext(),
+      );
+      expect(omitted.geoLevel).toBe('country');
+      expect(omitted.totalCount).toBe(26);
+      expect(omitted.listedValues).toHaveLength(282);
+    });
+
+    it('returns LEVEL=OTH, LEVEL=5, and unannotated geo codes (DEA_RUHR, DE_CAP, EXT_EA21) under geo_level "other"', async () => {
+      fetchMock.mockImplementation(async (input: string | URL) =>
+        new URL(String(input)).pathname.includes('/dataflow/')
+          ? xmlResponse(DATAFLOW_WITH_UNMAPPED_LEVELS_XML)
+          : xmlResponse(CONSTRAINT_WITH_UNMAPPED_LEVELS_XML),
+      );
+      const other = await svc().getDimensionValues(
+        'earn_ses_annual',
+        'geo',
+        'other',
+        createMockContext(),
+      );
+      expect(other.geoLevel).toBe('other');
+      expect(other.totalCount).toBe(3);
+      expect(other.values).toEqual(UNMAPPED_GEO_CODES);
+      expect(other.listedValues).toEqual(
+        UNMAPPED_GEO_CODES.map((value) => ({ ...value, level: null })),
+      );
+    });
+
+    it('accepts explicit geo_level "other" on unleveled datasets prc_colc_rents and bop_euins6_a', async () => {
+      for (const [dataset, fixture, count] of [
+        ['prc_colc_rents', 'prc-colc-rents', 44],
+        ['bop_euins6_a', 'bop-euins6-a', 17],
+      ] as const) {
+        serveCaptured(fixture);
+        const result = await svc().getDimensionValues(dataset, 'geo', 'other', createMockContext());
+        expect(result.dimensionCode).toBe('geo');
+        expect(result.geoLevel).toBe('other');
+        expect(result.totalCount).toBe(count);
+        expect(result.values).toHaveLength(count);
+        expect(result.listedValues).toHaveLength(count);
+        expect(result.listedValues.every(({ level }) => level === null)).toBe(true);
+      }
+    });
+
+    it('rejects geo_level "other" on pure-NUTS datasets nama_10_gdp and tgs00010 with unchanged availableGeoLevels', async () => {
+      for (const [dataset, fixture, offered] of [
+        ['nama_10_gdp', 'nama-10-gdp', ['aggregate', 'country']],
+        ['tgs00010', 'tgs00010', ['nuts2']],
+      ] as const) {
+        serveCaptured(fixture);
+        await expect(
+          svc().getDimensionValues(dataset, 'geo', 'other', createMockContext()),
+        ).rejects.toMatchObject({
+          data: {
+            reason: 'no_results',
+            datasetCode: dataset,
+            dimension: 'geo',
+            geoLevel: 'other',
+            availableGeoLevels: offered,
+          },
+          message: `Dataset "${dataset}" has no "geo" values at the "other" level. It lists "geo" values at: ${offered.join(', ')}.`,
+        });
+      }
+    });
+
+    it('rejects geo_level "other" on a non-geo dimension as conflicting_params', async () => {
+      await expect(
+        svc().getDimensionValues('earn_ses_annual', 'unit', 'other', createMockContext()),
+      ).rejects.toMatchObject({
+        data: { reason: 'conflicting_params', dimension: 'unit', geoLevel: 'other' },
+      });
     });
   });
 
@@ -4817,6 +5016,7 @@ describe('EurostatDataService — getDatasetStatus and queryDataset status field
     expect(first).toEqual({
       checked: true,
       lastUpdated: '2026-02-06T23:00:00+0100',
+      metadataUrl: 'https://ec.europa.eu/eurostat/cache/metadata/en/prc_hicp_esms.htm',
       replacedBy: 'prc_hicp_minr',
     });
     const firstUrl = new URL(String(fetchMock.mock.calls[0]?.[0]));
@@ -4835,6 +5035,7 @@ describe('EurostatDataService — getDatasetStatus and queryDataset status field
     expect(comext).toEqual({
       checked: true,
       lastUpdated: '2026-12-16T11:00:00+0100',
+      metadataUrl: 'https://ec.europa.eu/eurostat/cache/metadata/en/ext_go_detail_sims.htm',
     });
     const comextUrl = new URL(String(fetchMock.mock.calls[1]?.[0]));
     expect(comextUrl.pathname).toBe(
@@ -4872,8 +5073,14 @@ describe('EurostatDataService — getDatasetStatus and queryDataset status field
     expect(status).toEqual({
       checked: true,
       lastUpdated: '2026-02-06T23:00:00+0100',
+      metadataUrl: 'https://ec.europa.eu/eurostat/cache/metadata/en/prc_hicp_esms.htm',
       replacedBy: 'prc_hicp_minr',
     });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // getDatasetMetadataUrl reuses the same cached StatusPart with 0 extra requests.
+    expect(await service.getDatasetMetadataUrl('PRC_HICP_MANR', ctx)).toBe(
+      'https://ec.europa.eu/eurostat/cache/metadata/en/prc_hicp_esms.htm',
+    );
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -4908,6 +5115,7 @@ describe('EurostatDataService — getDatasetStatus and queryDataset status field
       expect(recovered).toEqual({
         checked: true,
         lastUpdated: '2026-02-06T23:00:00+0100',
+        metadataUrl: 'https://ec.europa.eu/eurostat/cache/metadata/en/prc_hicp_esms.htm',
         replacedBy: 'prc_hicp_minr',
       });
       expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -5095,5 +5303,445 @@ describe('EurostatDataService — getDatasetStatus and queryDataset status field
       (err: McpError) => err.data?.reason === 'no_results' && !('replacedBy' in (err.data ?? {})),
     );
     expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it('getDatasetMetadataUrl fetches ?references=none on miss, caches present/absent URLs, and maps 404/outage/cancellation (#139)', async () => {
+    const service = svc();
+    const ctx = createMockContext();
+
+    // 1. Cold fetch populates StatusPart; second call hits cache with 0 extra fetches.
+    fetchMock.mockResolvedValueOnce(
+      new Response(readFixture('methodology/df-lfst-r-lfu3rt-none.xml'), { status: 200 }),
+    );
+    expect(await service.getDatasetMetadataUrl('lfst_r_lfu3rt', ctx)).toBe(
+      'https://ec.europa.eu/eurostat/cache/metadata/en/reg_lmk_esms.htm',
+    );
+    expect(await service.getDatasetMetadataUrl('LFST_R_LFU3RT', ctx)).toBe(
+      'https://ec.europa.eu/eurostat/cache/metadata/en/reg_lmk_esms.htm',
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // 2. Absent ESMS_HTML returns undefined and caches status (0 extra fetches on repeat).
+    fetchMock.mockResolvedValueOnce(
+      new Response(readFixture('methodology/df-nrg-d-cv-none.xml'), { status: 200 }),
+    );
+    expect(await service.getDatasetMetadataUrl('nrg_d_cv', ctx)).toBeUndefined();
+    expect(await service.getDatasetMetadataUrl('NRG_D_CV', ctx)).toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // 3. 404 throws not_found and is not cached.
+    fetchMock.mockResolvedValueOnce(new Response('Not found', { status: 404 }));
+    await expect(service.getDatasetMetadataUrl('unknown_ds', ctx)).rejects.toMatchObject({
+      code: JsonRpcErrorCode.NotFound,
+      data: { reason: 'not_found', datasetCode: 'unknown_ds' },
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    // 4. Malformed XML throws non-retryable upstream_fault and is not cached.
+    fetchMock.mockResolvedValueOnce(new Response('<unclosed', { status: 200 }));
+    await expect(service.getDatasetMetadataUrl('broken_ds', ctx)).rejects.toMatchObject({
+      code: JsonRpcErrorCode.ServiceUnavailable,
+      data: { reason: 'upstream_fault', datasetCode: 'broken_ds', retryable: false },
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+
+    // 5. Pre-aborted caller cancels immediately with 0 fetches.
+    const aborted = new AbortController();
+    aborted.abort();
+    await expect(
+      service.getDatasetMetadataUrl('lfst_r_lfu3rt', createMockContext({ signal: aborted.signal })),
+    ).rejects.toMatchObject({ code: JsonRpcErrorCode.RequestCancelled });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it('queryDataset tracks hasDefinitionDiffersFlag over all matched observations without matching CONF_STATUS (#139)', async () => {
+    const service = svc();
+    const ctx = createMockContext();
+
+    // Live lfst_r_lfu3rt Spanish regions sample carries `bd` and `d` even past preview_limit: 1
+    fetchMock.mockResolvedValueOnce(
+      new Response(readFixture('methodology/lfst-r-lfu3rt-es-sample.json'), { status: 200 }),
+    );
+    const withD = await service.queryDataset(
+      'lfst_r_lfu3rt',
+      { geo: ['ES11'] },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      'EN',
+      1,
+      ctx,
+    );
+    expect(withD.observations).toHaveLength(1);
+    expect(withD.hasDefinitionDiffersFlag).toBe(true);
+
+    // Non-d flags (`p`, `|C`) leave hasDefinitionDiffersFlag omitted
+    const nonDJson = JSON.stringify({
+      id: ['geo', 'time'],
+      size: [1, 2],
+      dimension: {
+        geo: { category: { index: { DE: 0 }, label: { DE: 'Germany' } } },
+        time: {
+          category: { index: { '2023': 0, '2024': 1 }, label: { '2023': '2023', '2024': '2024' } },
+        },
+      },
+      value: { '0': 10, '1': null },
+      status: { '0': 'p', '1': '|C' },
+    });
+    fetchMock.mockResolvedValueOnce(new Response(nonDJson, { status: 200 }));
+    const withoutD = await service.queryDataset(
+      'nama_10_gdp',
+      {},
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      'EN',
+      25,
+      ctx,
+    );
+    expect(withoutD.hasDefinitionDiffersFlag).toBeUndefined();
+  });
+
+  it('queryDataset prefers UPDATE_DATA over top-level updated and falls back when UPDATE_DATA is absent (#133)', async () => {
+    const service = svc();
+    const ctx = createMockContext();
+
+    // cei-gsr020-rawmat-gr.json has UPDATE_DATA 2023-05-12T23:00:00+0200 vs updated 2025-08-06T23:00:00+0200
+    fetchMock.mockResolvedValueOnce(
+      new Response(readFixture('cei-gsr020-rawmat-gr.json'), { status: 200 }),
+    );
+    const diverged = await service.queryDataset(
+      'cei_gsr020',
+      { rawmat: ['GR'] },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      'EN',
+      25,
+      ctx,
+    );
+    expect(diverged.lastUpdated).toBe('2023-05-12T23:00:00+0200');
+
+    // urb-cpop1-de1001v-last1-excerpt.json omits UPDATE_DATA and falls back to trimmed top-level updated
+    fetchMock.mockResolvedValueOnce(
+      new Response(readFixture('urb-cpop1-de1001v-last1-excerpt.json'), { status: 200 }),
+    );
+    const fallback = await service.queryDataset(
+      'urb_cpop1',
+      {},
+      undefined,
+      undefined,
+      undefined,
+      1,
+      'EN',
+      25,
+      ctx,
+    );
+    expect(fallback.lastUpdated).toBe('2026-10-29T23:00:00+0100');
+
+    // Blank UPDATE_DATA date also falls back to trimmed top-level updated
+    const blankUpdateData = JSON.stringify({
+      id: ['geo', 'time'],
+      size: [1, 1],
+      updated: '  2026-04-01T11:00:00+0200  ',
+      extension: {
+        annotation: [{ type: 'UPDATE_DATA', date: '   ' }],
+      },
+      dimension: {
+        geo: { category: { index: { DE: 0 }, label: { DE: 'Germany' } } },
+        time: { category: { index: { '2025': 0 }, label: { '2025': '2025' } } },
+      },
+      value: { '0': 1 },
+    });
+    fetchMock.mockResolvedValueOnce(new Response(blankUpdateData, { status: 200 }));
+    const blankFallback = await service.queryDataset(
+      'blank_update_data',
+      {},
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      'EN',
+      25,
+      ctx,
+    );
+    expect(blankFallback.lastUpdated).toBe('2026-04-01T11:00:00+0200');
+  });
+
+  it('queryDataset detects earlierRegions and overlappingEarlierRegions from observed cells with 0 extra requests (#134)', async () => {
+    const service = svc();
+    const ctx = createMockContext();
+
+    // demo_r_d2jan NUTS 2 (2013–2023): 3 earlier versions (51 codes), 10 overlapping codes (no UK*)
+    fetchMock.mockResolvedValueOnce(
+      new Response(readFixture('demo-r-d2jan-nuts2-2013-2023.json'), { status: 200 }),
+    );
+    const nuts2 = await service.queryDataset(
+      'demo_r_d2jan',
+      { sex: ['T'], age: ['TOTAL'] },
+      'nuts2',
+      '2013',
+      '2023',
+      undefined,
+      'EN',
+      10,
+      ctx,
+    );
+    expect(nuts2.earlierRegions?.map((g) => g.version)).toEqual([
+      'NUTS 2016',
+      'NUTS 2021',
+      'statistical region 2016',
+    ]);
+    expect(nuts2.earlierRegions?.find((g) => g.version === 'NUTS 2016')?.codes).toEqual(['HR04']);
+    expect(
+      nuts2.earlierRegions?.find((g) => g.version === 'statistical region 2016')?.codes,
+    ).toEqual(['NO01', 'NO03', 'NO04', 'NO05']);
+    const nuts2021 = nuts2.earlierRegions?.find((g) => g.version === 'NUTS 2021')?.codes ?? [];
+    expect(nuts2021).toContain('NL31');
+    expect(nuts2021).toContain('NL33');
+    expect(nuts2021).toContain('PT16');
+    expect(nuts2021).toContain('PT17');
+    expect(nuts2021).toContain('PT18');
+    expect(nuts2021).toContain('UKC1');
+    expect(nuts2021).toHaveLength(46);
+    expect(nuts2.overlappingEarlierRegions).toEqual([
+      'HR04',
+      'NL31',
+      'NL33',
+      'NO01',
+      'NO03',
+      'NO04',
+      'NO05',
+      'PT16',
+      'PT17',
+      'PT18',
+    ]);
+
+    // tour_cap_nuts2 LT 2015-2016: LT00 (NUTS 2013) overlaps unmarked LT01/LT02
+    fetchMock.mockResolvedValueOnce(
+      new Response(readFixture('tour-cap-nuts2-lt-2015-2016.json'), { status: 200 }),
+    );
+    const lt = await service.queryDataset(
+      'tour_cap_nuts2',
+      {},
+      'nuts2',
+      '2015',
+      '2016',
+      undefined,
+      'EN',
+      10,
+      ctx,
+    );
+    expect(lt.earlierRegions).toEqual([{ version: 'NUTS 2013', codes: ['LT00'] }]);
+    expect(lt.overlappingEarlierRegions).toEqual(['LT00']);
+
+    // Country slice and non-geo dataset omit earlierRegions
+    fetchMock.mockResolvedValueOnce(
+      new Response(readFixture('demo-r-d2jan-country-2013-2023.json'), { status: 200 }),
+    );
+    const country = await service.queryDataset(
+      'demo_r_d2jan',
+      { sex: ['T'], age: ['TOTAL'] },
+      'country',
+      '2013',
+      '2023',
+      undefined,
+      'EN',
+      10,
+      ctx,
+    );
+    expect(country.earlierRegions).toBeUndefined();
+    expect(country.overlappingEarlierRegions).toBeUndefined();
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(readFixture('urb-cpop1-de1001v-last1-excerpt.json'), { status: 200 }),
+    );
+    const noGeo = await service.queryDataset(
+      'urb_cpop1',
+      {},
+      undefined,
+      undefined,
+      undefined,
+      1,
+      'EN',
+      10,
+      ctx,
+    );
+    expect(noGeo.earlierRegions).toBeUndefined();
+
+    // Unobserved marked geo code in category metadata is ignored; timeless dataset overlaps in one bucket
+    const unobservedAndTimeless = JSON.stringify({
+      id: ['geo'],
+      size: [3],
+      dimension: {
+        geo: {
+          category: {
+            index: { HR02: 0, HR04: 1, NL31: 2 },
+            label: {
+              HR02: 'Panonska Hrvatska',
+              HR04: 'Kontinentalna Hrvatska (NUTS 2016)',
+              NL31: 'Utrecht (NUTS 2021)',
+            },
+          },
+        },
+      },
+      // NL31 (index 2) has no cell in value or status
+      value: { '0': 100, '1': 200 },
+    });
+    fetchMock.mockResolvedValueOnce(new Response(unobservedAndTimeless, { status: 200 }));
+    const timeless = await service.queryDataset(
+      'timeless_geo',
+      {},
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      'EN',
+      10,
+      ctx,
+    );
+    expect(timeless.earlierRegions).toEqual([{ version: 'NUTS 2016', codes: ['HR04'] }]);
+    expect(timeless.overlappingEarlierRegions).toEqual(['HR04']);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+  });
+
+  it('getEarlierGeoRegionVersions decodes gzip and plain XML, caches 1 h via BoundedCache, isolates aborts, and never caches failures (#134)', async () => {
+    vi.useFakeTimers();
+    const service = svc();
+    const ctx = createMockContext();
+    const sampleXml = readFixture('codelist-geo-earlier-sample.xml');
+    const gzipped = gzipSync(Buffer.from(sampleXml, 'utf8'));
+
+    // 1. deadlineMs <= 0 when cold skips fetch
+    expect(await service.getEarlierGeoRegionVersions(ctx, 0)).toEqual({ checked: false });
+    expect(fetchMock).toHaveBeenCalledTimes(0);
+
+    // 2. Failures (HTTP 500, corrupt gzip, truncated XML) degrade to { checked: false } and are NOT cached
+    fetchMock
+      .mockResolvedValueOnce(new Response('err', { status: 500 }))
+      .mockResolvedValueOnce(
+        new Response(new Uint8Array([0x1f, 0x8b, 0x08, 0x00, 0xff, 0xff]), { status: 200 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          '<s:Codelist><s:Code id="NL31"><c:Name xml:lang="en">Utrecht (NUTS 2021)</c:Name></s:Code>',
+          {
+            status: 200,
+          },
+        ),
+      );
+    expect(await service.getEarlierGeoRegionVersions(ctx)).toEqual({ checked: false });
+    expect(await service.getEarlierGeoRegionVersions(ctx)).toEqual({ checked: false });
+    expect(await service.getEarlierGeoRegionVersions(ctx)).toEqual({ checked: false });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    // 3. Gzip response without Content-Encoding header decompresses and populates 1 h cache
+    fetchMock.mockResolvedValueOnce(new Response(gzipped, { status: 200 }));
+    const loaded = await service.getEarlierGeoRegionVersions(ctx);
+    expect(loaded.checked).toBe(true);
+    if (loaded.checked) {
+      expect(loaded.versions.get('HR04')).toBe('NUTS 2016');
+      expect(loaded.versions.get('FI16')).toBe('NUTS 1995');
+      expect(loaded.versions.get('UKB')).toBe('NUTS 1995');
+      expect(loaded.versions.get('HR01')).toBe('former statistical region');
+      expect(loaded.versions.get('NO01')).toBe('statistical region 2016');
+      expect(loaded.versions.has('DE')).toBe(false);
+    }
+    expect(String(fetchMock.mock.calls[3]?.[0])).toContain(
+      '/sdmx/2.1/codelist/ESTAT/GEO/latest?compressed=true',
+    );
+
+    // 4. Warm hit costs 0 fetches even with deadlineMs = 0
+    const cached = await service.getEarlierGeoRegionVersions(ctx, 0);
+    expect(cached.checked).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+
+    // 5. After 1 h TTL expiry, refreshes (also accepts plain XML) and shares one fetch across concurrent callers
+    vi.advanceTimersByTime(60 * 60 * 1000 + 1);
+    let resolveFetch!: (res: Response) => void;
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+    const abortA = new AbortController();
+    const callerA = service.getEarlierGeoRegionVersions(
+      createMockContext({ signal: abortA.signal }),
+    );
+    const callerB = service.getEarlierGeoRegionVersions(createMockContext());
+    abortA.abort();
+    await expect(callerA).rejects.toMatchObject({ code: JsonRpcErrorCode.RequestCancelled });
+
+    // Caller A's abort did not fail Caller B's shared fetch
+    resolveFetch(new Response(sampleXml, { status: 200 }));
+    const resultB = await callerB;
+    expect(resultB.checked).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+
+    // 6. Pre-aborted caller rejects immediately even when cache is warm
+    const preAborted = new AbortController();
+    preAborted.abort();
+    await expect(
+      service.getEarlierGeoRegionVersions(createMockContext({ signal: preAborted.signal })),
+    ).rejects.toMatchObject({ code: JsonRpcErrorCode.RequestCancelled });
+  });
+
+  it('getEarlierGeoRegionVersions aborts an orphaned stalled fetch on last waiter timeout so the next call recovers immediately (#134)', async () => {
+    vi.useFakeTimers();
+    const service = svc();
+    const sampleXml = readFixture('codelist-geo-earlier-sample.xml');
+
+    // 1. Sole waiter hits a tighter deadline -> BoundedCache aborts the stalled fetch immediately
+    let firstSignal: AbortSignal | undefined;
+    fetchMock.mockImplementationOnce((_url: unknown, init?: RequestInit) => {
+      firstSignal = init?.signal ?? undefined;
+      return new Promise<Response>((_resolve, reject) => {
+        firstSignal?.addEventListener(
+          'abort',
+          () => reject(firstSignal?.reason ?? new DOMException('Aborted', 'AbortError')),
+          { once: true },
+        );
+      });
+    });
+
+    const call1 = service.getEarlierGeoRegionVersions(createMockContext(), 250);
+    await vi.advanceTimersByTimeAsync(250);
+    expect(await call1).toEqual({ checked: false });
+    expect(firstSignal?.aborted).toBe(true);
+
+    // Immediate Call 2 starts a fresh fetch and recovers without waiting out GEO_CODELIST_TIMEOUT_MS
+    fetchMock.mockResolvedValueOnce(new Response(sampleXml, { status: 200 }));
+    const call2 = await service.getEarlierGeoRegionVersions(createMockContext(), 250);
+    expect(call2.checked).toBe(true);
+    if (call2.checked) {
+      expect(call2.versions.get('HR04')).toBe('NUTS 2016');
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // 2. Concurrent Caller A hits tighter deadline while Caller B stays waiting -> fetch stays alive for B
+    vi.advanceTimersByTime(60 * 60 * 1000 + 1);
+    let sharedSignal: AbortSignal | undefined;
+    let resolveShared!: (res: Response) => void;
+    fetchMock.mockImplementationOnce((_url: unknown, init?: RequestInit) => {
+      sharedSignal = init?.signal ?? undefined;
+      return new Promise<Response>((resolve) => {
+        resolveShared = resolve;
+      });
+    });
+
+    const callerA = service.getEarlierGeoRegionVersions(createMockContext(), 250);
+    const callerB = service.getEarlierGeoRegionVersions(createMockContext());
+    await vi.advanceTimersByTimeAsync(250);
+    expect(await callerA).toEqual({ checked: false });
+    expect(sharedSignal?.aborted).toBe(false);
+
+    resolveShared(new Response(sampleXml, { status: 200 }));
+    const resultB = await callerB;
+    expect(resultB.checked).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });

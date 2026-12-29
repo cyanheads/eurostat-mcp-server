@@ -425,6 +425,9 @@ describe('Injection resistance', () => {
         getDimensionOrder: vi.fn().mockResolvedValue(['freq', 'geo']),
         forgetDimensionOrder: vi.fn(),
         getDatasetStatus: vi.fn().mockResolvedValue({ checked: true }),
+        getEarlierGeoRegionVersions: vi
+          .fn()
+          .mockResolvedValue({ checked: true, versions: new Map() }),
       } as never);
       setCanvas(undefined);
     });

@@ -880,6 +880,9 @@ async function* expandRows(
     if (column === -1) return [];
     return [{ column, key, unseen: new Set(values.map((value) => value.toLowerCase())), values }];
   });
+  const geoColumn = header.dimensions.findIndex((dim) => dim.toLowerCase() === 'geo');
+  const geoByColumn: Array<Set<string> | undefined> | undefined =
+    geoColumn !== -1 ? new Array(columns) : undefined;
 
   const emit = function* (line: string): Generator<BulkRow> {
     const trimmed = stripCr(line);
@@ -887,6 +890,7 @@ async function* expandRows(
     const fields = trimmed.split('\t');
     const keyParts = (fields[0] ?? '').split(',');
     const cellCount = Math.min(fields.length - 1, columns);
+    const geoCode = geoColumn !== -1 ? keyParts[geoColumn]?.trim() : undefined;
     /** A bit per frequency index this line carries in a kept cell that is not an unflagged `:`. */
     let carried = 0;
     let hasObservation = false;
@@ -896,6 +900,7 @@ async function* expandRows(
       if (onlyPeriod !== undefined && period !== onlyPeriod) continue;
       const parsed = parseCell(fields[i + 1] ?? '');
       if (!parsed) continue;
+      if (parsed.flag?.includes('d')) stats.hasDefinitionDiffersFlag = true;
       const frequency = columnFrequency[i] ?? -1;
       if (
         parsed.value === null &&
@@ -909,6 +914,14 @@ async function* expandRows(
         if (frequency !== -1) carried |= 1 << frequency;
         observed[i] = 1;
         hasObservation = true;
+        if (geoByColumn && geoCode) {
+          let bucket = geoByColumn[i];
+          if (!bucket) {
+            bucket = new Set<string>();
+            geoByColumn[i] = bucket;
+          }
+          bucket.add(geoCode);
+        }
       }
       const row: BulkRow = {};
       for (let d = 0; d < header.dimensions.length; d++) {
@@ -947,6 +960,21 @@ async function* expandRows(
   /** Read the spans off the finished counters, and the filter values no observation carried. */
   const settle = (): void => {
     stats.periodsSeen = [...new Set(header.periods.filter((_, i) => observed[i] === 1))].sort();
+    if (geoByColumn) {
+      const byPeriod = new Map<string, Set<string>>();
+      for (let i = 0; i < columns; i++) {
+        const seen = geoByColumn[i];
+        if (!seen || seen.size === 0) continue;
+        const period = header.periods[i] ?? '';
+        const existing = byPeriod.get(period);
+        if (!existing) {
+          byPeriod.set(period, seen);
+        } else {
+          for (const code of seen) existing.add(code);
+        }
+      }
+      if (byPeriod.size > 0) stats.observedGeoByPeriod = [...byPeriod.values()];
+    }
 
     // A dropped one-day column belongs to no frequency, so it lies in no span.
     const kept = header.periods.map((period) =>
