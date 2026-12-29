@@ -93,7 +93,7 @@ export const eurostatGetDatasetInfo = tool('eurostat_get_dataset_info', {
     metadataUrl: z
       .string()
       .optional()
-      .describe('ESMS metadata page URL; omitted when Eurostat gives none.'),
+      .describe('ESMS metadata page URL; read with eurostat_get_methodology. Omitted when absent.'),
     doi: z.string().optional().describe('Dataset DOI for citation, when Eurostat publishes one.'),
     notes: z
       .array(
@@ -193,7 +193,11 @@ export const eurostatGetDatasetInfo = tool('eurostat_get_dataset_info', {
       `**Observations:** ${result.obsCount?.toLocaleString('en-US') ?? UNREPORTED}`,
       `**Last updated:** ${result.lastUpdated ?? UNREPORTED}`,
     );
-    if (result.metadataUrl) lines.push(`**Metadata:** ${result.metadataUrl}`);
+    if (result.metadataUrl) {
+      lines.push(
+        `**Metadata:** ${result.metadataUrl} _(read by section with eurostat_get_methodology)_`,
+      );
+    }
     if (result.doi)
       lines.push(`**DOI:** ${markdownLink(result.doi, `https://doi.org/${result.doi}`)}`);
     if (result.notes && result.notes.length > 0) {

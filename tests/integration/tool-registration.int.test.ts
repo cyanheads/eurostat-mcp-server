@@ -34,6 +34,7 @@ const CORE_TOOLS = [
   'eurostat_query_dataset',
   'eurostat_download_dataset',
   'eurostat_list_releases',
+  'eurostat_get_methodology',
 ];
 
 interface RunningServer {
@@ -576,6 +577,15 @@ describe('explicit tool input aliases', () => {
       alias: 'keyword',
       value: 'gross domestic product',
       extra: { limit: 1 },
+      optional: false,
+    },
+    {
+      tool: 'get_methodology',
+      key: 'dataset_code',
+      alias: 'code',
+      value: 'lfst_r_lfu3rt',
+      extra: {},
+      optional: true,
     },
   ] as const;
 
@@ -585,6 +595,11 @@ describe('explicit tool input aliases', () => {
       const reply = [
         [/^\/catalogue\/toc\//, 'toc-2026-10-14-excerpt.tsv', 'text/tab-separated-values'],
         [/^\/sdmx\/2.1\/dataflow\/ESTAT$/, 'comext/comext-dataflows.xml', 'application/xml'],
+        [
+          /^\/sdmx\/2.1\/dataflow\/ESTAT\/lfst_r_lfu3rt$/,
+          'methodology/df-lfst-r-lfu3rt-none.xml',
+          'application/xml',
+        ],
         [
           /^\/sdmx\/2.1\/dataflow\//,
           'dimension-values/nama-10-gdp-dataflow.xml',
@@ -598,6 +613,7 @@ describe('explicit tool input aliases', () => {
         ],
         [/^\/sdmx\/2.1\/data\//, 'nama-10-gdp-de-fr-1975-to-1995.tsv', 'text/tab-separated-values'],
         [/^\/statistics\/1.0\/data\//, 'nama-10-gdp-de-fr-1975-to-1995.json', 'application/json'],
+        [/^\/eurostat\/cache\/metadata\/en\//, 'methodology/reg_lmk_esms.htm.txt', 'text/html'],
       ] as const;
       const match = reply.find(([pattern]) => pattern.test(pathname));
       if (!match) {
@@ -628,12 +644,14 @@ describe('explicit tool input aliases', () => {
             name: string;
             inputSchema: { properties: Record<string, unknown>; required: string[] };
           }>;
-          for (const { tool, key, alias, value, extra } of cases) {
+          for (const entry of cases) {
+            const { tool, key, alias, value, extra } = entry;
+            const optional = 'optional' in entry && entry.optional;
             const name = `eurostat_${tool}`;
-            const inputSchema = advertised.find((entry) => entry.name === name)?.inputSchema;
+            const inputSchema = advertised.find((item) => item.name === name)?.inputSchema;
             expect(inputSchema?.properties).toHaveProperty(key);
             expect(inputSchema?.properties).not.toHaveProperty(alias);
-            expect(inputSchema?.required).toContain(key);
+            if (!optional) expect(inputSchema?.required).toContain(key);
 
             const call = (args: Record<string, unknown>) =>
               rpc(port, 'tools/call', { name, arguments: { ...args, ...extra } });
@@ -692,7 +710,7 @@ const descriptionBytes = (entry: unknown): number =>
 
 /** Ceilings in bytes, canvas on: the whole list, and the two data tools, which carry the most. */
 const DESCRIPTION_BUDGET = {
-  total: 46_500,
+  total: 50_059,
   eurostat_query_dataset: 11_400,
   eurostat_download_dataset: 10_200,
 } as const;

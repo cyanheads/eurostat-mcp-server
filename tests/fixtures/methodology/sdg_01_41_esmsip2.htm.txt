@@ -1,0 +1,2853 @@
+<!DOCTYPE html>
+<html xmlns:common="http://www.SDMX.org/resources/SDMXML/schemas/v2_0/common" xmlns:genericmetadata="http://www.SDMX.org/resources/SDMXML/schemas/v2_0/genericmetadata" lang="en"> 
+ <head> 
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8"> 
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8"> 
+  <title>In work at-risk-of-poverty rate (sdg_01_41)</title> 
+  <script type="text/javascript" src="/eurostat/ruxitagentjs_ICANVfgqrux_10343260715123811.js" data-dtconfig="rid=RID_1406600982|rpid=466161726|domain=europa.eu|reportUrl=/eurostat/rb_39a3e95b-5423-482c-879b-99ef235dffeb|app=e63eebabdf39f376|agentId=53a032427b99812f|ssc=1|srtbv=4|cssm=l|owasp=1|featureHash=ICANVfgqrux|rdnt=1|uxrgce=1|cuc=m097nmfl|mel=100000|dpvc=1|lastModification=1798527080091|tp=500,50,0|srbbv=3|agentUri=/eurostat/ruxitagentjs_ICANVfgqrux_10343260715123811.js"></script><style type="text/css">
+                
+
+                
+
+                html {
+                    font-family: Arial, sans-serif; /* 1 */
+                    -ms-text-size-adjust: 100%; /* 2 */
+                    -webkit-text-size-adjust: 100%; /* 2 */
+                }
+
+                
+
+                body {
+                    margin: 0;
+                }
+
+                
+
+                article,
+                aside,
+                details,
+                figcaption,
+                figure,
+                footer,
+                header,
+                hgroup,
+                main,
+                menu,
+                nav,
+                section,
+                summary {
+                    display: block;
+                }
+
+                
+
+                audio,
+                canvas,
+                progress,
+                video {
+                    display: inline-block; /* 1 */
+                    vertical-align: baseline; /* 2 */
+                }
+
+                
+
+                audio:not([controls]) {
+                    display: none;
+                    height: 0;
+                }
+
+                
+
+                [hidden],
+                template {
+                    display: none;
+                }
+
+                
+
+                a {
+                    background-color: transparent;
+                }
+
+                
+
+                a:active,
+                a:hover {
+                    outline: 0;
+                }
+
+                
+
+                abbr[title] {
+                    border-bottom: 1px dotted;
+                }
+
+                
+
+                b,
+                strong {
+                    font-weight: bold;
+                }
+
+                
+
+                dfn {
+                    font-style: italic;
+                }
+
+                
+
+                h1 {
+                    font-size: 2em;
+                    margin: 0.67em 0;
+                }
+
+                
+
+                mark {
+                    background: #ff0;
+                    color: #000;
+                }
+
+                
+
+                small {
+                    font-size: 80%;
+                }
+
+                
+
+                sub,
+                sup {
+                    font-size: 75%;
+                    line-height: 0;
+                    position: relative;
+                    vertical-align: baseline;
+                }
+
+                sup {
+                    top: -0.5em;
+                }
+
+                sub {
+                    bottom: -0.25em;
+                }
+
+                
+
+                img {
+                    border: 0;
+                }
+
+                
+
+                svg:not(:root) {
+                    overflow: hidden;
+                }
+
+                
+
+                figure {
+                    margin: 1em 40px;
+                }
+
+                
+
+                hr {
+                    -moz-box-sizing: content-box;
+                    box-sizing: content-box;
+                    height: 0;
+                }
+
+                /**
+                * Contain overflow in all browsers.
+                */
+
+                pre {
+                    overflow: auto;
+                }
+
+                
+
+                code,
+                kbd,
+                pre,
+                samp {
+                    font-family: monospace, monospace;
+                    font-size: 1em;
+                }
+
+                
+
+                button,
+                input,
+                optgroup,
+                select,
+                textarea {
+                    color: inherit; /* 1 */
+                    font: inherit; /* 2 */
+                    margin: 0; /* 3 */
+                }
+
+                
+
+                button {
+                    overflow: visible;
+                }
+
+                
+
+                button,
+                select {
+                    text-transform: none;
+                }
+
+                
+
+                button,
+                html input[type="button"], /* 1 */
+                input[type="reset"],
+                input[type="submit"] {
+                    -webkit-appearance: button; /* 2 */
+                    cursor: pointer; /* 3 */
+                }
+
+                
+
+                button[disabled],
+                html input[disabled] {
+                    cursor: default;
+                }
+
+                
+
+                button::-moz-focus-inner,
+                input::-moz-focus-inner {
+                    border: 0;
+                    padding: 0;
+                }
+
+                
+
+                input {
+                    line-height: normal;
+                }
+
+                
+
+                input[type="checkbox"],
+                input[type="radio"] {
+                    box-sizing: border-box; /* 1 */
+                    padding: 0; /* 2 */
+                }
+
+                
+
+                input[type="number"]::-webkit-inner-spin-button,
+                input[type="number"]::-webkit-outer-spin-button {
+                    height: auto;
+                }
+
+                
+
+                input[type="search"] {
+                    -webkit-appearance: textfield; /* 1 */
+                    -moz-box-sizing: content-box;
+                    -webkit-box-sizing: content-box; /* 2 */
+                    box-sizing: content-box;
+                }
+
+                
+
+                input[type="search"]::-webkit-search-cancel-button,
+                input[type="search"]::-webkit-search-decoration {
+                    -webkit-appearance: none;
+                }
+
+                
+
+                fieldset {
+                    border: 1px solid #c0c0c0;
+                    margin: 0 2px;
+                    padding: 0.35em 0.625em 0.75em;
+                }
+
+                
+
+                legend {
+                    border: 0; /* 1 */
+                    padding: 0; /* 2 */
+                }
+
+                
+
+                textarea {
+                    overflow: auto;
+                }
+
+                
+
+                optgroup {
+                    font-weight: bold;
+                }
+
+                /* Tables
+                ========================================================================== */
+
+                
+
+                table {
+                    border-collapse: collapse;
+                    border-spacing: 0;
+                }
+
+                
+            </style> 
+  <style type="text/css">
+                
+
+
+                
+
+
+                
+                .container {
+                    position: relative;
+                    width: 100%;
+                    margin: 0 auto;
+                    padding: 0 20px;
+                    box-sizing: border-box;
+                    overflow: unset; 
+                }
+                .column, .columns {
+                    width: 100%;
+                    float: left;
+                    box-sizing: border-box;
+                }
+
+                
+                @media (min-width: 400px) {
+                    .container {
+                        width: 85%;
+                        padding: 0; }
+                }
+
+                
+                @media (min-width: 950px) {
+                    .container {
+                        width: 80%; }
+
+                    .one.column,
+                    .one.columns                    { width: 4.66666666667%; }
+                    .two.columns                    { width: 13.3333333333%; }
+                    .three.columns                  { width: 22%;            }
+                    .four.columns                   { width: 30.6666666667%; }
+                    .five.columns                   { width: 39.3333333333%; }
+                    .six.columns                    { width: 48%;            }
+                    .seven.columns                  { width: 56.6666666667%; }
+                    .eight.columns                  { width: 65.3333333333%; }
+                    .nine.columns                   { width: 74.0%;          }
+                    .ten.columns                    { width: 82.6666666667%; }
+                    .eleven.columns                 { width: 91.3333333333%; }
+                    .twelve.columns                 { width: 100%; margin-left: 0; }
+
+                    .one-third.column               { width: 30.6666666667%; }
+                    .two-thirds.column              { width: 65.3333333333%; }
+
+                    .one-half.column                { width: 48%; }
+
+                
+                    .offset-by-one.column,
+                    .offset-by-one.columns          { margin-left: 8.66666666667%; }
+                    .offset-by-two.column,
+                    .offset-by-two.columns          { margin-left: 17.3333333333%; }
+                    .offset-by-three.column,
+                    .offset-by-three.columns        { margin-left: 26%;            }
+                    .offset-by-four.column,
+                    .offset-by-four.columns         { margin-left: 34.6666666667%; }
+                    .offset-by-five.column,
+                    .offset-by-five.columns         { margin-left: 43.3333333333%; }
+                    .offset-by-six.column,
+                    .offset-by-six.columns          { margin-left: 52%;            }
+                    .offset-by-seven.column,
+                    .offset-by-seven.columns        { margin-left: 60.6666666667%; }
+                    .offset-by-eight.column,
+                    .offset-by-eight.columns        { margin-left: 69.3333333333%; }
+                    .offset-by-nine.column,
+                    .offset-by-nine.columns         { margin-left: 78.0%;          }
+                    .offset-by-ten.column,
+                    .offset-by-ten.columns          { margin-left: 86.6666666667%; }
+                    .offset-by-eleven.column,
+                    .offset-by-eleven.columns       { margin-left: 95.3333333333%; }
+
+                    .offset-by-one-third.column,
+                    .offset-by-one-third.columns    { margin-left: 34.6666666667%; }
+                    .offset-by-two-thirds.column,
+                    .offset-by-two-thirds.columns   { margin-left: 69.3333333333%; }
+
+                    .offset-by-one-half.column,
+                    .offset-by-one-half.columns     { margin-left: 52%; }
+
+                }
+
+                @media (max-width: 900px) {
+                    .container { width: 80%; }
+
+                    .one.column,
+                    .one.columns                    { width: 4.66666666667%; }
+                    .two.columns                    { width: 13.3333333333%; max-height: inherit}
+                    .three.columns                  { width: 22%;  max-height: inherit          }
+                    .four.columns                   { width: 30.6666666667%; }
+                    .five.columns                   { width: 39.3333333333%; }
+                    .six.columns                    { width: 48%;            }
+                    .seven.columns                  { width: 56.6666666667%; max-height: inherit}
+                    .eight.columns                  { width: 65.3333333333%; }
+                    .nine.columns                   { width: 74.0%;          }
+                    .ten.columns                    { width: 82.6666666667%; }
+                    .eleven.columns                 { width: 91.3333333333%; }
+                    .twelve.columns                 { width: 100%; margin-left: 0; margin-top: 15px;}
+
+                    .one-third.column               { width: 30.6666666667%; }
+                    .two-thirds.column              { width: 65.3333333333%; }
+
+                    .one-half.column                { width: 48%; }
+
+
+                    .offset-by-one.column,
+                    .offset-by-one.columns          { margin-left: 8.66666666667%; }
+                    .offset-by-two.column,
+                    .offset-by-two.columns          { margin-left: 17.3333333333%; }
+                    .offset-by-three.column,
+                    .offset-by-three.columns        { margin-left: 26%;            }
+                    .offset-by-four.column,
+                    .offset-by-four.columns         { margin-left: 34.6666666667%; }
+                    .offset-by-five.column,
+                    .offset-by-five.columns         { margin-left: 43.3333333333%; }
+                    .offset-by-six.column,
+                    .offset-by-six.columns          { margin-left: 52%;            }
+                    .offset-by-seven.column,
+                    .offset-by-seven.columns        { margin-left: 60.6666666667%; }
+                    .offset-by-eight.column,
+                    .offset-by-eight.columns        { margin-left: 69.3333333333%; }
+                    .offset-by-nine.column,
+                    .offset-by-nine.columns         { margin-left: 78.0%;          }
+                    .offset-by-ten.column,
+                    .offset-by-ten.columns          { margin-left: 86.6666666667%; }
+                    .offset-by-eleven.column,
+                    .offset-by-eleven.columns       { margin-left: 95.3333333333%; }
+
+                    .offset-by-one-third.column,
+                    .offset-by-one-third.columns    { margin-left: 34.6666666667%; }
+                    .offset-by-two-thirds.column,
+                    .offset-by-two-thirds.columns   { margin-left: 69.3333333333%; }
+
+                    .offset-by-one-half.column,
+                    .offset-by-one-half.columns     { margin-left: 52%; }
+
+                }
+
+
+                
+                html {
+                    font-size: 62.5%; }
+                body {
+                    font-size: 1.5em; /* currently ems cause chrome bug misinterpreting rems on body element */
+                    line-height: 1.6;
+                    font-weight: 400;
+                    font-family: Arial, sans-serif;
+                    color: #222; }
+
+
+                
+                h1, h2, h3, h4, h5, h6 {
+                    margin-top: 0;
+                    margin-bottom: 2rem;
+                    font-weight: 300; }
+                h1 { font-size: 4.0rem; line-height: 1.2;  letter-spacing: -.1rem;}
+                h2 { font-size: 3.6rem; line-height: 1.25; letter-spacing: -.1rem; }
+                h3 { font-size: 3.0rem; line-height: 1.3;  letter-spacing: -.1rem; }
+                h4 { font-size: 2.4rem; line-height: 1.35; letter-spacing: -.08rem; }
+                h5 { font-size: 1.8rem; line-height: 1.5;  letter-spacing: -.05rem; }
+                h6 { font-size: 16px; line-height: 24px;  font-weight:700 }
+
+                /* Larger than phablet */
+                @media (min-width: 550px) {
+                    h1 { font-size: 4.2rem; }
+                    h2 { font-size: 3.4rem; }
+                    h3 { font-size: 2.8rem; }
+                    h4 { font-size: 2.2rem; }
+                    h5 { font-size: 2rem; }
+                    h6 { font-size: 16px; line-height: 24px;  font-weight:700 }
+                }
+
+                p {
+                    margin-top: 0;
+                }
+
+
+                
+                a {
+                    color: #0E47CB;
+                    text-decoration: underline;
+                }
+                a:hover {
+                    color: #072A7B;
+                }
+
+
+                
+                .button,
+                button,
+                input[type="submit"],
+                input[type="reset"],
+                input[type="button"] {
+                    display: inline-block;
+                    height: 38px;
+                    padding: 0 30px;
+                    color: #555;
+                    text-align: center;
+                    font-size: 11px;
+                    font-weight: 600;
+                    line-height: 38px;
+                    text-transform: none;
+                    text-decoration: none;
+                    white-space: nowrap;
+                    background-color: transparent;
+                    border-radius: 4px;
+                    border: 1px solid #bbb;
+                    cursor: pointer;
+                    box-sizing: border-box; }
+                .button:hover,
+                button:hover,
+                input[type="submit"]:hover,
+                input[type="reset"]:hover,
+                input[type="button"]:hover,
+                .button:focus,
+                button:focus,
+                input[type="submit"]:focus,
+                input[type="reset"]:focus,
+                input[type="button"]:focus {
+                    color: #333;
+                    border-color: #888;
+                    outline: 0; }
+                .button.button-primary,
+                button.button-primary,
+                input[type="submit"].button-primary,
+                input[type="reset"].button-primary,
+                input[type="button"].button-primary {
+                    color: #FFF;
+                    background-color: #33C3F0;
+                    border-color: #33C3F0; }
+                .button.button-primary:hover,
+                button.button-primary:hover,
+                input[type="submit"].button-primary:hover,
+                input[type="reset"].button-primary:hover,
+                input[type="button"].button-primary:hover,
+                .button.button-primary:focus,
+                button.button-primary:focus,
+                input[type="submit"].button-primary:focus,
+                input[type="reset"].button-primary:focus,
+                input[type="button"].button-primary:focus {
+                    color: #FFF;
+                    background-color: #1EAEDB;
+                    border-color: #1EAEDB; }
+
+
+                
+                input[type="email"],
+                input[type="number"],
+                input[type="search"],
+                input[type="text"],
+                input[type="tel"],
+                input[type="url"],
+                input[type="password"],
+                textarea,
+                select {
+                    height: 38px;
+                    padding: 6px 10px; /* The 6px vertically centers text on FF, ignored by Webkit */
+                    background-color: #fff;
+                    border: 1px solid #D1D1D1;
+                    border-radius: 4px;
+                    box-shadow: none;
+                    box-sizing: border-box; }
+                
+                input[type="email"],
+                input[type="number"],
+                input[type="search"],
+                input[type="text"],
+                input[type="tel"],
+                input[type="url"],
+                input[type="password"],
+                textarea {
+                    -webkit-appearance: none;
+                    -moz-appearance: none;
+                    appearance: none; }
+                textarea {
+                    min-height: 65px;
+                    padding-top: 6px;
+                    padding-bottom: 6px; }
+                input[type="email"]:focus,
+                input[type="number"]:focus,
+                input[type="search"]:focus,
+                input[type="text"]:focus,
+                input[type="tel"]:focus,
+                input[type="url"]:focus,
+                input[type="password"]:focus,
+                textarea:focus,
+                select:focus {
+                    border: 1px solid #33C3F0;
+                    outline: 0; }
+                label,
+                legend {
+                    display: block;
+                    margin-bottom: .5rem;
+                    font-weight: 600; }
+                fieldset {
+                    padding: 0;
+                    border-width: 0; }
+                input[type="checkbox"],
+                input[type="radio"] {
+                    display: inline; }
+                label > .label-body {
+                    display: inline-block;
+                    margin-left: .5rem;
+                    font-weight: normal; }
+
+
+                
+                ul {
+                    list-style: disc inside;
+                    ul { list-style: circle inside; }
+                    ul ul { list-style: square inside; }}
+                ol {
+                    list-style: decimal inside; }
+                ol, ul {
+                    padding-left: 0;
+                    margin: 5px 0 5px 51px;
+                    text-indent: -21px; }
+                li {
+                    margin-bottom: 1rem; }
+
+
+                
+                code {
+                    padding: .2rem .5rem;
+                    margin: 0 .2rem;
+                    font-size: 90%;
+                    white-space: nowrap;
+                    background: #F1F1F1;
+                    border: 1px solid #E1E1E1;
+                    border-radius: 4px; }
+                pre > code {
+                    display: block;
+                    padding: 1rem 1.5rem;
+                    white-space: pre; }
+
+
+                
+
+
+                
+                button,
+                .button {
+                    margin-bottom: 1rem; }
+                input,
+                textarea,
+                select,
+                fieldset {
+                    margin-bottom: 1.5rem; }
+                pre,
+                blockquote,
+                dl,
+                figure,
+                table,
+                p,
+                form {
+                    margin-bottom: 2.5rem; }
+
+
+                
+                .u-full-width {
+                    width: 100%;
+                    box-sizing: border-box; }
+                .u-max-full-width {
+                    max-width: 100%;
+                    box-sizing: border-box; }
+                .u-pull-right {
+                    float: right; }
+                .u-pull-left {
+                    float: left; }
+
+
+                
+                hr {
+                    margin-top: 3rem;
+                    margin-bottom: 3.5rem;
+                    border-width: 0;
+                    border-top: 1px solid #E1E1E1; }
+
+
+                
+                .container:after,
+                .row:after,
+                .u-cf {
+                    content: "";
+                    display: table;
+                    clear: both; }
+
+
+                
+
+
+                
+                @media (min-width: 400px) {}
+
+                
+                @media (min-width: 550px) {}
+
+                
+                @media (min-width: 750px) {}
+
+                
+                @media (min-width: 1000px) {}
+
+                
+                @media (min-width: 1200px) {}
+
+                
+                @media print {
+                    body {
+                        -webkit-print-color-adjust: exact;
+                        print-color-adjust: exact;
+                        zoom: 60%;
+                        background-color: white;
+                    }
+
+                    svg {
+                        -webkit-print-color-adjust: exact;
+                        print-color-adjust: exact;
+                    }
+
+                    img {
+                        max-width: 100%;
+                        height: auto;
+                    }
+
+                    b {
+                        font-size: 25px !important;
+                    }
+
+                    .no-print {
+                        display:none !important;
+                    }
+
+                    .selectedAccordion {
+                        print-color-adjust: economy;
+                    }
+                    .selected {
+                        print-color-adjust: economy;
+                    }
+                    .ui-icon-locked {
+                        print-color-adjust: exact;
+                    }
+
+                    h1 {
+                        margin-top: 10px;
+                    }
+
+                    .stickyHeader {
+                        margin-top: 100px;
+                    }
+                }
+            </style> 
+  <style type="text/css">
+                .menu, .twelve.columns, .nationalMetadataList {
+                    border-style: solid;
+                    border-color: #b9b9b9;
+                    border-radius: 5px;
+                    border-width: thin;
+                }
+
+                .mainTitle {
+                    font-size: 35px;
+                    font-weight: 600;
+                }
+
+                @media screen and (max-width: 850px) {
+                    .mainTitle {
+                        font-size: 16px;
+                        font-weight: 600;
+                    }
+
+                    .seven.columns > p {
+                        font-size: 16px;
+                    }
+                }
+
+                @media screen and (min-width: 851px) {
+                    .mainTitle {
+                        font-size: 35px;
+                        font-weight: 600;
+                    }
+
+                    .seven.columns > p {
+                        font-size: 30px;
+                    }
+                }
+
+                #content {
+                    width: 78%;
+                    margin-bottom: 2%;
+                    padding: 0 0 0 2%;
+                }
+
+                .ui-widget-content {
+                    background: white;
+                    a { color: #0E47CB; }
+                    a:hover { color: #072A7B; }
+                }
+
+                .contentHeader {
+                    font-size: 2.3rem;
+                    margin-bottom: 0;
+
+                    display: block;
+                    min-height: 100%;
+                    align-content: center;
+                }
+
+                .menuItem {
+                    letter-spacing: normal;
+                    margin-bottom: 0px;
+                    text-decoration: none;
+                    display: block;
+                    padding: 2px 5px;
+                    font-size: 16px;
+                    color: #0e47cb;
+                    min-height: 42px;
+                    align-content: center;
+                    border-bottom: 2px solid rgb(198 216 239 / 25%);
+                }
+
+                .menuItem > a:focus {
+                    border: 2px solid #143FD9 !important;
+                }
+
+                .menuItem:hover{
+                    background-color: rgb(198 216 239 / 25%);
+                    color: #0e47cb;
+                    cursor: pointer;
+                }
+
+                .menuBar {
+                    border-width: 3px;
+                    border-color: rgb(198 216 239 / 25%);
+                    border-radius: 5px;
+                }
+
+                @media only screen  {
+                    .menuBarContent {
+                        scroll-behavior: smooth;
+                        overflow-y: auto;
+                    }
+                }
+
+                .dynamicTop {
+                    position: sticky;
+                    margin-bottom: 2%;
+                    top: 120px;
+                    width: 23%;
+                }
+
+                @media only screen {
+                    .selected {
+                        color: #0e47cb !important;
+                        background-color: rgb(198 216 239 / 25%) !important;
+                    }
+
+                    .selectedAccordion {
+                        background-color: rgb(198 216 239 / 25%) !important;
+                    }
+                }
+
+                h2 > a {
+                    min-height: inherit;
+                    width: inherit;
+                    display: block;
+                    align-content: center;
+                }
+
+                h2 > a:hover {
+                    color: #0b5fff;
+                }
+
+                a {
+                    display: inline;
+                }
+                .bookm-concept {
+                    scroll-margin-top: 120px;
+                }
+
+                p {
+                    margin: 5px 0 5px 0;
+                    font-size: 16px;
+                }
+
+                h6 {
+                    margin: 1rem 0 1rem 0;
+                    clear: both; 
+                }
+
+                .annexesHead {
+                    margin: 1rem 0 5px 0;
+                }
+
+                hr {
+                    height: 2px;
+                    border-width: 0;
+                    color: gray;
+                    background-color: gray;
+                    opacity: 0.5;
+                    margin: 1.5rem 0 1.5rem 0;
+                }
+
+                .accordion {
+                    padding: 18px;
+                    width: 100%;
+                    border: none;
+                    text-align: left;
+                    outline: none;
+                    font-size: 23px !important;
+                    transition: 0.4s;
+                    font-weight:500;
+                    margin-bottom: unset;
+                    align-content: center;
+                    min-height: 80px;
+                }
+
+                .accordion:hover {
+                    background-color: rgb(198 216 239 / 25%);
+                }
+
+                .nonActiveAccorrdionArrow {
+                    display: none;
+                }
+
+                .accordion:after {
+                    float: right;
+                    margin-left: 5px;
+                }
+
+                .accordion:focus-visible {
+                    border: 2px solid black !important;
+                    outline-offset: 2px;
+                }
+
+                .nationalMetadataBtn {
+                    border: 2px solid #143FD9 !important;
+                    height: min-content;
+                }
+                #nationalMetadataBtn, #toggleQuality {
+                    color: #143FD9;
+                    font-size: 16px;
+                    font-weight: 500;
+                }
+                #nationalMetadataBtn:hover, #toggleQuality:hover {
+                    color: #436DD9;
+                }
+                .nationalMetadataBtn:focus-visible {
+                    border: 2px solid black !important;
+                }
+
+                .toggleAllAccs {
+                    color: #143FD9;
+                    border: 2px solid #FFFFFF !important;
+                    font-size: 16px !important;
+                    font-weight: 400;
+                    height: min-content;
+                }
+
+                .toggleAllAccs:hover {
+                    border: 2px solid #143FD9 !important;
+                }
+
+                .toggleAllAccs:focus {
+                    border: 2px solid #143FD9 !important;
+                }
+
+                .doNotShowMsg {
+                    display: none;
+                }
+
+                .toEuropeanFileBtn {
+                    color: #143FD9;
+                    background-color: #143FD9 !important;
+                    border: 2px solid #143FD9 !important;
+                    font-size:16px !important;
+                    font-weight: 400;
+                    height: min-content;
+                }
+
+                .toEuropeanFileBtn:focus-visible {
+                    border: 2px solid black !important;
+                }
+
+                .stickyHeader {
+                    position:sticky;
+                    top:0;
+                    background-color:white;
+                    z-index:1;
+                }
+
+                @media screen and (max-width: 850px) {
+                    .stickyHeader {
+                        display: block;
+                        /* flex-direction: row; */
+                    }
+
+                    .stickyHeader > .three.columns {
+                        /* width: 15%; */
+                    }
+
+                    .stickyHeader > .three.columns > a > img {
+                        width: 100%;
+                    }
+
+                    .stickyHeader > .seven.columns {
+                        max-width: 70%;
+                        align-self: center;
+                    }
+
+                    .stickyHeader > .two.columns {
+                        /* max-width: 15%; */
+                    }
+
+                    .stickyHeader > .two.columns > img {
+                        width: 100%;
+                    }
+                }
+
+                @media screen and (min-width: 851px) {
+                    .stickyHeader > .three.columns > a > img {
+                        width: 58%;
+                        padding:10px 0;
+                        margin-top: 38px;
+                    }
+
+                    .stickyHeader > .two.columns > img {
+                        float: right;
+                        width: 154px;
+                    }
+                }
+
+                .fixedGoTop {
+                    display: inline-grid;
+                    position: sticky;
+                    width: 87px;
+                    height: 68px;
+                    left: 97%;
+                    color: #0e47cb;
+                    justify-items: center;
+                }
+
+                @media screen and (max-height: 465px) {
+                    .goToTop {
+                        display: inline-grid;
+                        position: sticky;
+                        width: 87px;
+                        height: 68px;
+                        top: 81%;
+                        left: 97%;
+                        color: #0e47cb;
+                        justify-items: center;
+                    }
+                }
+
+                @media screen and (min-height: 466px) and (max-height: 880px) {
+                    .goToTop {
+                        display: inline-grid;
+                        position: sticky;
+                        width: 87px;
+                        height: 68px;
+                        top: 89%;
+                        left: 97%;
+                        color: #0e47cb;
+                        justify-items: center;
+                    }
+                }
+
+                @media screen and (min-height: 900px) {
+                    .goToTop {
+                        display: inline-grid;
+                        position: sticky;
+                        width: 87px;
+                        height: 68px;
+                        top: 91%;
+                        left: 97%;
+                        color: #0e47cb;
+                        justify-items: center;
+                    }
+                }
+
+                .goToTopIcon {
+                    background-color: #143FD9 !important;
+                    color: white !important;
+                    width: 40px;
+                    height: 40px;
+                    align-content: center;
+                    position: absolute;
+                    text-align: center;
+                    border-radius: 50%;
+                    align-items: center;
+                }
+
+                .goToTopText {
+                    font-size: 16px;
+                
+                    align-self: center;
+                    position: absolute;
+                    align-content: center;
+                    text-align: center;
+                    align-items: center;
+                    align-self: end;
+                    color: black;
+                }
+
+                .navHeader {
+                    background-color:#0e47cb;
+                    color:white;
+                    border-top-right-radius: 5px;
+                    border-top-left-radius: 5px;
+                    margin: -2px -2px 0 -2px;
+                }
+
+                .widgetLabelShort {
+                    margin-right: 10px;
+                    margin: auto;
+                }
+
+                
+
+                .widgetLabelFull {
+                    margin-left: 10px;
+                    margin: auto;
+                }
+
+                
+
+                .panel {
+                    padding: 0 18px;
+                    background-color: white;
+                    max-height: 0;
+                    overflow: hidden;
+                    transition: max-height 0.2s ease-out;
+                    font-size: 16px;
+                    border-bottom-style: solid;
+                    border-width: 3px;
+                    border-color: rgb(198 216 239 / 25%);
+                }
+
+                .panel > h3 {
+                    font-size: 1.6rem;
+                    font-weight: 600;
+                    letter-spacing: normal;
+                    margin-top: 10px;
+                    margin-bottom: 10px;
+                    clear: both;
+                }
+
+                .metadataOptionsToggle {
+                    text-align: center;
+                    font-size:22px;
+                    height: 100%;
+                    display: flex;
+                    align-items: center;
+                }
+
+                .switch {
+                    position: relative;
+                    display: inline-block;
+                    width: 60px;
+                    height: 34px;
+                    margin-top: 0.5rem;
+                    border-radius: 34px;
+                    align-content: end;
+                }
+
+                .switch:focus {
+                    border: 2px solid #143FD9 !important;
+                }
+
+                .switch input {
+                    opacity: 0;
+                    width: 0;
+                    height: 0;
+                }
+
+                .slider {
+                    position: absolute;
+                    cursor: pointer;
+                    top: 0;
+                    left: 0;
+                    right: 0;
+                    bottom: 0;
+                    background-color: #dee3e6;
+                    -webkit-transition: .4s;
+                    transition: .4s;
+                    border-color: #143FD9;
+                }
+
+                .slider:before {
+                    position: absolute;
+                    content: "";
+                    height: 26px;
+                    width: 26px;
+                    left: 4px;
+                    bottom: 4px;
+                    background-color: #143FD9;
+                    -webkit-transition: .4s;
+                    transition: .4s;
+                }
+
+                input:checked + .slider {
+                    background-color: #143FD9;
+                }
+
+                input:focus + .slider {
+                    box-shadow: 0 0 1px #143FD9;
+                    color: red;
+                }
+
+                input:checked + .slider:before {
+                    -webkit-transform: translateX(26px);
+                    -ms-transform: translateX(26px);
+                    transform: translateX(26px);
+                    align-content: center;
+                    background-color: white;
+                    left: 2px
+                }
+
+                input .slider:after {
+                    border-radius: 50%;
+                }
+
+                /* Rounded sliders */
+                .slider.round {
+                    border-radius: 34px;
+                    border-style: solid;
+                    border-width: 2px;
+                }
+
+                .slider.round:before {
+                    border-radius: 50%;
+                    top: 2px;
+                }
+
+                .checkShortMetadata {
+                    position: absolute;
+                    height: 26px;
+                    width: 26px;
+                    top: 2px;
+                    left: 4px;
+                    bottom: 0;
+                    fill: #143FD9;
+                }
+
+                .shortMetadata {
+                    fill: white;
+                }
+
+                .checkFullMetadata {
+                    position: absolute;
+                    height: 26px;
+                    width: 26px;
+                    top: 2px;
+                    left: 29px;
+                    right: 0;
+                    bottom: 0;
+                    fill: #dee3e6;
+                }
+
+                .fullMetadata {
+                    fill: #143FD9;
+                }
+
+                .countryElmnt {
+                    font-size: 16px;
+                    font-weight: 500;
+                    margin: 7px 0;
+                    color: #0e47cb !important;
+                }
+                .countryElmnt:hover {
+                    text-decoration: underline;
+                }
+
+                div#html-preview ul {
+                    display: grid;
+                }
+
+                div#html-preview ol {
+                    display: grid;
+                }
+
+                div#html-preview ul a, div#html-preview ol a {
+                    display: inline;
+                    background: none;
+                    color: #0E47CB;
+                    text-decoration: underline;
+                }
+                div#html-preview ul a:hover, div#html-preview ol a:hover {
+                    color: #072A7B;
+                }
+
+                .nationalMetadataList {
+                    a {
+                        font-size: 16px;
+                        color: #1846D0;
+                        text-decoration: none;
+                    }
+                    a:hover {
+                        color: #072A7B;
+                        text-decoration: underline;
+                    }
+                    p {
+                        margin: 0 0 0;
+                        height: 35px;
+                        line-height: 1;
+                    }
+                }
+                .countryGroupHeader {
+                    font-weight: 600;
+                    font-size: large;
+                    color: #4f535f;
+                }
+
+                .hide {
+                    display: none;
+                }
+
+                .fullscreen-container {
+                    position: fixed;
+                    top: 0;
+                    bottom: 0;
+                    left: 0;
+                    right: 0;
+                    background: rgba(90, 90, 90, 0.5);
+                    z-index: 9999;
+                }
+
+                .informationMsg {
+                    position: fixed;
+                    top: 30%;
+                    left: 35%;
+                    border-style: solid;
+                    border-color: lightgray;
+                    background-color: white;
+                    padding: 25px;
+                    width: 500px;
+                }
+
+                .qualTable {
+                    font-size: 16px;
+                    margin-bottom: 5px;
+                    p {
+                        margin: 0;
+                        line-height: unset;
+                    }
+                }
+                .qualCol1,.qualCol2, .qualTable th {
+                    min-width: 300px;
+                    padding: 3.5px 12px;
+                    font-weight: normal;
+                    text-align: left;
+                }
+                .qualTable,.qualLine, .qualCol1,.qualCol2 {
+                    border: solid 2px #CFDAF5;
+                }
+                .qualTable th {
+                    background-color: #E7EDFA;
+                    border: solid 2px #E7EDFA;
+                    font-weight: bold;
+                }
+
+                .image-container {
+                    position: relative;
+                    display: inline-block;
+                    max-width: 100%
+                }
+
+                .image-container img {
+                    width: auto;
+                    height: auto;
+                    cursor:pointer;
+                }
+
+                .overlay {
+                    position: absolute;
+                    bottom: 0;
+                    width: 100%;
+                    max-height: 24px;
+                    text-align: center;
+                    background-color: rgba(0, 0, 0, 0.5);
+                    color: white;
+                    font-size: 1.1em;
+                    font-family: Arial, sans-serif;
+                    font-style: normal;
+                    padding: 2px 0;
+                    opacity: 0;
+                    transition: opacity 0.1s;
+                }
+
+                .overlay img {
+                    margin:  0 8px -2px 0;
+                    width: 15px;
+                    height: 15px;
+                    filter: invert(100%) brightness(100%) contrast(100%);
+                }
+
+                .image-container:hover .overlay {
+                    opacity: 1;
+                    cursor: pointer;
+                }
+
+                .top-overlay {
+                    width: 100%;
+                    text-align: right;
+                    background-color: white;
+                    color: white;
+                    font-size: 1.5em;
+                    font-family: Arial, sans-serif;
+                    display: flex;
+                    justify-content: flex-end;
+                    align-items: center;
+                    cursor: pointer;
+                }
+
+                .blue-square {
+                    display: flex;
+                    justify-content: center;
+                    align-items: center;
+                    width: 40px;
+                    height: 40px;
+                    background-color: white;
+                    border: 2px solid #4169E1;
+                    border-radius: 4px;
+                    margin-bottom: 8px;
+                }
+
+                .blue-square img {
+                    width: 15px;
+                    height: 15px;
+                    filter: invert(20%) sepia(75%) saturate(4300%) hue-rotate(220deg) brightness(90%) contrast(100%);
+                }
+
+                .blue-square:hover {
+                    background-color: #4169E1;
+                }
+
+                .blue-square:hover img {
+                    filter: invert(100%) brightness(100%) contrast(100%);
+                }
+
+                .modal {
+                    display: none;
+                    position: fixed;
+                    z-index: 100;
+                    left: 0;
+                    top: 0;
+                    width: 100%;
+                    height: 100%;
+                    overflow: auto;
+                    background-color: white;
+                    align-content: center;
+                }
+
+                .modal-content {
+                    margin: auto;
+                    display: block;
+                    max-width: 80vw;
+                    max-height: 80vh;
+                    width: auto;
+                    height: auto;
+                }
+
+                .close {
+                    position: absolute;
+                    top: 15px;
+                    right: 35px;
+                    color: #ffffff;
+                    font-size: 40px;
+                    font-weight: bold;
+                    line-height: 0;
+                }
+
+                .close img {
+                    width: 30px;
+                    padding: 10px;
+                    filter: brightness(100%) contrast(100%);
+                }
+
+                .close:hover {
+                    border: 2px solid #252B37;
+                    background: #E7EDFB;
+                    border-radius: 4px;
+                }
+
+                #infoPopupFull {
+                    padding:2px 10px;
+                    cursor:pointer;
+                }
+
+                #closeInfoPopupFull {
+                    cursor: pointer;
+                    color: #345092;
+                    float: inline-end;
+                    border-style: unset;
+                    margin-bottom: 0;
+                    font-size: 16px;
+                }
+
+                #closeInfoPopupFull:focus {
+                    border-color: #345092;
+                    border-style: solid;
+                }
+
+                .visually-hidden {
+                    position: absolute;
+                    left: -9999px;
+                    width: 1px;
+                    height: 1px;
+                    overflow: hidden;
+                }
+
+                .ecl-container {
+                    box-sizing: border-box;
+                    -webkit-margin-start: auto;
+                    margin-inline-start: auto;
+                    -webkit-margin-end: auto;
+                    margin-inline-end: auto;
+                    position: relative;
+                    width: 76%;
+                    -webkit-padding-start: 1rem;
+                    padding-inline-start: 1rem;
+                    -webkit-padding-end: 1rem;
+                    padding-inline-end: 1rem;
+                }
+
+                .ecl-site-footer {
+                    background-color: #f3f6fc;
+                    box-shadow: 0 2px 4px rgba(9, 49, 142, .08), 0 0 10px rgba(9, 49, 142, .04), 0 4px 5px rgba(9, 49, 142, .04), 0 -4px 4px rgba(9, 49, 142, .04);;
+                    color: #171a22;
+                    display: flex;
+                    font: normal normal 400 1rem/1.5rem Arial, sans-serif;
+                    margin: 0;
+                }
+
+                @media (min-width: 996px) {
+                    .ecl-site-footer {
+                        padding-top: 0;
+                    }
+                }
+
+                @media (min-width: 996px) {
+                    .ecl-site-footer__container {
+                        padding: 4rem 1rem;
+                    }
+                }
+
+                .ecl-site-footer__container {
+                    padding: 3rem 1rem;
+                }
+
+                @media (min-width: 1140px) {
+                    .ecl-container {
+                        max-width: 100%;
+                        width: 76%;
+                    }
+                }
+
+                @media (min-width: 996px) {
+                    .ecl-container {
+                        max-width: 100%;
+                        width: 76%;
+                    }
+                }
+
+                @media (min-width: 1140px) {
+                    .ecl-container {
+                        -webkit-padding-start: 1rem;
+                        padding-inline-start: 1rem;
+                        -webkit-padding-end: 1rem;
+                        padding-inline-end: 1rem;
+                    }
+                }
+
+                @media (min-width: 996px) {
+                    .ecl-container {
+                        -webkit-padding-start: 1rem;
+                        padding-inline-start: 1rem;
+                        -webkit-padding-end: 1rem;
+                        padding-inline-end: 1rem;
+                    }
+                }
+
+                @media (min-width: 768px) {
+                    .ecl-container {
+                        -webkit-padding-start: 1rem;
+                        padding-inline-start: 1rem;
+                        -webkit-padding-end: 1rem;
+                        padding-inline-end: 1rem;
+                    }
+                }
+
+                @media (min-width: 480px) {
+                    .ecl-container {
+                        -webkit-padding-start: 1rem;
+                        padding-inline-start: 1rem;
+                        -webkit-padding-end: 1rem;
+                        padding-inline-end: 1rem;
+                    }
+                }
+
+                .ecl-site-footer__row:first-child {
+                    padding-top: 0;
+                    padding-bottom: 4rem;
+                }
+
+                .ecl-site-footer__row {
+                    border-bottom: 2px solid #cfdaf5;
+                    padding-bottom: 2rem;
+                    padding-top: 2rem;
+                }
+
+
+                @media (min-width: 996px) {
+                    .ecl-site-footer__row {
+                        -moz-column-gap: 2rem;
+                        column-gap: 2rem;
+                        display: grid;
+                        grid-gap: 0 4rem;
+                        grid-template-columns: repeat(3, 1fr);
+                        padding-bottom: 1rem;
+                        padding-top: 4rem;
+                    }
+                }
+
+                .ecl-site-footer__column:first-child {
+                    padding-top: 0;
+                }
+
+                @media (min-width: 996px) {
+                    .ecl-site-footer__column {
+                        padding-top: 0;
+                    }
+                }
+
+                .ecl-site-footer__column {
+                    padding-top: 0;
+                }
+
+                .ecl-site-footer__section:first-child {
+                    padding-top: 0;
+                }
+
+                @media (min-width: 996px) {
+                    .ecl-site-footer__section {
+                        padding-top: 1.5rem;
+                    }
+                }
+
+                .ecl-site-footer__section {
+                    padding-top: 1.5rem;
+                }
+
+                @media (min-width: 996px) {
+                    .ecl-site-footer__title, .ecl-site-footer__title:focus, .ecl-site-footer__title:hover, .ecl-site-footer__title:visited {
+                        color: #171a22;
+                    }
+                }
+
+                .ecl-site-footer__title--separator {
+                    border-bottom: 1px solid #cfdaf5;
+                    padding-bottom: 1.2rem;
+                }
+
+                .ecl-site-footer__section--site-info .ecl-site-footer__list {
+                    margin-top: 2rem !important;
+                }
+
+                .ecl-site-footer__title {
+                    color: #171a22;
+                    font: normal normal 400 2rem/1.75rem Arial, sans-serif;
+                    margin: 0;
+                    line-height: 3.2rem;
+                    letter-spacing: 0px;
+                }
+
+                .ecl-site-footer__description {
+                    margin-bottom: 0.5rem;
+                    margin-top: 1rem;
+                    font-size: 16px;
+                    margin: 16px 0px 8px;
+                    line-height: 2rem;
+                }
+
+                .ecl-site-footer .ecl-site-footer__list.follow-us {
+                    align-items: baseline;
+                    display: grid;
+                    grid-auto-flow: column;
+                    grid-auto-columns: 1fr;
+                }
+
+                .ecl-link--standalone {
+                    display: inline-block;
+                    line-height: 1.375rem;
+                    text-decoration: none;
+                }
+
+                .ecl-link, .ecl-link:visited {
+                    color: #0e47cb;
+                }
+
+                .ecl-site-footer__title-link, .ecl-site-footer__title-link:focus, .ecl-site-footer__title-link:hover, .ecl-site-footer__title-link:visited {
+                    color: #171a22;
+                }
+
+                .ecl-link, .ecl-link:visited {
+                    color: #0e47cb;
+                }
+
+                .ecl-link {
+                    font-family: Arial, sans-serif;
+                    margin: 0;
+                    text-decoration: underline;
+                    text-underline-offset: 5px;
+                }
+
+                .ecl-link:hover {
+                    text-decoration: underline !important;
+                    color:#0e47cb;
+                }
+
+                @media (min-width: 576px) {
+                    .ecl-site-footer .ecl-site-footer__logo-image {
+                        height: 2.5rem;
+                    }
+                }
+
+                .ecl-site-footer .ecl-site-footer__logo-image {
+                    height: 4rem;
+                }
+
+                @media (min-width: 996px) {
+                    .ecl-site-footer__logo-image {
+                        display: block;
+                        height: 2.75rem;
+                    }
+                }
+
+                .ecl-site-footer__logo-image {
+                    display: block;
+                    height: 2.75rem;
+                }
+
+                
+
+                .ecl-site-footer__list-item:first-of-type {
+                    margin-top: 0;
+                }
+
+                .ecl-site-footer__list-item {
+                    line-height: 1.375rem;
+                    margin-top: 0.5rem;
+                    display: inline;
+                }
+
+                .ecl-site-footer__list {
+                    list-style: none;
+                    margin-bottom: 0;
+                    margin-top: 1rem !important;
+                    -webkit-padding-start: 0;
+                    padding-inline-start: 0;
+                }
+
+                .ecl-site-footer__row:last-child {
+                    border-bottom: 0;
+                    padding-bottom: 0;
+                }
+
+                .ecl-link--icon .ecl-link__icon {
+                    fill: #0E47CB;
+                    position: relative;
+                    top: -1px;
+                    vertical-align: middle;
+                }
+
+                .ecl-icon {
+                    fill: #0E47CB;
+                    margin: 0;
+                    transition: transform .3s ease-in-out;
+                }
+
+                .ecl-icon--xl {
+                    height: 4rem;
+                    width: 4rem;
+                }
+
+                svg {
+                    overflow: hidden;
+                    vertical-align: middle;
+                }
+
+                .ecl-site-footer__list-item .ecl-link__label {
+                    vertical-align: middle;
+                }
+
+                .ecl-link__icon~.ecl-link__label, .ecl-link__label~.ecl-link__icon {
+                    -webkit-margin-start: var(--s-xs);
+                    margin-inline-start: var(--s-xs);
+                }
+
+                .ecl-link--icon-only .ecl-link__label {
+                    border: 0 !important;
+                    clip: rect(0, 0, 0, 0) !important;
+                    -webkit-clip-path: inset(50%) !important;
+                    clip-path: inset(50%) !important;
+                    height: 1px !important;
+                    margin: -1px !important;
+                    overflow: hidden !important;
+                    padding: 0 !important;
+                    position: absolute !important;
+                    white-space: nowrap !important;
+                    width: 1px !important;
+                }
+
+                .no-text-decoration {
+                        text-decoration: none;
+                }
+
+                .ecl-link--icon-only .ecl-link__icon {
+                    margin: 0;
+                }
+
+                div#html-preview ul a, div#html-preview ol a {
+                    font-size: 16px;
+                    display: inline-flex;
+                    background: none;
+                    color: #0E47CB;
+                    text-decoration: none;
+                }
+
+                div#html-preview ul a:hover {
+                    text-decoration: underline;
+                    color: #0E47CB !important;
+                }
+
+                .ecl-site-footer ul {
+                    padding-left: 0;
+                    margin: 0;
+                    text-indent: 0;
+                }
+
+                .panel a {
+                    text-decoration: underline !important;
+                    display: initial !important;
+                }
+
+                .button-row {
+                    display: flex;
+                    justify-content: flex-end;
+                    gap: 20px;
+                }
+            </style> 
+  <script type="text/javascript">
+                function refreshTooltipsHandlers() {
+                    // let the browser handle tooltips
+                    if ($(document).data("ui-tooltip")) {
+                        $(document).tooltip("destroy");
+                    }
+                }
+                function selectBtn(element, tabNumber) {
+                    let allHeadings = document.getElementsByClassName("accordion");
+                    for (let heading of allHeadings) {
+                        heading.classList.remove('selectedAccordion');
+                    }
+                    let searchedContent = 'shortContent' + tabNumber;
+                    let fullMetadataElement = document.getElementById("detailTog" + tabNumber);
+                    if (fullMetadataElement.classList.contains("fullMetadata")) {
+                        searchedContent = 'detailContent' + tabNumber;
+                    }
+                    let displayedContentItems = document.getElementById(searchedContent);
+                    let displayedHeadings = displayedContentItems.getElementsByClassName('accordion');
+                    for (let displayedHeading of displayedHeadings) {
+                        let anchorTag = displayedHeading.getElementsByTagName('a').length === 2 ? displayedHeading.getElementsByTagName('a')[1] : displayedHeading.getElementsByTagName('a')[0];
+                        if (anchorTag.getAttribute('name').trim() === element.getElementsByTagName('a')[0].getAttribute('href').replace('#','').trim() && !displayedHeading.classList.contains('selectedAccordion')) {
+                            displayedHeading.classList.add('selectedAccordion');
+                        }
+                    }
+                    for(let el of document.getElementsByClassName("menuItem")) {
+                        el.classList.remove("selected");
+                    }
+                    element.classList.add("selected");
+                }
+
+                function toggleNationalMetadataList(elt, tabNumber) {
+                    var nationalMetadataList = document.getElementById("nationalMetadataList" + tabNumber);
+                    if(nationalMetadataList.style.display == "none") {
+                        nationalMetadataList.style.display = "block";
+                    } else {
+                        nationalMetadataList.style.display = "none";
+                    }
+
+                    elt.getElementsByTagName("div")[0].getElementsByTagName("div")[1].classList.toggle("nonActiveAccorrdionArrow");
+                    elt.getElementsByTagName("div")[0].getElementsByTagName("div")[2].classList.toggle("nonActiveAccorrdionArrow");
+
+                    var lastBorder = document.getElementById("others" + tabNumber);
+                    if (!lastBorder) {
+                        lastBorder = document.getElementById("candidates" + tabNumber);
+                    }
+                    const borderHtml = 'border-right:solid 2px #B3B3B3;';
+                    var lastGroupHtml = lastBorder.innerHTML;
+                    const lastBorderIndex = lastGroupHtml.lastIndexOf(borderHtml);
+                    const lastDivIndex = lastGroupHtml.lastIndexOf('div class=');
+                    if (lastBorderIndex > 0 && lastBorderIndex > lastDivIndex) {
+                        lastBorder.innerHTML = lastGroupHtml.slice(0, lastBorderIndex) + lastGroupHtml.slice(lastBorderIndex+borderHtml.length, lastGroupHtml.length);
+                    }
+                }
+
+                function goToEuropeanFile(url) {
+                    window.location.href = url;
+                }
+
+                function toggleBtn(event, tabNumber, switchCheckMark) {
+                    if (event.button == 0) {
+                        var shortMetadataElement = document.getElementById("shortTog" + tabNumber);
+                        var fullMetadataElement = document.getElementById("detailTog" + tabNumber);
+                        fullMetadataElement.classList.toggle("fullMetadata");
+                        shortMetadataElement.classList.toggle("shortMetadata");
+                        if (shortMetadataElement.classList.length == 2) {
+                            displayDetail = "none";
+                            displayShort = "block";
+                        } else {
+                            displayDetail = "block";
+                            displayShort = "none";
+                        }
+                        if (tabNumber) {
+                            document.getElementById("shortSummary" + tabNumber).style.display = displayShort;
+                            document.getElementById("detailSummary" + tabNumber).style.display = displayDetail;
+                            document.getElementById("shortContent" + tabNumber).style.display = displayShort;
+                            document.getElementById("detailContent" + tabNumber).style.display = displayDetail;
+                        }
+                        if (switchCheckMark) {
+                            // for checked mark switch
+                            let checkMark = document.getElementById('checkboxFullMd' + tabNumber);
+                            checkMark.checked = !checkMark.checked;
+                        }
+                        resizeConceptsSummary(tabNumber);
+                    }
+                }
+
+                function toggleAccordion(elt) {
+                    elt.classList.toggle("active");
+                    var panel = elt.nextElementSibling;
+                    if (elt.classList.contains("active")) {
+                        panel.style.maxHeight = "fit-content";
+                        elt.setAttribute("aria-expanded", "true")
+                    } else {
+                        panel.style.maxHeight = null;
+                        elt.setAttribute("aria-expanded", "false")
+                    }
+                    elt.getElementsByTagName("h2")[0].getElementsByTagName("svg")[0].classList.toggle("nonActiveAccorrdionArrow");
+                    elt.getElementsByTagName("h2")[0].getElementsByTagName("svg")[1].classList.toggle("nonActiveAccorrdionArrow");
+                    // recalculate menu position when expanding from bottom up accordions individually to avoid
+                    // incorrect scroll of the Contents menu
+                    highlightConceptInMenu();
+                }
+
+                function toggleAllAccordions(expandAll, tabNumber) {
+                    // if the button outerText is 'Expand all' we need to perform collapse
+                    // the text on the button is updated in the end of the function
+                    let shortContent = document.getElementById("shortContent" + tabNumber);
+                    let detailContent = document.getElementById("detailContent" + tabNumber);
+                    if (shortContent) {
+                        let buttons = shortContent.getElementsByTagName("button");
+                        if (buttons.length > 0) {
+                            Array.from(buttons).forEach(btn => {
+                                if (expandAll) {
+                                    if (!btn.classList.contains("active")) {
+                                        btn.click();
+                                    }
+                                } else {
+                                    if (btn.classList.contains("active")) {
+                                        btn.click();
+                                    }
+                                }
+                            });
+                        }
+                    }
+                    if (detailContent) {
+                        let buttons = detailContent.getElementsByTagName("button");
+                        if (buttons.length > 0) {
+                            Array.from(buttons).forEach(btn => {
+                                if (expandAll) {
+                                    if (!btn.classList.contains("active")) {
+                                        btn.click();
+                                    }
+                                } else {
+                                    if (btn.classList.contains("active")) {
+                                        btn.click();
+                                    }
+                                }
+                            });
+                        }
+                    }
+                }
+
+                function announceModalOpen(message, tabNumber) {
+                    const announcer = document.getElementById("sr-announcer"+tabNumber);
+                    announcer.textContent = ""; // clear previous message
+                    setTimeout(() => {
+                        announcer.textContent = message; // trigger announcement
+                    }, 10);
+                }
+
+                function trapFocus(modal) {
+                    const selectors = [
+                        'a[href]',
+                        'button:not([disabled])',
+                        'input:not([disabled])',
+                        'textarea:not([disabled])',
+                        'select:not([disabled])',
+                        '[tabindex]:not([tabindex="-1"])'
+                    ];
+
+                    const focusable = Array.from(modal.querySelectorAll(selectors.join(',')));
+                    const first = focusable[0];
+                    const last = focusable[focusable.length - 1];
+
+                    function handleKeydown(e) {
+                        if (e.key === 'Enter') {
+                            document.activeElement.click()
+                        }
+                        else if (e.key !== 'Tab') return;
+
+                        // Shift + Tab (backwards)
+                        if (e.shiftKey) {
+                            if (document.activeElement === first) {
+                                e.preventDefault();
+                                last.focus();
+                            }
+                            return;
+                        }
+
+                        // Tab forward
+                        if (document.activeElement === last) {
+                            e.preventDefault();
+                            first.focus();
+                        }
+                    }
+
+                    modal.addEventListener('keydown', handleKeydown);
+                    // Return a cleanup function so you can remove the listener later
+                    return () => modal.removeEventListener('keydown', handleKeydown);
+                }
+
+                let removeTrap = null;
+
+                function openModal(tabNumber) {
+                    const modal = document.getElementById("informationMsgContainer" + tabNumber);
+
+                    // Activate focus trap
+                    removeTrap = trapFocus(modal);
+
+                    // Move focus into the modal
+                    modal.querySelector('a').focus();
+                }
+
+                function closeModal(tabNumber) {
+                    const modal = document.getElementById("informationMsgContainer" + tabNumber);
+
+                    // Remove focus trap
+                    if (removeTrap) removeTrap();
+
+                    // Return focus to the opener
+                    document.getElementById('mainContainerFull').focus();
+                }
+
+                function toggleQuality(elt, tabNumber) {
+                    var qualityDiv = document.getElementById("qualityDiv" + tabNumber);
+                    if(qualityDiv.style.display == "none") {
+                        qualityDiv.style.display = "block";
+                    } else {
+                        qualityDiv.style.display = "none";
+                    }
+
+                    elt.getElementsByTagName("div")[0].getElementsByTagName("div")[1].classList.toggle("nonActiveAccorrdionArrow");
+                    elt.getElementsByTagName("div")[0].getElementsByTagName("div")[2].classList.toggle("nonActiveAccorrdionArrow");
+                }
+
+                function showInformationMsg(tabNumber) {
+                    document.getElementById("informationMsgContainer" + tabNumber).classList.toggle("hide");
+                    if(document.getElementById("informationMsgContainer" + tabNumber).classList.contains('hide')) {
+                        closeModal(tabNumber)
+                    } else {
+                        announceModalOpen("Information Dialog is open", tabNumber)
+                        openModal(tabNumber)
+                    }
+                }
+            </script>
+  <script src="https://webtools.europa.eu/load.js" type="text/javascript" defer></script>
+  <script type="application/json">{"utility": "analytics", "siteID": "a441974e-4574-4f0a-9ed2-f90fb8547bb7", "sitePath": ["ec.europa.eu\/eurostat\/cache\/metadata"], "lang": "en", "siteSection": "explanatory notes", "is404": false, "is403": false}</script>
+  <script type="application/json">{"utility" : "cck"}</script> 
+ </head> 
+ <body>
+  <div id="sr-announcerDisseminated" aria-live="assertive" class="visually-hidden"></div>  <a id="goToTopDisseminated" role="button" class="goToTop" href="#"> 
+   <div class="goToTopIcon no-print"> 
+    <svg width="24" height="24" style="fill: white; vertical-align: middle;" xmlns="http://www.w3.org/2000/svg"> 
+     <title>Go to top button</title> <path d="m3.293 11.293 1.414 1.414L11 6.414V20h2V6.414l6.293 6.293 1.414-1.414L12 2.586l-8.707 8.707z"></path> 
+    </svg> 
+   </div> 
+   <div class="goToTopText no-print">
+    Back to top
+   </div> </a> 
+  <div id="html-preview" style="margin-top: -90px;"> 
+   <div id="informationMsgContainerDisseminated" class="fullscreen-container hide" role="dialog" aria-modal="true" aria-labelledby="modalTitle"> 
+    <div class="informationMsg"> 
+     <p> Reference metadata describe statistical concepts and methodologies used for the collection and generation of data. They provide information on data quality and, since they are strongly content-oriented, assist users in interpreting the data. Reference metadata, unlike structural metadata, can be decoupled from the data. </p> 
+     <p> For more information, please consult our <a href="https://ec.europa.eu/eurostat/web/metadata/overview" target="_parent">metadata website section</a>. </p> 
+     <div role="button" id="closeInfoPopupDisseminated" tabindex="0" onclick="showInformationMsg('Disseminated')" style="cursor: pointer; color: #345092; float: inline-end;">
+      Close
+     </div> 
+    </div> 
+   </div> 
+   <div id="mainContainerDisseminated" class="container" style="width: 76%; margin-top: 12px;"> 
+    <div class="row stickyHeader"> 
+     <div class="three columns"> <a href="https://ec.europa.eu/eurostat" target="_parent"><img src="https://ec.europa.eu/eurostat/cache/metadata/img/estat-logo.svg" alt="Eurostat logo" style="padding:10px 0; margin-top: 21px;"></a> 
+     </div> 
+     <div class="seven columns" style="text-align: center; margin-top: 15px;"> <span class="mainTitle"> Reference metadata <img src="https://ec.europa.eu/eurostat/cache/metadata/img/i111.jpg" role="button" id="infoPopupDisseminated" alt="Information message" tabindex="0" class="no-print" style="padding:2px 10px; cursor:pointer;" onclick="showInformationMsg('Disseminated');"></span> 
+     </div> 
+     <div class="two columns" style="width: 21%;"> 
+      <img src="https://ec.europa.eu/eurostat/cache/metadata/img/img111.png" alt="" style="float: right;">
+     </div> 
+     <hr style="margin-top:0; margin-bottom:0; height: 2px; width: 100%;"> 
+    </div> 
+    <div id="buttonsIconsRow" class="row" style="margin-top:1.5rem; margin-bottom:20px; align-items: top; display: block;"> 
+     <div class="nine columns" style="width: 78%;"> 
+      <h1>In work at-risk-of-poverty rate (sdg_01_41)</h1> 
+     </div> 
+     <div class="three columns button-row no-print"> <a onclick="window.print();" href="#"><img src="https://ec.europa.eu/eurostat/cache/metadata/img/print111.jpg" alt="Print"></a><a href="https://ec.europa.eu/eurostat/api/dissemination/files?file=metadata/sdg_01_41_esmsip2.sdmx.zip" target="_parent" xmlns=""><img src="https://ec.europa.eu/eurostat/cache/metadata/img/download111.jpg" alt="Download"></a> 
+     </div> 
+    </div> 
+    <div class="row" style="margin-bottom: 20px;"> 
+     <div class="eight columns" style="width: 69.333%; font-size:16px;"> 
+      <p style="margin:0">Reference Metadata in Euro SDMx Metadata Structure (ESMS)</p> 
+      <p> Compiling agency: Eurostat, the Statistical Office of the European Union</p> 
+      <p>Need help? Contact the <a href="https://ec.europa.eu/eurostat/contact-us/user-support" target="_parent">Eurostat user support</a> </p> 
+     </div> 
+    </div> 
+    <div class="row"> 
+     <div> <button id="toggleQuality" type="button" class="nationalMetadataBtn" tabindex="0" onclick="toggleQuality(this,'Disseminated')" style="padding: revert; margin-top: 1rem;"> 
+       <div style="display: flex; min-height: 100%; align-content: center;"> 
+        <div style="margin: 0 8px 0 8px;">
+          Eurostat Quality Profile 
+        </div> 
+        <div class="arrowDown nonActiveAccorrdionArrow" style="float: right; align-content: center;"> 
+         <svg style="fill: #143FD9; vertical-align: middle;" viewbox="0 0 30 30" width="24" height="24" xmlns="http://www.w3.org/2000/svg"> 
+          <title>arrow down</title> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+         </svg> 
+        </div> 
+        <div class="arrowUp no-print" style="float: right; align-content: center;"> 
+         <svg style="fill: #143FD9; vertical-align: middle;" viewbox="0 0 30 30" width="24" height="24"> 
+          <title>arrow up</title> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+         </svg> 
+        </div> 
+       </div> </button> 
+     </div> 
+     <div id="qualityDivDisseminated" class="row qualityDiv" style="display: block; width: fit-content; padding-left: 16px;"> 
+      <div class="row" style="font-size:16px; color:#4f535f;"> 
+       <p class="countryGroupHeader">Eurostat Quality Profile</p> 
+      </div> 
+      <table class="qualTable" rules="all"> 
+       <tbody>
+        <tr class="qualLine"> 
+         <th style="border-right: solid 2px #CFDAF5;">Quality concept</th>
+         <th style="border-left: solid 2px #CFDAF5;">Rating</th> 
+        </tr> 
+        <tr class="qualLine"> 
+         <td class="qualCol1"><a href="#source_typeDisseminated" onclick="goToHref('#source_typeDisseminated')">Source data</a></td>
+         <td class="qualCol2"><p>ESS (SILC)</p></td> 
+        </tr> 
+        <tr class="qualLine"> 
+         <td class="qualCol1"><a href="#freq_dissDisseminated" onclick="goToHref('#freq_dissDisseminated')">Frequency of dissemination</a></td>
+         <td class="qualCol2">Every year</td> 
+        </tr> 
+        <tr class="qualLine"> 
+         <td class="qualCol1"><a href="#timelinessDisseminated" onclick="goToHref('#timelinessDisseminated')">Timeliness</a></td>
+         <td class="qualCol2">T+1 year</td> 
+        </tr> 
+        <tr class="qualLine"> 
+         <td class="qualCol1"><a href="#ref_areaDisseminated" onclick="goToHref('#ref_areaDisseminated')">Reference area</a></td>
+         <td class="qualCol2">All EU MS</td> 
+        </tr> 
+        <tr class="qualLine"> 
+         <td class="qualCol1"><a href="#compar_geoDisseminated" onclick="goToHref('#compar_geoDisseminated')">Comparability - geographical</a></td>
+         <td class="qualCol2">All EU MS</td> 
+        </tr> 
+        <tr class="qualLine"> 
+         <td class="qualCol1"><a href="#coverage_timeDisseminated" onclick="goToHref('#coverage_timeDisseminated')">Coverage - Time</a></td>
+         <td class="qualCol2">> 10 years</td> 
+        </tr> 
+        <tr class="qualLine"> 
+         <td class="qualCol1"><a href="#compar_timeDisseminated" onclick="goToHref('#compar_timeDisseminated')">Comparability - over time</a></td>
+         <td class="qualCol2">> 4 data points</td> 
+        </tr> 
+       </tbody>
+      </table> 
+      <div class="row" style="float:right; font-size:15px; color:#4f535f;"> <a href="https://ec.europa.eu/eurostat/documents/10186/9049855/Quality-Grading-System.pdf">Eurostat quality grading system</a> 
+      </div> 
+     </div> 
+    </div> 
+    <aside> 
+     <div class="eight columns" style="margin-top: 1.3rem; margin-left: 0.5%; width:99.45%"> 
+      <hr style="background-color:rgb(76 89 165 / 50%);"> 
+     </div> 
+     <div class="four columns no-print" style="border-width: thin; border-radius: 5px; border-color: rgb(76 89 165 / 50%);                             border-style: solid; background-color: aliceblue; width:410px;position: absolute; margin:0; height: 58px;"> 
+      <div class="row metadataOptionsToggle" role="group" aria-label="Metadata display options"> <span class="widgetLabelShort">Short metadata</span><label id="toggleOptionsDisseminated" class="switch" aria-label="metadata-options" tabindex="0"><input id="checkboxFullMdDisseminated" tabindex="-1" type="checkbox" checked disabled aria-labelledby="fullLabelOnly" for="toggleOptionsDisseminated" aria-label="Only full view is available"><span class="slider round" style="border-color: #2f4f4f; background-color: #2f4f4f"> 
+         <svg id="shortTogDisseminated" class="checkShortMetadata" width="24" height="24"></svg> 
+         <svg id="detailTogDisseminated" class="checkFullMetadata fullMetadata" viewbox="-105 -48 640 640" style="fill:#000000;"> <path d="m336 512h-288c-26.453125 0-48-21.523438-48-48v-224c0-26.476562 21.546875-48 48-48h288c26.453125 0 48 21.523438 48 48v224c0 26.476562-21.546875 48-48 48zm-288-288c-8.8125 0-16 7.167969-16 16v224c0 8.832031 7.1875 16 16 16h288c8.8125 0 16-7.167969 16-16v-224c0-8.832031-7.1875-16-16-16zm0 0"></path> <path d="m304 224c-8.832031 0-16-7.167969-16-16v-80c0-52.929688-43.070312-96-96-96s-96 43.070312-96 96v80c0 8.832031-7.167969 16-16 16s-16-7.167969-16-16v-80c0-70.59375 57.40625-128 128-128s128 57.40625 128 128v80c0 8.832031-7.167969 16-16 16zm0 0"></path> 
+         </svg> </span></label><span class="widgetLabelFull">Full metadata</span> 
+      </div> 
+     </div> 
+     <div class="twelve columns" style="text-align: end; border-style: none;">
+         <button id="toggleAllCollapse" type="button" class="toggleAllAccs no-print" tabindex="0" role="button" onclick="toggleAllAccordions(false,'Disseminated')" style="padding: revert; width: none; margin-right: 20px;"> 
+       <div style="display: flex; min-height: 100%; align-content: center;"> 
+        <div class="arrowUp" style="float: right; align-content: center;"> 
+         <svg style="fill: #143FD9; vertical-align: middle; margin-left: 5px;" viewbox="0 0 30 30" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+         </svg> 
+        </div> 
+        <div style="color: #143FD9; margin-right: 7px;">
+          Collapse all 
+        </div> 
+       </div> </button><button id="toggleAllExpand" type="button" class="toggleAllAccs no-print" tabindex="0" role="button" onclick="toggleAllAccordions(true,'Disseminated')" style="padding: revert; width: none;"> 
+       <div style="display: flex; min-height: 100%; align-content: center;"> 
+        <div class="arrowDown" style="float: right; align-content: center;"> 
+         <svg style="fill: #143FD9; vertical-align: middle; margin-left: 5px;" viewbox="0 0 30 30" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+         </svg> 
+        </div> 
+        <div style="color: #143FD9; margin-right: 7px;">
+          Expand all 
+        </div> 
+       </div> </button> 
+     </div> 
+    </aside> 
+    <div class="row"> 
+     <nav id="menuBarDisseminated" class="three columns menu menuBar dynamicTop"> 
+      <h2 class="menuItem navHeader"> Contents </h2> 
+      <div id="menuBarContentDisseminated" class="menuBarContent"> 
+       <div id="detailSummaryDisseminated" style="display:block"> 
+        <h2 class="menuItem" onclick="selectBtn(this,'Disseminated')"> <a class="no-text-decoration" href="#contactDisseminated">1. Contact</a> </h2> 
+        <h2 class="menuItem" onclick="selectBtn(this,'Disseminated')"> <a class="no-text-decoration" href="#meta_updateDisseminated">2. Metadata update</a> </h2> 
+        <h2 class="menuItem" onclick="selectBtn(this,'Disseminated')"> <a class="no-text-decoration" href="#relevanceDisseminated">3. Relevance</a> </h2> 
+        <h2 class="menuItem" onclick="selectBtn(this,'Disseminated')"> <a class="no-text-decoration" href="#indicatorDisseminated">4. Statistical Indicator</a> </h2> 
+        <h2 class="menuItem" onclick="selectBtn(this,'Disseminated')"> <a class="no-text-decoration" href="#freq_timelinessDisseminated">5. Frequency and Timeliness of dissemination</a> </h2> 
+        <h2 class="menuItem" onclick="selectBtn(this,'Disseminated')"> <a class="no-text-decoration" href="#coverage_comparabilityDisseminated">6. Coverage and comparability</a> </h2> 
+        <h2 class="menuItem" onclick="selectBtn(this,'Disseminated')"> <a class="no-text-decoration" href="#accessibility_clarityDisseminated">7. Accessibility and clarity</a> </h2> 
+        <h2 class="menuItem" onclick="selectBtn(this,'Disseminated')"> <a class="no-text-decoration" href="#comment_dsetDisseminated">8. Comment</a> </h2> 
+        <h2 class="menuItem" onclick="selectBtn(this,'Disseminated')"> <a class="no-text-decoration" href="#relatedmdDisseminated"> Related metadata </a> </h2> 
+        <h2 class="menuItem" onclick="selectBtn(this,'Disseminated')"> <a class="no-text-decoration" href="#annexDisseminated"> Annexes </a> </h2> 
+       </div> 
+      </div> 
+     </nav> 
+     <div id="content" class="nine columns container"> 
+      <div class="row"> 
+       <div style="height: 4px; width: 32px; background-color: #FFCC00; margin-left: 2em; position: absolute;"></div> 
+       <div class="twelve columns" style="border-width: 3px; border-color: rgb(198 216 239 / 25%);"> 
+        <div id="detailContentDisseminated" style="display:block"> <button type="button" title="Individual or organisational contact points for the data or metadata, including information on how to reach the contact points." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="contact"></a><a class="bookm-concept" name="contactDisseminated"></a> <h2 class="contentHeader"> <span>1. Contact</span> 
+           <svg class="nonActiveAccorrdionArrow arrowDown no-print" style="float: right; vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            <title>accordion arrow down</title> 
+           </svg> 
+           <svg class="arrowUp no-print" style="float: right; vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            <title>accordion arrow up</title> 
+           </svg> </h2> </button> 
+         <div class="panel" style="max-height: fit-content;"> 
+          <h3 title="The name of the organisation of the contact points for the data or metadata."> <a class="bookm-concept" name="contact_organisation"></a>1.1. Contact organisation</h3>
+          <p>Eurostat, the Statistical Office of the European Union</p>
+          <h3 title="An addressable subdivision of an organisation"> <a class="bookm-concept" name="organisation_unit"></a>1.2. Contact organisation unit</h3>
+          <p>E2: Environmental statistics and accounts; sustainable development</p>
+          <h3 title="The name of the contact points for the data or metadata."> <a class="bookm-concept" name="contact_name"></a>1.3. Contact name<span class="ui-icon ui-icon-locked no-print" xmlns=""></span> </h3> 
+          <p>Confidential because of GDPR</p> 
+          <h3 title="The area of technical responsibility of the contact, such as 'methodology', 'database management' or 'dissemination'."> <a class="bookm-concept" name="contact_funct"></a>1.4. Contact person function<span class="ui-icon ui-icon-locked no-print"></span> </h3> 
+          <p>Confidential because of GDPR</p> 
+          <h3 title="The postal address of the contact points for the data or metadata."> <a class="bookm-concept" name="contact_mail"></a>1.5. Contact mail address</h3>
+          <p>e-mail contact : <a href="mailto:ESTAT-SDG-MONITORING@ec.europa.eu">ESTAT-SDG-MONITORING@ec.europa.eu</a></p>
+          <h3 title="E-mail address of the contact points for the data or metadata"> <a class="bookm-concept" name="contact_email"></a>1.6. Contact email address<span class="ui-icon ui-icon-locked no-print"></span> </h3> 
+          <p>Confidential because of GDPR</p> 
+          <h3 title="The telephone number of the contact points for the data or metadata."> <a class="bookm-concept" name="contact_phone"></a>1.7. Contact phone number<span class="ui-icon ui-icon-locked no-print"></span> </h3> 
+          <p>Confidential because of GDPR</p> 
+          <h3 title="Fax number of the contact points for the data or metadata."> <a class="bookm-concept" name="contact_fax"></a>1.8. Contact fax number<span class="ui-icon ui-icon-locked no-print"></span> </h3> 
+          <p>Confidential because of GDPR</p> 
+         </div> <button type="button" title="The date on which the metadata element was inserted or modified in the database." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="meta_update"></a><a class="bookm-concept" name="meta_updateDisseminated"></a> <h2 class="contentHeader"> <span>2. Metadata update</span> 
+           <svg class="nonActiveAccorrdionArrow arrowDown no-print" style="float: right; vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            <title>accordion arrow down</title> 
+           </svg> 
+           <svg class="arrowUp no-print" style="float: right; vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            <title>accordion arrow up</title> 
+           </svg> </h2> </button> 
+         <div class="panel" style="max-height: fit-content;"> 
+          <h3 title="Date of the latest certification provided by the domain manager to confirm that the metadata posted are still up-to-date, even if the content has not been amended."> <a class="bookm-concept" name="meta_certified"></a>2.1. Metadata last certified</h3>
+          <p>26 May 2025</p>
+          <h3 title="Date of the latest dissemination of the metadata."> <a class="bookm-concept" name="meta_posted"></a>2.2. Metadata last posted</h3>
+          <p>26 May 2025</p>
+          <h3 title="Date of last update of the content of the metadata."> <a class="bookm-concept" name="meta_last_update"></a>2.3. Metadata last update</h3>
+          <p>26 May 2025</p>
+         </div> <button type="button" title="The degree to which statistical information meets the real or perceived needs of clients." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="relevance"></a><a class="bookm-concept" name="relevanceDisseminated"></a> <h2 class="contentHeader"> <span>3. Relevance</span> 
+           <svg class="nonActiveAccorrdionArrow arrowDown no-print" style="float: right; vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            <title>accordion arrow down</title> 
+           </svg> 
+           <svg class="arrowUp no-print" style="float: right; vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            <title>accordion arrow up</title> 
+           </svg> </h2> </button> 
+         <div class="panel" style="max-height: fit-content;">
+          <p style="text-align: justify;">The indicator is part of the EU Sustainable Development Goals (SDG) indicator set where it is used to monitor progress towards SDG 1 on ending poverty in all its forms everywhere, which is embedded in the European Commission’s Priorities under 'An Economy that works for people'. <br>SDG 1 calls for an eradication of extreme poverty and for a reduction of relative poverty by 2030. It envisions shared prosperity, a basic standard of living and social protection benefits for people everywhere, including the poorest and most vulnerable. The indicator is also used to monitor progress towards SDG 8 on decent work and economic growth.</p> 
+          <p style="text-align: justify;">Furthermore, the indicator is included as a secondary indicator in the Social Scoreboard for the European Pillar of Social Rights and EPSR Action Plan.</p> 
+          <p style="text-align: justify;">Poverty and social exclusion harm individual lives and limit the opportunities for people to achieve their full potential by affecting their health and well-being and lowering educational outcomes. This, in turn, reduces opportunities to lead a successful life and further increases the risk of poverty. Without effective education, health, social, tax benefit and employment systems, the risk of poverty is passed on from one generation to the next. This causes poverty to persist and hence creates more inequality, which can lead to long-term loss of economic productivity from whole groups of society and hamper inclusive and sustainable economic growth.</p> 
+          <p style="text-align: justify;">Employment is often claimed to be the best protection against poverty, so one of the objectives of the EU is to create more and better jobs. It is therefore important to measure the share of working-poor, people living below the poverty line although they are working.</p>
+         </div> <button type="button" title="Indicator overview" class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="indicator"></a><a class="bookm-concept" name="indicatorDisseminated"></a> <h2 class="contentHeader"> <span>4. Statistical Indicator</span> 
+           <svg class="nonActiveAccorrdionArrow arrowDown no-print" style="float: right; vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            <title>accordion arrow down</title> 
+           </svg> 
+           <svg class="arrowUp no-print" style="float: right; vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            <title>accordion arrow up</title> 
+           </svg> </h2> </button> 
+         <div class="panel" style="max-height: fit-content;"> 
+          <h3 title="Main characteristics of the data set described in an easily understandable manner, referring to the data and indicators disseminated."> <a class="bookm-concept" name="data_descr"></a>4.1. Data description</h3>
+          <p style="text-align: justify;">The share of persons who are employed and have an equivalised disposable income below the risk-of-poverty threshold, which is set at 60 % of the national median equivalised disposable income (after social transfers). For the purpose of this indicator, an individual is considered as being employed if he/she was employed for more than half of the reference year. The indicator is based on the EU-SILC (statistics on income, social inclusion and living conditions).</p>
+          <h3 title="The unit in which the data values are measured."> <a class="bookm-concept" name="unit_measure"></a>4.2. Unit of measure</h3>
+          <p>% of employed persons aged 18 or over</p>
+          <h3 title="The period of time or point in time to which the measured observation is intended to refer."> <a class="bookm-concept" name="ref_period"></a>4.3. Reference Period</h3>
+          <p>Calendar year</p>
+          <h3 title="Assessment of accuracy, linked to a certain data set or domain, which is summarising the various components into one single measure."> <a class="bookm-concept" name="accuracy_overall"></a>4.4. Accuracy - overall</h3>
+          <p style="text-align: justify;" align="left">The indicator is produced according to the high-level quality standards of European Statistics. From 2005 onwards, EU-SILC is based on a common framework defined by harmonised lists of primary and secondary variables, common concepts, a recommended design, common requirements (such as imputation procedures, weighting, sampling errors calculation) and classifications aiming at maximising comparability of the information produced. Details can be found in the metadata of the source datasets (see link to related metadata).</p>
+          <h3 title="Characteristics and components of the raw statistical data used for compiling statistical aggregates."> <a class="bookm-concept" name="source_type"></a><a class="bookm-concept" name="source_typeDisseminated"></a>4.5. Source data</h3> 
+          <h3 title="Organisation"> <a class="bookm-concept" name="source_type_org"></a>4.5.1. Source data - Organisation</h3>
+          <p>ESS (SILC)</p>
+          <h3 title="Comment"> <a class="bookm-concept" name="source_type_comment"></a>4.5.2. Source data - Comment</h3>
+          <p>Data source: Statistics on Income and Living Conditions (SILC).</p> 
+          <p>Data provider: Statistical Office of the European Union (Eurostat), based on data reported by the countries.</p>
+         </div> <button type="button" title="Frequency and Timeliness of dissemination" class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="freq_timeliness"></a><a class="bookm-concept" name="freq_timelinessDisseminated"></a> <h2 class="contentHeader"> <span>5. Frequency and Timeliness of dissemination</span> 
+           <svg class="nonActiveAccorrdionArrow arrowDown no-print" style="float: right; vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            <title>accordion arrow down</title> 
+           </svg> 
+           <svg class="arrowUp no-print" style="float: right; vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            <title>accordion arrow up</title> 
+           </svg> </h2> </button> 
+         <div class="panel" style="max-height: fit-content;"> 
+          <h3 title="The time interval at which the statistics are disseminated over a given time period."> <a class="bookm-concept" name="freq_diss"></a><a class="bookm-concept" name="freq_dissDisseminated"></a>5.1. Frequency of dissemination</h3> 
+          <h3 title="Grade"> <a class="bookm-concept" name="freq_diss_grade"></a>5.1.1. Frequency of dissemination - Grade</h3>Every year
+          <h3 title="Comment"> <a class="bookm-concept" name="freq_diss_comment"></a>5.1.2. Frequency of dissemination - Comment</h3>
+          <p>Indicator is updated annually in April. Complete and updated ESS data release information can be accessed via <a href="https://ec.europa.eu/eurostat/news/release-calendar?start=1651442400000&type=dayGridWeek">Eurostat release calendar.</a></p>
+          <h3 title="Length of time between data availability and the event or phenomenon they describe"> <a class="bookm-concept" name="timeliness"></a><a class="bookm-concept" name="timelinessDisseminated"></a>5.2. Timeliness</h3> 
+          <h3 title="Grade"> <a class="bookm-concept" name="timeliness_grade"></a>5.2.1. Timeliness - Grade</h3>T+1 year
+          <h3 title="Comment"> <a class="bookm-concept" name="timeliness_comment"></a>5.2.2. Timeliness - Comment</h3>
+          <p>New data points are disseminated within one year after the reference year.</p>
+         </div> <button type="button" title="Coverage and comparability" class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="coverage_comparability"></a><a class="bookm-concept" name="coverage_comparabilityDisseminated"></a> <h2 class="contentHeader"> <span>6. Coverage and comparability</span> 
+           <svg class="nonActiveAccorrdionArrow arrowDown no-print" style="float: right; vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            <title>accordion arrow down</title> 
+           </svg> 
+           <svg class="arrowUp no-print" style="float: right; vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            <title>accordion arrow up</title> 
+           </svg> </h2> </button> 
+         <div class="panel" style="max-height: fit-content;"> 
+          <h3 title="The country or geographic area to which the measured statistical phenomenon relates."> <a class="bookm-concept" name="ref_area"></a><a class="bookm-concept" name="ref_areaDisseminated"></a>6.1. Reference area</h3> 
+          <h3 title="Grade"> <a class="bookm-concept" name="ref_area_grade"></a>6.1.1. Reference Area - Grade</h3>All EU MS
+          <h3 title="Comment"> <a class="bookm-concept" name="ref_area_comment"></a>6.1.2. Reference Area - Comment</h3>
+          <p>Data are presented for all EU Member States plus Iceland, Norway, Switzerland, the United Kingdom, North Macedonia, Serbia and Turkey.</p>
+          <h3 title="Extent to which statistics are comparable between geographical areas."> <a class="bookm-concept" name="compar_geo"></a><a class="bookm-concept" name="compar_geoDisseminated"></a>6.2. Comparability - geographical</h3> 
+          <h3 title="Grade"> <a class="bookm-concept" name="compar_geo_grade"></a>6.2.1. Comparability - geographical - Grade</h3>All EU MS
+          <h3 title="Comment"> <a class="bookm-concept" name="compar_geo_comment"></a>6.2.2. Comparability - geographical - Comment</h3>
+          <p>Data are comparable between all EU Member States respectively other presented countries.</p>
+          <h3 title="The length of time for which data are available."> <a class="bookm-concept" name="coverage_time"></a><a class="bookm-concept" name="coverage_timeDisseminated"></a>6.3. Coverage - Time</h3> 
+          <h3 title="Grade"> <a class="bookm-concept" name="coverage_time_grade"></a>6.3.1. Time Coverage - Grade</h3>> 10 years
+          <h3 title="Comment"> <a class="bookm-concept" name="coverage_time_comment"></a>6.3.2. Time Coverage - Comment</h3>
+          <p>Presented time series (including EU aggregates) starts in 2010.</p>
+          <h3 title="Extent to which statistics are comparable or reconcilable over time."> <a class="bookm-concept" name="compar_time"></a><a class="bookm-concept" name="compar_timeDisseminated"></a>6.4. Comparability - over time</h3> 
+          <h3 title="Grade"> <a class="bookm-concept" name="compar_time_grade"></a>6.4.1. Comparability - over time - Grade</h3>> 4 data points
+          <h3 title="Comment"> <a class="bookm-concept" name="compar_time_comment"></a>6.4.2. Comparability - over time - Comment</h3>
+          <p>Length of comparable time series without methodological break is longer than 4 data points.</p>
+         </div> <button type="button" title="The conditions and modalities by which users can obtain, use and interpret data." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="accessibility_clarity"></a><a class="bookm-concept" name="accessibility_clarityDisseminated"></a> <h2 class="contentHeader"> <span>7. Accessibility and clarity</span> 
+           <svg class="nonActiveAccorrdionArrow arrowDown no-print" style="float: right; vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            <title>accordion arrow down</title> 
+           </svg> 
+           <svg class="arrowUp no-print" style="float: right; vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            <title>accordion arrow up</title> 
+           </svg> </h2> </button> 
+         <div class="panel" style="max-height: fit-content;"> 
+          <h3 title="Regular or ad-hoc publications in which the data are made available to the public."> <a class="bookm-concept" name="publications"></a>7.1. Dissemination format - Publications</h3>
+          <p>Analysis of indicator is presented in Eurostat's annual monitoring report on Sustainable development in the EU (progress towards SDGs in the EU context).</p>
+          <h3 title="Information about on-line databases in which the disseminated data can be accessed."> <a class="bookm-concept" name="online_db"></a>7.2. Dissemination format - online database</h3>
+          <p>See table <a href="https://ec.europa.eu/eurostat/databrowser/view/sdg_01_41/default/table?lang=en">sdg_01_41</a></p>
+          <h3 title="References to the most important other data dissemination done."> <a class="bookm-concept" name="diss_other"></a>7.3. Dissemination format - other</h3>
+          <p>Eurostat <a href="https://ec.europa.eu/eurostat/web/sdi/overview" target="_self">dedicated section</a> on SDGs.</p>
+         </div> <button type="button" title="Supplementary descriptive text which can be attached to data or metadata" class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="comment_dset"></a><a class="bookm-concept" name="comment_dsetDisseminated"></a> <h2 class="contentHeader"> <span>8. Comment</span> 
+           <svg class="nonActiveAccorrdionArrow arrowDown no-print" style="float: right; vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            <title>accordion arrow down</title> 
+           </svg> 
+           <svg class="arrowUp no-print" style="float: right; vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            <title>accordion arrow up</title> 
+           </svg> </h2> </button> 
+         <div class="panel" style="max-height: fit-content;">
+          <p>Copyrights: <a href="http://ec.europa.eu/eurostat/statistics-explained/index.php/Copyright/licence_policy">Eurostat Copyright/Licence Policy</a> is applicable.</p>
+         </div> <button type="button" class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="relatedmdDisseminated"></a> <h2 class="contentHeader"> <span>Related metadata</span> 
+           <svg class="nonActiveAccorrdionArrow arrowDown no-print" style="float: right; vertical-align: middle; fill: #143FD9;" width="24" height="24"> 
+            <title>accordion arrow down</title> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+           </svg> 
+           <svg class="arrowUp no-print" style="float: right; vertical-align: middle; fill: #143FD9;" width="24" height="24"> 
+            <title>accordion arrow up</title> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+           </svg> </h2> </button> 
+         <div class="panel" style="max-height: fit-content"> <a href="https://ec.europa.eu/eurostat/cache/metadata/EN/ilc_sieusilc.htm" target="_parent">Income and living conditions (ilc) - ilc_sieusilc</a> 
+          <br> 
+         </div> <button type="button" class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="annexDisseminated"></a> <h2 class="contentHeader"> <span>Annexes</span> 
+           <svg class="nonActiveAccorrdionArrow arrowDown no-print" style="float: right; vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            <title>accordion arrow down</title> 
+           </svg> 
+           <svg class="arrowUp no-print" style="float: right; vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            <title>accordion arrow up</title> 
+           </svg> </h2> </button> 
+         <div class="panel" style="max-height: fit-content"></div> 
+        </div> 
+       </div> 
+      </div> 
+     </div> 
+    </div> 
+   </div> 
+   <div id="modalDisseminated" class="modal"> <span id="closeModalDisseminated" class="close" title="Close"><img src="https://ec.europa.eu/eurostat/cache/metadata/img/close.svg" alt="Close"></span>
+    <img class="modal-content" id="modal-imgDisseminated" alt="">
+   </div> 
+   <footer class="ecl-site-footer no-print" id="footerDisseminated"> 
+    <div class="ecl-container ecl-site-footer__container"> 
+     <div class="ecl-site-footer__row"> 
+      <div class="ecl-site-footer__column"> 
+       <div class="ecl-site-footer__section ecl-site-footer__section--site-info"> 
+        <div class="ecl-site-footer__title"> <a href="https://ec.europa.eu/eurostat/web/main/home" class="ecl-link ecl-link--standalone ecl-site-footer__title-link"> 
+          <picture class="ecl-picture ecl-site-footer__picture" title="Eurostat"> 
+           <source srcset="https://ec.europa.eu/eurostat/o/estat-theme-ecl/images/header/estat-logo-horizontal.svg?browserId=other&minifierType=js&languageId=en_GB&t=1762164022000" media="(min-width: 996px)"> 
+           <img class="ecl-site-footer__logo-image" src="https://ec.europa.eu/eurostat/o/estat-theme-ecl/images/header/estat-logo-horizontal.svg?browserId=other&minifierType=js&languageId=en_GB&t=1762164022000" alt="Eurostat logo">
+          </picture> </a> 
+        </div> 
+        <div class="ecl-site-footer__description">
+         This site is managed by <a href="https://ec.europa.eu/eurostat/web/main/home" class="ecl-link">Eurostat</a> and is an official website of the European Union
+        </div> 
+        <ul class="ecl-site-footer__list"> 
+         <li class="ecl-site-footer__list-item"> <a href="https://ec.europa.eu/eurostat/web/main/help/accessibility/metadata" class="ecl-link ecl-link--standalone ecl-site-footer__link">Accessibility</a> </li> 
+        </ul> 
+       </div> 
+      </div> 
+      <div class="ecl-site-footer__column"> 
+       <div class="ecl-site-footer__section"> 
+        <h2 class="ecl-site-footer__title ecl-site-footer__title--separator">Need help? </h2> 
+        <ul class="ecl-site-footer__list"> 
+         <li class="ecl-site-footer__list-item"> <a href="/eurostat/web/main/sitemap" class="ecl-link ecl-link--standalone ecl-site-footer__link">Sitemap</a> </li> 
+         <li class="ecl-site-footer__list-item"> <a href="/eurostat/web/main/contact-us" class="ecl-link ecl-link--standalone ecl-site-footer__link">Contact us</a> </li> 
+        </ul> 
+       </div> 
+      </div> 
+      <div class="ecl-site-footer__column"> 
+       <div class="ecl-site-footer__section"> 
+        <h2 class="ecl-site-footer__title ecl-site-footer__title--separator">Follow us</h2> 
+        <ul class="ecl-site-footer__list follow-us"> 
+         <li class="ecl-site-footer__list-item"> <a href="https://x.com/EU_Eurostat" class="ecl-link ecl-link--standalone ecl-link--icon ecl-site-footer__link ecl-link--icon-only ecl-link--no-visited"> 
+           <svg class="ecl-icon ecl-icon--xl ecl-link__icon" width="40" height="40" viewbox="0 0 450 500" xmlns="http://www.w3.org/2000/svg"> <path d="M64 32C28.7 32 0 60.7 0 96V416c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V96c0-35.3-28.7-64-64-64H64zm297.1 84L257.3 234.6 379.4 396H283.8L209 298.1 123.3 396H75.8l111-126.9L69.7 116h98l67.7 89.5L313.6 116h47.5zM323.3 367.6L153.4 142.9H125.1L296.9 367.6h26.3z"></path> 
+           </svg> <span class="ecl-link__label">X</span></a> </li> 
+         <li class="ecl-site-footer__list-item"> <a href="https://www.facebook.com/EurostatStatistics/" class="ecl-link ecl-link--standalone ecl-link--icon ecl-site-footer__link ecl-link--icon-only ecl-link--no-visited"> 
+           <svg class="ecl-icon ecl-icon--xl ecl-link__icon" width="40" height="40" viewbox="0 0 450 500"> <path d="M64 32C28.7 32 0 60.7 0 96V416c0 35.3 28.7 64 64 64h98.2V334.2H109.4V256h52.8V222.3c0-87.1 39.4-127.5 125-127.5c16.2 0 44.2 3.2 55.7 6.4V172c-6-.6-16.5-1-29.6-1c-42 0-58.2 15.9-58.2 57.2V256h83.6l-14.4 78.2H255V480H384c35.3 0 64-28.7 64-64V96c0-35.3-28.7-64-64-64H64z"></path> 
+           </svg> <span class="ecl-link__label">Facebook</span></a> </li> 
+         <li class="ecl-site-footer__list-item"> <a href="https://www.instagram.com/eu_eurostat/" class="ecl-link ecl-link--standalone ecl-link--icon ecl-site-footer__link ecl-link--icon-only ecl-link--no-visited"> 
+           <svg class="ecl-icon ecl-icon--xl ecl-link__icon" width="40" height="40" viewbox="0 0 450 500"> <path d="M194.4 211.7a53.3 53.3 0 1 0 59.3 88.7 53.3 53.3 0 1 0 -59.3-88.7zm142.3-68.4c-5.2-5.2-11.5-9.3-18.4-12c-18.1-7.1-57.6-6.8-83.1-6.5c-4.1 0-7.9 .1-11.2 .1c-3.3 0-7.2 0-11.4-.1c-25.5-.3-64.8-.7-82.9 6.5c-6.9 2.7-13.1 6.8-18.4 12s-9.3 11.5-12 18.4c-7.1 18.1-6.7 57.7-6.5 83.2c0 4.1 .1 7.9 .1 11.1s0 7-.1 11.1c-.2 25.5-.6 65.1 6.5 83.2c2.7 6.9 6.8 13.1 12 18.4s11.5 9.3 18.4 12c18.1 7.1 57.6 6.8 83.1 6.5c4.1 0 7.9-.1 11.2-.1c3.3 0 7.2 0 11.4 .1c25.5 .3 64.8 .7 82.9-6.5c6.9-2.7 13.1-6.8 18.4-12s9.3-11.5 12-18.4c7.2-18 6.8-57.4 6.5-83c0-4.2-.1-8.1-.1-11.4s0-7.1 .1-11.4c.3-25.5 .7-64.9-6.5-83l0 0c-2.7-6.9-6.8-13.1-12-18.4zm-67.1 44.5A82 82 0 1 1 178.4 324.2a82 82 0 1 1 91.1-136.4zm29.2-1.3c-3.1-2.1-5.6-5.1-7.1-8.6s-1.8-7.3-1.1-11.1s2.6-7.1 5.2-9.8s6.1-4.5 9.8-5.2s7.6-.4 11.1 1.1s6.5 3.9 8.6 7s3.2 6.8 3.2 10.6c0 2.5-.5 5-1.4 7.3s-2.4 4.4-4.1 6.2s-3.9 3.2-6.2 4.2s-4.8 1.5-7.3 1.5l0 0c-3.8 0-7.5-1.1-10.6-3.2zM448 96c0-35.3-28.7-64-64-64H64C28.7 32 0 60.7 0 96V416c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V96zM357 389c-18.7 18.7-41.4 24.6-67 25.9c-26.4 1.5-105.6 1.5-132 0c-25.6-1.3-48.3-7.2-67-25.9s-24.6-41.4-25.8-67c-1.5-26.4-1.5-105.6 0-132c1.3-25.6 7.1-48.3 25.8-67s41.5-24.6 67-25.8c26.4-1.5 105.6-1.5 132 0c25.6 1.3 48.3 7.1 67 25.8s24.6 41.4 25.8 67c1.5 26.3 1.5 105.4 0 131.9c-1.3 25.6-7.1 48.3-25.8 67z"></path> 
+           </svg> <span class="ecl-link__label">Instagram</span></a> </li> 
+         <li class="ecl-site-footer__list-item"> <a href="https://www.linkedin.com/company/eurostat/" class="ecl-link ecl-link--standalone ecl-link--icon ecl-site-footer__link ecl-link--icon-only ecl-link--no-visited"> 
+           <svg class="ecl-icon ecl-icon--xl ecl-link__icon" width="40" height="40" viewbox="0 0 450 500"> <path d="M416 32H31.9C14.3 32 0 46.5 0 64.3v383.4C0 465.5 14.3 480 31.9 480H416c17.6 0 32-14.5 32-32.3V64.3c0-17.8-14.4-32.3-32-32.3zM135.4 416H69V202.2h66.5V416zm-33.2-243c-21.3 0-38.5-17.3-38.5-38.5S80.9 96 102.2 96c21.2 0 38.5 17.3 38.5 38.5 0 21.3-17.2 38.5-38.5 38.5zm282.1 243h-66.4V312c0-24.8-.5-56.7-34.5-56.7-34.6 0-39.9 27-39.9 54.9V416h-66.4V202.2h63.7v29.2h.9c8.9-16.8 30.6-34.5 62.9-34.5 67.2 0 79.7 44.3 79.7 101.9V416z"></path> 
+           </svg> <span class="ecl-link__label">LinkedIn</span></a> </li> 
+         <li class="ecl-site-footer__list-item"> <a href="https://youtube.com/c/Eurostat-EC" class="ecl-link ecl-link--standalone ecl-link--icon ecl-site-footer__link ecl-link--icon-only ecl-link--no-visited"> 
+           <svg class="ecl-icon ecl-icon--xl ecl-link__icon" width="40" height="40" viewbox="0 0 450 500"> <path d="M282 256.2l-95.2-54.1V310.3L282 256.2zM384 32H64C28.7 32 0 60.7 0 96V416c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V96c0-35.3-28.7-64-64-64zm14.4 136.1c7.6 28.6 7.6 88.2 7.6 88.2s0 59.6-7.6 88.1c-4.2 15.8-16.5 27.7-32.2 31.9C337.9 384 224 384 224 384s-113.9 0-142.2-7.6c-15.7-4.2-28-16.1-32.2-31.9C42 315.9 42 256.3 42 256.3s0-59.7 7.6-88.2c4.2-15.8 16.5-28.2 32.2-32.4C110.1 128 224 128 224 128s113.9 0 142.2 7.7c15.7 4.2 28 16.6 32.2 32.4z"></path> 
+           </svg> <span class="ecl-link__label">Youtube</span></a> </li> 
+         <li class="ecl-site-footer__list-item"> <a href="/eurostat/web/rss/about-rss" class="ecl-link ecl-link--standalone ecl-link--icon ecl-site-footer__link ecl-link--icon-only ecl-link--no-visited"> 
+           <svg class="ecl-icon ecl-icon--xl ecl-link__icon" width="40" height="40" viewbox="0 0 450 500"> <path d="M64 32C28.7 32 0 60.7 0 96V416c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V96c0-35.3-28.7-64-64-64H64zM96 136c0-13.3 10.7-24 24-24c137 0 248 111 248 248c0 13.3-10.7 24-24 24s-24-10.7-24-24c0-110.5-89.5-200-200-200c-13.3 0-24-10.7-24-24zm0 96c0-13.3 10.7-24 24-24c83.9 0 152 68.1 152 152c0 13.3-10.7 24-24 24s-24-10.7-24-24c0-57.4-46.6-104-104-104c-13.3 0-24-10.7-24-24zm0 120a32 32 0 1 1 64 0 32 32 0 1 1 -64 0z"></path> 
+           </svg> <span class="ecl-link__label">RSS</span></a> </li> 
+        </ul> 
+       </div> 
+      </div> 
+     </div> 
+     <div class="ecl-site-footer__row"> 
+      <div class="ecl-site-footer__column"> 
+       <div class="ecl-site-footer__section"> <a href="https://european-union.europa.eu/index_en" class="ecl-link ecl-link--standalone ecl-site-footer__logo-link" aria-label="European Union"> 
+         <picture class="ecl-picture ecl-site-footer__picture" title="European Union"> 
+          <source srcset="https://ec.europa.eu/eurostat/o/estat-theme-ecl/images/logo/standard-version/positive/logo-eu--en.svg?browserId=other&minifierType=js&languageId=en_GB&t=1762164022000" media="(min-width: 996px)"> 
+          <img class="ecl-site-footer__logo-image" src="https://ec.europa.eu/eurostat/o/estat-theme-ecl/images/logo/condensed-version/positive/logo-eu--en.svg?browserId=other&minifierType=js&languageId=en_GB&t=1762164022000" alt="European Union logo">
+         </picture> </a> 
+        <div class="ecl-site-footer__description"> <a href="https://european-union.europa.eu/index_en" style="text-decoration: unset;" class="ecl-link ecl-link--standalone ecl-site-footer__link">Discover more on europa.eu</a> 
+        </div> 
+       </div> 
+      </div> 
+      <div class="ecl-site-footer__column"> 
+       <div class="ecl-site-footer__section"> 
+        <h2 class="ecl-site-footer__title ecl-site-footer__title--separator">Contact the EU</h2> 
+        <ul class="ecl-site-footer__list"> 
+         <li class="ecl-site-footer__list-item"> <a href="tel:0080067891011" class="ecl-link ecl-link--standalone ecl-site-footer__link"> Call us 00 800 6 7 8 9 10 11 </a> </li> 
+         <li class="ecl-site-footer__list-item"> <a href="https://european-union.europa.eu/contact-eu/call-us_en" class="ecl-link ecl-link--standalone ecl-site-footer__link"> Use other telephone options</a> </li> 
+         <li class="ecl-site-footer__list-item"> <a href="https://european-union.europa.eu/contact-eu/write-us_en" class="ecl-link ecl-link--standalone ecl-site-footer__link"> Write us via our contact form</a> </li> 
+         <li class="ecl-site-footer__list-item"> <a href="https://european-union.europa.eu/contact-eu/meet-us_en" class="ecl-link ecl-link--standalone ecl-site-footer__link"> Meet us at one of the EU centres</a> </li> 
+        </ul> 
+       </div> 
+       <div class="ecl-site-footer__section"> 
+        <h2 class="ecl-site-footer__title ecl-site-footer__title--separator">Social media</h2> 
+        <ul class="ecl-site-footer__list"> 
+         <li class="ecl-site-footer__list-item"> <a href="https://european-union.europa.eu/contact-eu/social-media-channels_en" class="ecl-link ecl-link--standalone ecl-site-footer__link"> Search for EU social media channels</a> </li> 
+        </ul> 
+       </div> 
+      </div> 
+      <div class="ecl-site-footer__column"> 
+       <div class="ecl-site-footer__section"> 
+        <h2 class="ecl-site-footer__title ecl-site-footer__title--separator">Legal</h2> 
+        <ul class="ecl-site-footer__list"> 
+         <li class="ecl-site-footer__list-item"> <a href="https://commission.europa.eu/languages-our-websites_en" class="ecl-link ecl-link--standalone ecl-site-footer__link">Languages on our websites</a> </li> 
+         <li class="ecl-site-footer__list-item"> <a href="https://commission.europa.eu/privacy-policy-websites-managed-european-commission_en" class="ecl-link ecl-link--standalone ecl-site-footer__link">Privacy policy</a> </li> 
+         <li class="ecl-site-footer__list-item"> <a href="https://commission.europa.eu/legal-notice_en" class="ecl-link ecl-link--standalone ecl-site-footer__link">Legal notice</a> </li> 
+         <li class="ecl-site-footer__list-item"> <a href="https://commission.europa.eu/cookies-policy_en" class="ecl-link ecl-link--standalone ecl-site-footer__link">Cookies</a> </li> 
+        </ul> 
+       </div> 
+       <div class="ecl-site-footer__section"> 
+        <h2 class="ecl-site-footer__title ecl-site-footer__title--separator">EU institutions and bodies </h2> 
+        <ul class="ecl-site-footer__list"> 
+         <li class="ecl-site-footer__list-item"> <a href="https://european-union.europa.eu/institutions-law-budget/institutions-and-bodies/search-all-eu-institutions-and-bodies_en" class="ecl-link ecl-link--standalone ecl-site-footer__link">Search all EU institutions and bodies</a> </li> 
+        </ul> 
+       </div> 
+      </div> 
+     </div> 
+    </div> 
+   </footer> 
+  </div>  
+  <script type="text/javascript" xmlns="">
+            
+            // is the code below still needed?
+            var tabRow = document.getElementsByClassName("list-reset");
+            if (!(tabRow && tabRow.length > 0)) {
+                document.getElementById("buttonsIconsRow").style.marginTop = "20px";
+            }
+            // improvement for Chromium based browser to scroll to the desired concept
+            if (isChromium()) {
+                document.addEventListener('DOMContentLoaded', (event) => {
+                    goToHref();
+                });
+            }
+            function goToHref(href) {
+                if (isChromium()) {
+                    let fragment;
+                    let timeout;
+                    if (href) {
+                        fragment = href;
+                        timeout = 0;
+                    } else {
+                        fragment = window.location.hash;
+                        timeout = 300;
+                    }
+                    if (fragment) {
+                        const element = document.getElementsByName(fragment.split('#')[1])[0];
+                        if (element) {
+                            setTimeout(() => {
+                                const headerHeight = 126;
+                                const elementTop = element.getBoundingClientRect().top + window.pageYOffset;
+                                window.scrollTo({
+                                    top: elementTop - headerHeight,
+                                });
+                            }, timeout);
+                        }
+                    }
+                }
+            }
+            function isChromium() {
+                return !!window.chrome;
+            }
+        </script>
+  <script type="text/javascript">
+            let isMetadataPreviewFromApp = document.getElementById("preview-metadatafile-tabs");
+            const anchorSuffix = 'Disseminated';
+            const content = 'content';
+            let container;
+            if (isMetadataPreviewFromApp) {
+                // cases of files preview from ESSMH
+                // condition below needs to be adapted if ANCHOR_SUFFIX value changes
+                if (anchorSuffix === 'Full') {
+                    container = findContent('preview-metadatafile-tabs-1', content);
+                } else {
+                    let tab2 = 'preview-metadatafile-tabs-2';
+                    container = findContent(tab2, content);
+                    let searchedDiv = document.getElementById(tab2 + '-id');
+                    if (searchedDiv) {
+                        searchedDiv.addEventListener('click', function() {
+                            resizeConceptsSummary(anchorSuffix);
+                        });
+                    }
+                }
+            } else {
+                // all other cases go here: template previews from ESSMH and files + templates offline previews
+                container = document.getElementById('content');
+            }
+            if (container) {
+                updateImgs(container);
+            }
+
+            function findContent(tabId, targetId) {
+                const tab = document.getElementById(tabId);
+                if (!tab) {
+                    return null;
+                }
+                const targetDiv = tab.querySelector(`#${targetId}`);
+                return targetDiv;
+            }
+
+            function updateImgs(container) {
+                const images = container.querySelectorAll('img');
+
+                const modal = document.getElementById('modal' + anchorSuffix);
+                const modalImg = document.getElementById('modal-img' + anchorSuffix);
+                const closeBtn = document.getElementById('closeModal' + anchorSuffix);
+
+                images.forEach(img => {
+                    const wrapper = document.createElement('div');
+                    wrapper.className = 'image-container';
+
+                    const overlay = document.createElement('div');
+                    overlay.className = 'overlay';
+                    overlay.innerHTML = `<img src="https://ec.europa.eu/eurostat/cache/metadata/img/fullscreen.svg" alt="Click to enlarge image">Click to enlarge`;
+                    const topOverlay = document.createElement('div');
+                    topOverlay.className = 'top-overlay no-print';
+                    const blueSquare = document.createElement('div');
+                    blueSquare.className = 'blue-square';
+                    blueSquare.innerHTML = `<img src="https://ec.europa.eu/eurostat/cache/metadata/img/fullscreen.svg" alt="Fullscreen Icon">`;
+
+                    topOverlay.appendChild(blueSquare);
+                    wrapper.appendChild(topOverlay);
+                    let clonedImg = img.cloneNode(true);
+                    clonedImg.className = 'actual-image';
+
+                    if (img.hasAttribute('width')) {
+                        clonedImg.style.width = img.getAttribute('width') + (img.getAttribute('width').includes('%') || img.getAttribute('width').includes('px') ? '' : 'px');
+                    }
+                    if (img.hasAttribute('height')) {
+                        clonedImg.style.height = img.getAttribute('height') + (img.getAttribute('height').includes('%') || img.getAttribute('height').includes('px') ? '' : 'px');
+                    }
+
+                    wrapper.appendChild(clonedImg);
+                    wrapper.appendChild(overlay);
+                    img.replaceWith(wrapper);
+                    topOverlay.addEventListener('click', function(event) {
+                        let img = wrapper.querySelector('.actual-image');
+                        openModalWithImage(img, modal, modalImg);
+                    });
+                });
+
+                container.querySelectorAll('.image-container').forEach(imgContainer => {
+                    imgContainer.addEventListener('click', function () {
+                        const img = this.querySelector('.actual-image');
+                        openModalWithImage(img, modal, modalImg);
+                    });
+                });
+
+                closeBtn.addEventListener('click', function () {
+                    modal.style.display = 'none';
+                });
+
+                modal.addEventListener('click', function (event) {
+                    if (event.target === modal) {
+                        modal.style.display = 'none';
+                    }
+                });
+            }
+
+            function openModalWithImage(img, modal, modalImg) {
+                modal.style.display = 'block';
+                modalImg.src = img.src;
+
+                const naturalWidth = modalImg.naturalWidth;
+                const naturalHeight = modalImg.naturalHeight;
+                let definedWidth = img.getAttribute('width');
+                let definedHeight = img.getAttribute('height');
+                // Compute base size
+                let baseWidth, baseHeight;
+                if (definedWidth && definedHeight) {
+                    // Both defined
+                    baseWidth = parseInt(definedWidth);
+                    baseHeight = parseInt(definedHeight);
+                } else if (definedWidth) {
+                    // Only width defined; calculate height via aspect ratio
+                    baseWidth = parseInt(definedWidth);
+                    baseHeight = Math.round(baseWidth * (naturalHeight / naturalWidth));
+                } else if (definedHeight) {
+                    // Only height defined; calculate width via aspect ratio
+                    baseHeight = parseInt(definedHeight);
+                    baseWidth = Math.round(baseHeight * (naturalWidth / naturalHeight));
+                } else {
+                    // Neither defined; use natural size
+                    baseWidth = naturalWidth;
+                    baseHeight = naturalHeight;
+                }
+                // Calculate modal max size (80% of window)
+                const maxWidth = window.innerWidth * 0.8;
+                const maxHeight = window.innerHeight * 0.8;
+                // Calculate 3x (300%) zoom cap
+                const maxZoomWidth = baseWidth * 3;
+                const maxZoomHeight = baseHeight * 3;
+                // Final allowed max size for zoom: minimum between 80% window and 3x zoom
+                const finalMaxWidth = Math.min(maxWidth, maxZoomWidth);
+                const finalMaxHeight = Math.min(maxHeight, maxZoomHeight);
+                // Scale to fit within limits while preserving aspect ratio
+                const widthScale = finalMaxWidth / baseWidth;
+                const heightScale = finalMaxHeight / baseHeight;
+                const scale = Math.min(widthScale, heightScale);
+                modalImg.style.width = (baseWidth * scale) + 'px';
+                modalImg.style.height = (baseHeight * scale) + 'px';
+            }
+
+            function highlightConceptInMenu() {
+                let tabNumber = 'Disseminated';
+                let isFilePreview = 'true' === 'true';
+                // preview online (from ESSMH) or offline (downloaded file)
+                if (isMetadataPreviewFromApp) {
+                    // cases of files preview from ESSMH
+                    // condition below needs to be adapted if ANCHOR_SUFFIX value changes
+                    let fullView = document.getElementById('preview-metadatafile-tabs-1');
+                    if (fullView && fullView.ariaHidden == 'false') {
+                        // displaying Full tab
+                        tabNumber = 'Full';
+                    } else {
+                        tabNumber = 'Disseminated';
+                    }
+                }
+                // identify what content to search for
+                let searchedContent = 'shortContent' + tabNumber;
+                let summary = 'shortSummary' + tabNumber;
+                let fullMetadataElement = document.getElementById("detailTog" + tabNumber);
+                if (fullMetadataElement.classList.contains("fullMetadata")) {
+                    searchedContent = 'detailContent' + tabNumber;
+                    summary = 'detailSummary' + tabNumber;
+                }
+
+                let contentDiv = document.getElementById('content');
+                let contentItems = document.getElementById(searchedContent);
+                let menuItems = document.getElementById(summary);
+                let scrollTop = document.scrollingElement.scrollTop;
+                let nationalMetadataDivHeight = 0;
+            
+                if (document.getElementById('nationalMetadataList' + tabNumber)) {
+                    nationalMetadataDivHeight = document.getElementById('nationalMetadataList' + tabNumber).clientHeight;
+                }
+                let scrollValue;
+                if (tabNumber == 'Full') {
+                    scrollValue = contentDiv.offsetTop - 80;
+                } else if (tabNumber === 'Disseminated') {
+                    let valueToAdd = 300;
+                    if (document.getElementById('toEuropeanFile')) {
+                        valueToAdd = 355;
+                    }
+                    scrollValue = valueToAdd + nationalMetadataDivHeight;
+                }
+
+                if(!isMetadataPreviewFromApp && isFilePreview) {
+                    if (tabNumber == 'Full') {
+                        scrollValue = scrollValue - 45;
+                    }
+                }
+
+                if (contentItems) {
+                    let headings = contentItems.getElementsByClassName('accordion');
+                    for (let heading of headings) {
+                        if ((heading.offsetTop < scrollTop - scrollValue)) {
+                            let anchorTag = heading.getElementsByTagName('a').length === 2 ? heading.getElementsByTagName('a')[1] : heading.getElementsByTagName('a')[0];
+                            for (let item of menuItems.getElementsByClassName('menuItem')) {
+                                if (anchorTag.getAttribute('name').trim() === item.getElementsByTagName('a')[0].getAttribute('href').replace('#', '').trim()) {
+                                    item.classList.add('selected');
+                                    for(let heading2 of headings) {
+                                        heading2.classList.remove('selectedAccordion');
+                                    }
+                                    heading.classList.add('selectedAccordion');
+                                } else {
+                                    item.classList.remove('selected');
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            document.addEventListener('scrollend', () => {
+                highlightConceptInMenu();
+            });
+
+            document.getElementById('infoPopup' + anchorSuffix).addEventListener('keypress', (event) => {
+                if(event.key === 'Enter') {
+                    showInformationMsg(anchorSuffix);
+                }
+            });
+
+            document.getElementById('closeInfoPopup' + anchorSuffix).addEventListener('keypress', (event) => {
+                if(event.key === 'Enter') {
+                    showInformationMsg(anchorSuffix);
+                }
+            });
+
+            
+            function resizeConceptsSummary(tabNumber) {
+                let myTabNumber = tabNumber;
+                if (tabNumber == '' ) { myTabNumber = anchorSuffix; }
+                let menuBar = document.getElementById('menuBarContent' + myTabNumber);
+                let newH = (window.innerHeight - 120 - 68);
+                //console.log("resizeConceptsSummary anchorSuffix=" + myTabNumber);
+                //console.log(" window.innerHeight=" + window.innerHeight + " menuBar.scrollHeight=" + menuBar.scrollHeight 
+                //    + " menuBar.clientHeight=" + menuBar.clientHeight + " " + menuBar.style.height + ">" + newH);
+                if (newH < menuBar.scrollHeight) {
+                    if (newH < 94) { newH = 94; }
+                    menuBar.style.height = newH  + 'px';
+                } else {
+                    menuBar.style.height = 'unset';
+                }
+            }
+
+            resizeConceptsSummary(anchorSuffix);
+            window.addEventListener('resize', (event) => {
+                resizeConceptsSummary(anchorSuffix);
+            });
+
+            function getVisibleFooterHeight(activeTab) {
+                const footer = document.getElementById('footer' + activeTab);
+                const rect = footer.getBoundingClientRect();
+                const viewportHeight = window.innerHeight;
+                // Calculate how much of the footer is visible
+                const visibleHeight = Math.min(rect.bottom, viewportHeight) - Math.max(rect.top, 0);
+                return Math.max(0, visibleHeight); // Clamp to 0 if not visible
+            }
+
+            window.addEventListener('scroll', (event) => {
+                let tabNumber = 'Disseminated';
+                if (isMetadataPreviewFromApp) {
+                    let fullView = document.getElementById('preview-metadatafile-tabs-1');
+                    if (fullView && fullView.ariaHidden == 'false') {
+                        tabNumber = 'Full';
+                    } else {
+                        tabNumber = 'Disseminated';
+                    }
+                }
+                let button = document.getElementById("goToTop" + tabNumber);
+                const visiblePixels = getVisibleFooterHeight(tabNumber);
+                if (visiblePixels > 0) {
+                    button.classList.add('fixedGoTop');
+                    button.classList.remove('goToTop');
+                    button.style.top = window.innerHeight - visiblePixels - 90 + 'px';
+                } else {
+                    button.classList.remove('fixedGoTop');
+                    button.classList.add('goToTop');
+                    button.removeAttribute('style');
+                }
+            });
+        </script> 
+ </body>
+</html>

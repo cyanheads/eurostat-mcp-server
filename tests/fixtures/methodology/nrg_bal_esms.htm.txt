@@ -1,0 +1,2457 @@
+<html xmlns:common="http://www.SDMX.org/resources/SDMXML/schemas/v2_0/common" xmlns:genericmetadata="http://www.SDMX.org/resources/SDMXML/schemas/v2_0/genericmetadata"> 
+ <head> 
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8"> 
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8"> 
+  <title>Energy balances (nrg_bal)</title> 
+  <style type="text/css">
+                
+
+                
+
+                html {
+                    font-family: sans-serif; /* 1 */
+                    -ms-text-size-adjust: 100%; /* 2 */
+                    -webkit-text-size-adjust: 100%; /* 2 */
+                }
+
+                
+
+                body {
+                    margin: 0;
+                }
+
+                
+
+                article,
+                aside,
+                details,
+                figcaption,
+                figure,
+                footer,
+                header,
+                hgroup,
+                main,
+                menu,
+                nav,
+                section,
+                summary {
+                    display: block;
+                }
+
+                
+
+                audio,
+                canvas,
+                progress,
+                video {
+                    display: inline-block; /* 1 */
+                    vertical-align: baseline; /* 2 */
+                }
+
+                
+
+                audio:not([controls]) {
+                    display: none;
+                    height: 0;
+                }
+
+                
+
+                [hidden],
+                template {
+                    display: none;
+                }
+
+                
+
+                a {
+                    background-color: transparent;
+                }
+
+                
+
+                a:active,
+                a:hover {
+                    outline: 0;
+                }
+
+                
+
+                abbr[title] {
+                    border-bottom: 1px dotted;
+                }
+
+                
+
+                b,
+                strong {
+                    font-weight: bold;
+                }
+
+                
+
+                dfn {
+                    font-style: italic;
+                }
+
+                
+
+                h1 {
+                    font-size: 2em;
+                    margin: 0.67em 0;
+                }
+
+                
+
+                mark {
+                    background: #ff0;
+                    color: #000;
+                }
+
+                
+
+                small {
+                    font-size: 80%;
+                }
+
+                
+
+                sub,
+                sup {
+                    font-size: 75%;
+                    line-height: 0;
+                    position: relative;
+                    vertical-align: baseline;
+                }
+
+                sup {
+                    top: -0.5em;
+                }
+
+                sub {
+                    bottom: -0.25em;
+                }
+
+                
+
+                img {
+                    border: 0;
+                }
+
+                
+
+                svg:not(:root) {
+                    overflow: hidden;
+                }
+
+                
+
+                figure {
+                    margin: 1em 40px;
+                }
+
+                
+
+                hr {
+                    -moz-box-sizing: content-box;
+                    box-sizing: content-box;
+                    height: 0;
+                }
+
+                /**
+                * Contain overflow in all browsers.
+                */
+
+                pre {
+                    overflow: auto;
+                }
+
+                
+
+                code,
+                kbd,
+                pre,
+                samp {
+                    font-family: monospace, monospace;
+                    font-size: 1em;
+                }
+
+                
+
+                button,
+                input,
+                optgroup,
+                select,
+                textarea {
+                    color: inherit; /* 1 */
+                    font: inherit; /* 2 */
+                    margin: 0; /* 3 */
+                }
+
+                
+
+                button {
+                    overflow: visible;
+                }
+
+                
+
+                button,
+                select {
+                    text-transform: none;
+                }
+
+                
+
+                button,
+                html input[type="button"], /* 1 */
+                input[type="reset"],
+                input[type="submit"] {
+                    -webkit-appearance: button; /* 2 */
+                    cursor: pointer; /* 3 */
+                }
+
+                
+
+                button[disabled],
+                html input[disabled] {
+                    cursor: default;
+                }
+
+                
+
+                button::-moz-focus-inner,
+                input::-moz-focus-inner {
+                    border: 0;
+                    padding: 0;
+                }
+
+                
+
+                input {
+                    line-height: normal;
+                }
+
+                
+
+                input[type="checkbox"],
+                input[type="radio"] {
+                    box-sizing: border-box; /* 1 */
+                    padding: 0; /* 2 */
+                }
+
+                
+
+                input[type="number"]::-webkit-inner-spin-button,
+                input[type="number"]::-webkit-outer-spin-button {
+                    height: auto;
+                }
+
+                
+
+                input[type="search"] {
+                    -webkit-appearance: textfield; /* 1 */
+                    -moz-box-sizing: content-box;
+                    -webkit-box-sizing: content-box; /* 2 */
+                    box-sizing: content-box;
+                }
+
+                
+
+                input[type="search"]::-webkit-search-cancel-button,
+                input[type="search"]::-webkit-search-decoration {
+                    -webkit-appearance: none;
+                }
+
+                
+
+                fieldset {
+                    border: 1px solid #c0c0c0;
+                    margin: 0 2px;
+                    padding: 0.35em 0.625em 0.75em;
+                }
+
+                
+
+                legend {
+                    border: 0; /* 1 */
+                    padding: 0; /* 2 */
+                }
+
+                
+
+                textarea {
+                    overflow: auto;
+                }
+
+                
+
+                optgroup {
+                    font-weight: bold;
+                }
+
+                /* Tables
+                ========================================================================== */
+
+                
+
+                table {
+                    border-collapse: collapse;
+                    border-spacing: 0;
+                }
+
+                
+            </style> 
+  <style type="text/css">
+                
+
+
+                
+
+
+                
+                .container {
+                    position: relative;
+                    width: 100%;
+                    margin: 0 auto;
+                    padding: 0 20px;
+                    box-sizing: border-box;
+                    overflow: unset; 
+                }
+                .column, .columns {
+                    width: 100%;
+                    float: left;
+                    box-sizing: border-box;
+                }
+
+                
+                @media (min-width: 400px) {
+                    .container {
+                        width: 85%;
+                        padding: 0; }
+                }
+
+                
+                @media (min-width: 550px) {
+                    .container {
+                        width: 80%; }
+
+                    .one.column,
+                    .one.columns                    { width: 4.66666666667%; }
+                    .two.columns                    { width: 13.3333333333%; }
+                    .three.columns                  { width: 22%;            }
+                    .four.columns                   { width: 30.6666666667%; }
+                    .five.columns                   { width: 39.3333333333%; }
+                    .six.columns                    { width: 48%;            }
+                    .seven.columns                  { width: 56.6666666667%; }
+                    .eight.columns                  { width: 65.3333333333%; }
+                    .nine.columns                   { width: 74.0%;          }
+                    .ten.columns                    { width: 82.6666666667%; }
+                    .eleven.columns                 { width: 91.3333333333%; }
+                    .twelve.columns                 { width: 100%; margin-left: 0; }
+
+                    .one-third.column               { width: 30.6666666667%; }
+                    .two-thirds.column              { width: 65.3333333333%; }
+
+                    .one-half.column                { width: 48%; }
+
+                
+                    .offset-by-one.column,
+                    .offset-by-one.columns          { margin-left: 8.66666666667%; }
+                    .offset-by-two.column,
+                    .offset-by-two.columns          { margin-left: 17.3333333333%; }
+                    .offset-by-three.column,
+                    .offset-by-three.columns        { margin-left: 26%;            }
+                    .offset-by-four.column,
+                    .offset-by-four.columns         { margin-left: 34.6666666667%; }
+                    .offset-by-five.column,
+                    .offset-by-five.columns         { margin-left: 43.3333333333%; }
+                    .offset-by-six.column,
+                    .offset-by-six.columns          { margin-left: 52%;            }
+                    .offset-by-seven.column,
+                    .offset-by-seven.columns        { margin-left: 60.6666666667%; }
+                    .offset-by-eight.column,
+                    .offset-by-eight.columns        { margin-left: 69.3333333333%; }
+                    .offset-by-nine.column,
+                    .offset-by-nine.columns         { margin-left: 78.0%;          }
+                    .offset-by-ten.column,
+                    .offset-by-ten.columns          { margin-left: 86.6666666667%; }
+                    .offset-by-eleven.column,
+                    .offset-by-eleven.columns       { margin-left: 95.3333333333%; }
+
+                    .offset-by-one-third.column,
+                    .offset-by-one-third.columns    { margin-left: 34.6666666667%; }
+                    .offset-by-two-thirds.column,
+                    .offset-by-two-thirds.columns   { margin-left: 69.3333333333%; }
+
+                    .offset-by-one-half.column,
+                    .offset-by-one-half.columns     { margin-left: 52%; }
+
+                }
+
+
+                
+                html {
+                    font-size: 62.5%; }
+                body {
+                    font-size: 1.5em; /* currently ems cause chrome bug misinterpreting rems on body element */
+                    line-height: 1.6;
+                    font-weight: 400;
+                    font-family: "Raleway", "HelveticaNeue", "Helvetica Neue", Helvetica, Arial, sans-serif;
+                    color: #222; }
+
+
+                
+                h1, h2, h3, h4, h5, h6 {
+                    margin-top: 0;
+                    margin-bottom: 2rem;
+                    font-weight: 300; }
+                h1 { font-size: 4.0rem; line-height: 1.2;  letter-spacing: -.1rem;}
+                h2 { font-size: 3.6rem; line-height: 1.25; letter-spacing: -.1rem; }
+                h3 { font-size: 3.0rem; line-height: 1.3;  letter-spacing: -.1rem; }
+                h4 { font-size: 2.4rem; line-height: 1.35; letter-spacing: -.08rem; }
+                h5 { font-size: 1.8rem; line-height: 1.5;  letter-spacing: -.05rem; }
+                h6 { font-size: 16px; line-height: 24px;  font-weight:700 }
+
+                /* Larger than phablet */
+                @media (min-width: 550px) {
+                    h1 { font-size: 5.0rem; }
+                    h2 { font-size: 4.2rem; }
+                    h3 { font-size: 3.6rem; }
+                    h4 { font-size: 3.0rem; }
+                    h5 { font-size: 2.4rem; }
+                    h6 { font-size: 16px; line-height: 24px;  font-weight:700 }
+                }
+
+                p {
+                    margin-top: 0;
+                }
+
+
+                
+                a {
+                    color: #0E47CB;
+                    text-decoration: underline;
+                }
+                a:hover {
+                    color: #072A7B;
+                }
+
+
+                
+                .button,
+                button,
+                input[type="submit"],
+                input[type="reset"],
+                input[type="button"] {
+                    display: inline-block;
+                    height: 38px;
+                    padding: 0 30px;
+                    color: #555;
+                    text-align: center;
+                    font-size: 11px;
+                    font-weight: 600;
+                    line-height: 38px;
+                    text-transform: none;
+                    text-decoration: none;
+                    white-space: nowrap;
+                    background-color: transparent;
+                    border-radius: 4px;
+                    border: 1px solid #bbb;
+                    cursor: pointer;
+                    box-sizing: border-box; }
+                .button:hover,
+                button:hover,
+                input[type="submit"]:hover,
+                input[type="reset"]:hover,
+                input[type="button"]:hover,
+                .button:focus,
+                button:focus,
+                input[type="submit"]:focus,
+                input[type="reset"]:focus,
+                input[type="button"]:focus {
+                    color: #333;
+                    border-color: #888;
+                    outline: 0; }
+                .button.button-primary,
+                button.button-primary,
+                input[type="submit"].button-primary,
+                input[type="reset"].button-primary,
+                input[type="button"].button-primary {
+                    color: #FFF;
+                    background-color: #33C3F0;
+                    border-color: #33C3F0; }
+                .button.button-primary:hover,
+                button.button-primary:hover,
+                input[type="submit"].button-primary:hover,
+                input[type="reset"].button-primary:hover,
+                input[type="button"].button-primary:hover,
+                .button.button-primary:focus,
+                button.button-primary:focus,
+                input[type="submit"].button-primary:focus,
+                input[type="reset"].button-primary:focus,
+                input[type="button"].button-primary:focus {
+                    color: #FFF;
+                    background-color: #1EAEDB;
+                    border-color: #1EAEDB; }
+
+
+                
+                input[type="email"],
+                input[type="number"],
+                input[type="search"],
+                input[type="text"],
+                input[type="tel"],
+                input[type="url"],
+                input[type="password"],
+                textarea,
+                select {
+                    height: 38px;
+                    padding: 6px 10px; /* The 6px vertically centers text on FF, ignored by Webkit */
+                    background-color: #fff;
+                    border: 1px solid #D1D1D1;
+                    border-radius: 4px;
+                    box-shadow: none;
+                    box-sizing: border-box; }
+                
+                input[type="email"],
+                input[type="number"],
+                input[type="search"],
+                input[type="text"],
+                input[type="tel"],
+                input[type="url"],
+                input[type="password"],
+                textarea {
+                    -webkit-appearance: none;
+                    -moz-appearance: none;
+                    appearance: none; }
+                textarea {
+                    min-height: 65px;
+                    padding-top: 6px;
+                    padding-bottom: 6px; }
+                input[type="email"]:focus,
+                input[type="number"]:focus,
+                input[type="search"]:focus,
+                input[type="text"]:focus,
+                input[type="tel"]:focus,
+                input[type="url"]:focus,
+                input[type="password"]:focus,
+                textarea:focus,
+                select:focus {
+                    border: 1px solid #33C3F0;
+                    outline: 0; }
+                label,
+                legend {
+                    display: block;
+                    margin-bottom: .5rem;
+                    font-weight: 600; }
+                fieldset {
+                    padding: 0;
+                    border-width: 0; }
+                input[type="checkbox"],
+                input[type="radio"] {
+                    display: inline; }
+                label > .label-body {
+                    display: inline-block;
+                    margin-left: .5rem;
+                    font-weight: normal; }
+
+
+                
+                ul {
+                    list-style: disc inside;
+                    ul { list-style: circle inside; }
+                    ul ul { list-style: square inside; }}
+                ol {
+                    list-style: decimal inside; }
+                ol, ul {
+                    padding-left: 0;
+                    margin: 5px 0 5px 51px;
+                    text-indent: -21px; }
+                li {
+                    margin-bottom: 1rem; }
+
+
+                
+                code {
+                    padding: .2rem .5rem;
+                    margin: 0 .2rem;
+                    font-size: 90%;
+                    white-space: nowrap;
+                    background: #F1F1F1;
+                    border: 1px solid #E1E1E1;
+                    border-radius: 4px; }
+                pre > code {
+                    display: block;
+                    padding: 1rem 1.5rem;
+                    white-space: pre; }
+
+
+                
+
+
+                
+                button,
+                .button {
+                    margin-bottom: 1rem; }
+                input,
+                textarea,
+                select,
+                fieldset {
+                    margin-bottom: 1.5rem; }
+                pre,
+                blockquote,
+                dl,
+                figure,
+                table,
+                p,
+                form {
+                    margin-bottom: 2.5rem; }
+
+
+                
+                .u-full-width {
+                    width: 100%;
+                    box-sizing: border-box; }
+                .u-max-full-width {
+                    max-width: 100%;
+                    box-sizing: border-box; }
+                .u-pull-right {
+                    float: right; }
+                .u-pull-left {
+                    float: left; }
+
+
+                
+                hr {
+                    margin-top: 3rem;
+                    margin-bottom: 3.5rem;
+                    border-width: 0;
+                    border-top: 1px solid #E1E1E1; }
+
+
+                
+                .container:after,
+                .row:after,
+                .u-cf {
+                    content: "";
+                    display: table;
+                    clear: both; }
+
+
+                
+
+
+                
+                @media (min-width: 400px) {}
+
+                
+                @media (min-width: 550px) {}
+
+                
+                @media (min-width: 750px) {}
+
+                
+                @media (min-width: 1000px) {}
+
+                
+                @media (min-width: 1200px) {}
+
+                
+                @media print {
+                    body {
+                        -webkit-print-color-adjust: exact;
+                        print-color-adjust: exact;
+                        zoom: 60%;
+                        background-color: white;
+                    }
+
+                    svg {
+                        -webkit-print-color-adjust: exact;
+                        print-color-adjust: exact;
+                    }
+
+                    img {
+                        max-width: 100%;
+                        height: auto;
+                    }
+
+                    b {
+                        font-size: 25px !important;
+                    }
+
+                    .no-print {
+                        display:none !important;
+                    }
+
+                    .selectedAccordion {
+                        print-color-adjust: economy;
+                    }
+                    .selected {
+                        print-color-adjust: economy;
+                    }
+                    .ui-icon-locked {
+                        print-color-adjust: exact;
+                    }
+                }
+            </style> 
+  <style type="text/css">
+                .menu, .twelve.columns, .nationalMetadataList {
+                    border-style: solid;
+                    border-color: #b9b9b9;
+                    border-radius: 5px;
+                    border-width: thin;
+                }
+
+                .slider.round { }
+
+                .ui-widget-content {
+                    background: white;
+                    a { color: #0E47CB; }
+                    a:hover { color: #072A7B; }
+                }
+
+                .menuItem {
+                    text-decoration: none;
+                    display: block;
+                    padding: 2px 5px;
+                    font-size:16px;
+                    color: #0e47cb;
+                    min-height: 42px;
+                    align-content: center;
+                    border-bottom: 2px solid rgb(198 216 239 / 25%);
+                }
+
+                .menuItem:hover{
+                    background-color: rgb(198 216 239 / 25%);
+                    color: #0e47cb;
+                }
+
+                .menuBar {
+                    border-width: 3px;
+                    border-color: rgb(198 216 239 / 25%);
+                    border-radius: 5px;
+                }
+
+                @media only screen  {
+                    .menuBarContent {
+                        scroll-behavior: smooth;
+                        overflow-y: auto;
+                    }
+                }
+
+                .dynamicTop {
+                    position: sticky;
+                    margin-bottom: 2%;
+                    top: 120px;
+                    width: 23%;
+                }
+
+                @media only screen {
+                    .selected {
+                        color: #0e47cb !important;
+                        background-color: rgb(198 216 239 / 25%) !important;
+                    }
+
+                    .selectedAccordion {
+                        background-color: rgb(198 216 239 / 25%) !important;
+                    }
+                }
+
+                a {
+                    display: inline;
+                }
+                .bookm-concept {
+                    scroll-margin-top: 120px;
+                }
+
+                p {
+                    margin: 5px 0 5px 0;
+                    font-size:15px;
+                }
+
+                h6 {
+                    margin: 1rem 0 1rem 0;
+                    clear: both; 
+                }
+
+                .annexesHead {
+                    margin: 1rem 0 5px 0;
+                }
+
+                hr {
+                    height: 2px;
+                    border-width: 0;
+                    color: gray;
+                    background-color: gray;
+                    opacity: 0.5;
+                    margin: 1.5rem 0 1.5rem 0;
+                }
+
+                .accordion {
+                    cursor: pointer;
+                    padding: 18px;
+                    width: 100%;
+                    border: none;
+                    text-align: left;
+                    outline: none;
+                    font-size: 23px !important;
+                    transition: 0.4s;
+                    font-weight:500;
+                    margin-bottom: unset;
+                    align-content: center;
+                    min-height: 80px;
+                }
+
+                .accordion:hover {
+                    background-color: rgb(198 216 239 / 25%);
+                }
+
+                .nonActiveAccorrdionArrow {
+                    display: none;
+                }
+
+                .accordion:after {
+                    float: right;
+                    margin-left: 5px;
+                }
+
+                .nationalMetadataBtn {
+                    border: 2px solid #143FD9 !important;
+                    height: min-content;
+                }
+                #nationalMetadataBtn {
+                    color: #143FD9;
+                    font-size:15px;
+                    font-weight: 500;
+                }
+                #nationalMetadataBtn:hover {
+                    color: #436DD9;
+                }
+
+                .toggleAllAccs {
+                    color: #143FD9;
+                    border: 2px solid #FFFFFF !important;
+                    font-size:15px !important;
+                    font-weight: 400;
+                    height: min-content;
+                }
+
+                .toggleAllAccs:hover {
+                    border: 2px solid #143FD9 !important;
+                }
+
+                .doNotShowMsg {
+                    display: none;
+                }
+
+                .toEuropeanFileBtn {
+                    color: #143FD9;
+                    background-color: #143FD9 !important;
+                    border: 2px solid #143FD9 !important;
+                    font-size:15px !important;
+                    font-weight: 400;
+                    height: min-content;
+                }
+
+                .goToTop {
+                    display: inline-grid;
+                    position: sticky;
+                    width: 87px;
+                    height: 68px;
+                    top: 90%;
+                    left: 98%;
+                    color: #0e47cb;
+                    justify-items: center;
+                }
+
+                .goToTopIcon {
+                    background-color: #143FD9 !important;
+                    color: white !important;
+                    width: 40px;
+                    height: 40px;
+                    align-content: center;
+                    position: absolute;
+                    text-align: center;
+                    border-radius: 50%;
+                    align-items: center;
+                }
+
+                .goToTopText {
+                    font-size:16px;
+                    font-size: small;
+                    align-self: center;
+                    position: absolute;
+                    align-content: center;
+                    text-align: center;
+                    align-items: center;
+                    align-self: end;
+                    color: black;
+                }
+
+                .panel {
+                    padding: 0 18px;
+                    background-color: white;
+                    max-height: 0;
+                    overflow: hidden;
+                    transition: max-height 0.2s ease-out;
+                    font-size: 15px;
+                    border-bottom-style: solid;
+                    border-width: 3px;
+                    border-color: rgb(198 216 239 / 25%);
+                }
+
+                .switch {
+                    position: relative;
+                    display: inline-block;
+                    width: 60px;
+                    height: 34px;
+                }
+
+                .switch input {
+                    opacity: 0;
+                    width: 0;
+                    height: 0;
+                }
+
+                .slider {
+                    position: absolute;
+                    cursor: pointer;
+                    top: 0;
+                    left: 0;
+                    right: 0;
+                    bottom: 0;
+                    background-color: #dee3e6;
+                    -webkit-transition: .4s;
+                    transition: .4s;
+                    border-color: #143FD9;
+                }
+
+                .slider:before {
+                    position: absolute;
+                    content: "";
+                    height: 26px;
+                    width: 26px;
+                    left: 4px;
+                    bottom: 4px;
+                    background-color: #143FD9;
+                    -webkit-transition: .4s;
+                    transition: .4s;
+                }
+
+                input:checked + .slider {
+                    background-color: #143FD9;
+                }
+
+                input:focus + .slider {
+                    box-shadow: 0 0 1px #143FD9;
+                    color: red;
+                }
+
+                input:checked + .slider:before {
+                    -webkit-transform: translateX(26px);
+                    -ms-transform: translateX(26px);
+                    transform: translateX(26px);
+                    align-content: center;
+                    background-color: white;
+                    left: 2px
+                }
+
+                input .slider:after {
+                    border-radius: 50%;
+                }
+
+                /* Rounded sliders */
+                .slider.round {
+                    border-radius: 34px;
+                    border-style: solid;
+                    border-width: 2px;
+                }
+
+                .slider.round:before {
+                    border-radius: 50%;
+                    top: 2px;
+                }
+
+                .checkShortMetadata {
+                    position: absolute;
+                    height: 26px;
+                    width: 26px;
+                    top: 2px;
+                    left: 4px;
+                    bottom: 0;
+                    fill: #143FD9;
+                }
+
+                .shortMetadata {
+                    fill: white;
+                }
+
+                .checkFullMetadata {
+                    position: absolute;
+                    height: 26px;
+                    width: 26px;
+                    top: 2px;
+                    left: 29px;
+                    right: 0;
+                    bottom: 0;
+                    fill: #dee3e6;
+                }
+
+                .fullMetadata {
+                    fill: #143FD9;
+                }
+
+                .countryElmnt {
+                    font-size: 15px;
+                    font-weight: 500;
+                    margin: 7px 0;
+                    color: #0e47cb !important;
+                }
+                .countryElmnt:hover {
+                    text-decoration: underline;
+                }
+
+                div#html-preview ul {
+                    display: grid;
+                }
+
+                div#html-preview ol {
+                    display: grid;
+                }
+
+                div#html-preview ul a, div#html-preview ol a {
+                    display: inline;
+                    background: none;
+                    color: #0E47CB;
+                    text-decoration: underline;
+                }
+                div#html-preview ul a:hover, div#html-preview ol a:hover {
+                    color: #072A7B;
+                }
+
+                .nationalMetadataList {
+                    a {
+                        font-size: 15px;
+                        color: #1846D0;
+                        text-decoration: none;
+                    }
+                    a:hover {
+                        color: #072A7B;
+                        text-decoration: underline;
+                    }
+                    p {
+                        margin: 0 0 0;
+                        height: 35px;
+                        line-height: 1;
+                    }
+                }
+                .countryGroupHeader {
+                    font-weight: 600;
+                    font-size: large;
+                    color: #4f535f;
+                }
+
+                .hide {
+                    display: none;
+                }
+
+                .fullscreen-container {
+                    position: fixed;
+                    top: 0;
+                    bottom: 0;
+                    left: 0;
+                    right: 0;
+                    background: rgba(90, 90, 90, 0.5);
+                    z-index: 9999;
+                }
+
+                .informationMsg {
+                    position: fixed;
+                    top: 30%;
+                    left: 35%;
+                    border-style: solid;
+                    border-color: lightgray;
+                    background-color: white;
+                    padding: 25px;
+                    width: 500px;
+                }
+
+                .image-container {
+                    position: relative;
+                    display: inline-block;
+                    max-width: 100%
+                }
+
+                .image-container img {
+                    width: auto;
+                    height: auto;
+                    cursor:pointer;
+                }
+
+                .overlay {
+                    position: absolute;
+                    bottom: 0;
+                    width: 100%;
+                    max-height: 24px;
+                    text-align: center;
+                    background-color: rgba(0, 0, 0, 0.5);
+                    color: white;
+                    font-size: 1.1em;
+                    font-family: Arial, sans-serif;
+                    font-style: normal;
+                    padding: 2px 0;
+                    opacity: 0;
+                    transition: opacity 0.1s;
+                }
+
+                .overlay img {
+                    margin:  0 8px -2px 0;
+                    width: 15px;
+                    height: 15px;
+                    filter: invert(100%) brightness(100%) contrast(100%);
+                }
+
+                .image-container:hover .overlay {
+                    opacity: 1;
+                    cursor: pointer;
+                }
+
+                .top-overlay {
+                    width: 100%;
+                    text-align: right;
+                    background-color: white;
+                    color: white;
+                    font-size: 1.5em;
+                    font-family: Arial, sans-serif;
+                    display: flex;
+                    justify-content: flex-end;
+                    align-items: center;
+                    cursor: pointer;
+                }
+
+                .blue-square {
+                    display: flex;
+                    justify-content: center;
+                    align-items: center;
+                    width: 40px;
+                    height: 40px;
+                    background-color: white;
+                    border: 2px solid #4169E1;
+                    border-radius: 4px;
+                    margin-bottom: 8px;
+                }
+
+                .blue-square img {
+                    width: 15px;
+                    height: 15px;
+                    filter: invert(20%) sepia(75%) saturate(4300%) hue-rotate(220deg) brightness(90%) contrast(100%);
+                }
+
+                .blue-square:hover {
+                    background-color: #4169E1;
+                }
+
+                .blue-square:hover img {
+                    filter: invert(100%) brightness(100%) contrast(100%);
+                }
+
+                .modal {
+                    display: none;
+                    position: fixed;
+                    z-index: 100;
+                    left: 0;
+                    top: 0;
+                    width: 100%;
+                    height: 100%;
+                    overflow: auto;
+                    background-color: white;
+                    align-content: center;
+                }
+
+                .modal-content {
+                    margin: auto;
+                    display: block;
+                    max-width: 80vw;
+                    max-height: 80vh;
+                    width: auto;
+                    height: auto;
+                }
+
+                .close {
+                    position: absolute;
+                    top: 15px;
+                    right: 35px;
+                    color: #ffffff;
+                    font-size: 40px;
+                    font-weight: bold;
+                    line-height: 0;
+                }
+
+                .close img {
+                    width: 30px;
+                    padding: 10px;
+                    filter: brightness(100%) contrast(100%);
+                }
+
+                .close:hover {
+                    border: 2px solid #252B37;
+                    background: #E7EDFB;
+                    border-radius: 4px;
+                }
+            </style> 
+  <script type="text/javascript">
+                function refreshTooltipsHandlers() {
+                    // let the browser handle tooltips
+                    if ($(document).data("ui-tooltip")) {
+                        $(document).tooltip("destroy");
+                    }
+                }
+                function selectBtn(element, tabNumber) {
+                    let allHeadings = document.getElementsByClassName("accordion");
+                    for (let heading of allHeadings) {
+                        heading.classList.remove('selectedAccordion');
+                    }
+                    let searchedContent = 'shortContent' + tabNumber;
+                    let fullMetadataElement = document.getElementById("detailTog" + tabNumber);
+                    if (fullMetadataElement.classList.contains("fullMetadata")) {
+                        searchedContent = 'detailContent' + tabNumber;
+                    }
+                    let displayedContentItems = document.getElementById(searchedContent);
+                    let displayedHeadings = displayedContentItems.getElementsByClassName('accordion');
+                    for (let displayedHeading of displayedHeadings) {
+                        let anchorTag = displayedHeading.getElementsByTagName('a').length === 2 ? displayedHeading.getElementsByTagName('a')[1] : displayedHeading.getElementsByTagName('a')[0];
+                        if (anchorTag.getAttribute('name').trim() === element.getAttribute('href').replace('#','').trim() && !displayedHeading.classList.contains('selectedAccordion')) {
+                            displayedHeading.classList.add('selectedAccordion');
+                        }
+                    }
+                    for(let el of document.getElementsByClassName("menuItem")) {
+                        el.classList.remove("selected");
+                    }
+                    element.classList.add("selected");
+                }
+
+                function toggleNationalMetadataList(elt, tabNumber) {
+                    var nationalMetadataList = document.getElementById("nationalMetadataList" + tabNumber);
+                    if(nationalMetadataList.style.display == "none") {
+                        nationalMetadataList.style.display = "block";
+                    } else {
+                        nationalMetadataList.style.display = "none";
+                    }
+
+                    elt.getElementsByTagName("div")[0].getElementsByTagName("div")[1].classList.toggle("nonActiveAccorrdionArrow");
+                    elt.getElementsByTagName("div")[0].getElementsByTagName("div")[2].classList.toggle("nonActiveAccorrdionArrow");
+
+                    var lastBorder = document.getElementById("others" + tabNumber);
+                    if (!lastBorder) {
+                        lastBorder = document.getElementById("candidates" + tabNumber);
+                    }
+                    const borderHtml = 'border-right:solid 2px #B3B3B3;';
+                    var lastGroupHtml = lastBorder.innerHTML;
+                    const lastBorderIndex = lastGroupHtml.lastIndexOf(borderHtml);
+                    const lastDivIndex = lastGroupHtml.lastIndexOf('div class=');
+                    if (lastBorderIndex > 0 && lastBorderIndex > lastDivIndex) {
+                        lastBorder.innerHTML = lastGroupHtml.slice(0, lastBorderIndex) + lastGroupHtml.slice(lastBorderIndex+borderHtml.length, lastGroupHtml.length);
+                    }
+                }
+
+                function goToEuropeanFile(url) {
+                    window.location.href = url;
+                }
+
+                function toggleBtn(event, tabNumber, switchCheckMark) {
+                    if (event.button == 0) {
+                        var shortMetadataElement = document.getElementById("shortTog" + tabNumber);
+                        var fullMetadataElement = document.getElementById("detailTog" + tabNumber);
+                        fullMetadataElement.classList.toggle("fullMetadata");
+                        shortMetadataElement.classList.toggle("shortMetadata");
+                        if (shortMetadataElement.classList.length == 2) {
+                            displayDetail = "none";
+                            displayShort = "block";
+                        } else {
+                            displayDetail = "block";
+                            displayShort = "none";
+                        }
+                        if (tabNumber) {
+                            document.getElementById("shortSummary" + tabNumber).style.display = displayShort;
+                            document.getElementById("detailSummary" + tabNumber).style.display = displayDetail;
+                            document.getElementById("shortContent" + tabNumber).style.display = displayShort;
+                            document.getElementById("detailContent" + tabNumber).style.display = displayDetail;
+                        }
+                        if (switchCheckMark) {
+                            // for checked mark switch
+                            let checkMark = document.getElementById('checkboxFullMd' + tabNumber);
+                            checkMark.checked = !checkMark.checked;
+                        }
+                        resizeConceptsSummary(tabNumber);
+                    }
+                }
+
+                function toggleAccordion(elt) {
+                    elt.classList.toggle("active");
+                    var panel = elt.nextElementSibling;
+                    if (elt.classList.contains("active")) {
+                        panel.style.maxHeight = "fit-content";
+                    } else {
+                        panel.style.maxHeight = null;
+                    }
+                    elt.getElementsByTagName("div")[0].getElementsByTagName("div")[0].classList.toggle("nonActiveAccorrdionArrow");
+                    elt.getElementsByTagName("div")[0].getElementsByTagName("div")[1].classList.toggle("nonActiveAccorrdionArrow");
+                    // recalculate menu position when expanding from bottom up accordions individually to avoid
+                    // incorrect scroll of the Contents menu
+                    highlightConceptInMenu();
+                }
+
+                function toggleAllAccordions(expandAll, tabNumber) {
+                    // if the button outerText is 'Expand all' we need to perform collapse
+                    // the text on the button is updated in the end of the function
+                    let shortContent = document.getElementById("shortContent" + tabNumber);
+                    let detailContent = document.getElementById("detailContent" + tabNumber);
+                    if (shortContent) {
+                        let buttons = shortContent.getElementsByTagName("button");
+                        if (buttons.length > 0) {
+                            Array.from(buttons).forEach(btn => {
+                                if (expandAll) {
+                                    if (!btn.classList.contains("active")) {
+                                        btn.click();
+                                    }
+                                } else {
+                                    if (btn.classList.contains("active")) {
+                                        btn.click();
+                                    }
+                                }
+                            });
+                        }
+                    }
+                    if (detailContent) {
+                        let buttons = detailContent.getElementsByTagName("button");
+                        if (buttons.length > 0) {
+                            Array.from(buttons).forEach(btn => {
+                                if (expandAll) {
+                                    if (!btn.classList.contains("active")) {
+                                        btn.click();
+                                    }
+                                } else {
+                                    if (btn.classList.contains("active")) {
+                                        btn.click();
+                                    }
+                                }
+                            });
+                        }
+                    }
+                }
+
+                function showInformationMsg(tabNumber) {
+                    document.getElementById("informationMsgContainer" + tabNumber).classList.toggle("hide");
+                }
+            </script>
+  <script src="https://europa.eu/webtools/load.js" type="text/javascript" defer></script>
+  <script type="application/json">{"utility": "piwik", "siteID": 59, "sitePath": ["ec.europa.eu\/eurostat\/cache\/metadata"], "lang": "en", "siteSection": "explanatory notes", "is404": false, "is403": false}</script> 
+ </head> 
+ <body> <a class="goToTop" href="#"> 
+   <div class="goToTopIcon no-print"> 
+    <svg width="24" height="24" style="fill: white; vertical-align: middle;" xmlns="http://www.w3.org/2000/svg"> <path d="m3.293 11.293 1.414 1.414L11 6.414V20h2V6.414l6.293 6.293 1.414-1.414L12 2.586l-8.707 8.707z"></path> 
+    </svg> 
+   </div> 
+   <div class="goToTopText no-print">
+    Back to top
+   </div> </a> 
+  <div id="html-preview" style="margin-top: -90px;"> 
+   <div id="mainContainerDisseminated" class="container" style="width: 76%; margin-top: 12px;"> 
+    <div class="row" style="position:sticky; top:0; background-color:white; z-index:1"> 
+     <div class="three columns"> <a href="https://ec.europa.eu/eurostat" target="_parent"><img src="https://ec.europa.eu/eurostat/cache/metadata/img/estat-logo.svg" alt="Eurostat logo" style="width:185px; padding:10px 0; margin-top: 21px;"></a> 
+     </div> 
+     <div class="seven columns" style="text-align: center; margin-top: 15px;"> <b style="font-size: 35px;">Reference metadata</b>
+      <img src="https://ec.europa.eu/eurostat/cache/metadata/img/i111.jpg" alt="Information message" class="no-print" style="padding:2px 10px; cursor:pointer;" onclick="showInformationMsg('Disseminated');">
+     </div> 
+     <div id="informationMsgContainerDisseminated" class="fullscreen-container hide"> 
+      <div class="informationMsg"> 
+       <p> Reference metadata describe statistical concepts and methodologies used for the collection and generation of data. They provide information on data quality and, since they are strongly content-oriented, assist users in interpreting the data. Reference metadata, unlike structural metadata, can be decoupled from the data. </p> 
+       <p> For more information, please consult our <a href="https://ec.europa.eu/eurostat/web/metadata/overview" target="_parent">metadata website section</a>. </p> 
+       <div onclick="showInformationMsg('Disseminated')" style="cursor: pointer; color: #345092; float: inline-end;">
+        Close
+       </div> 
+      </div> 
+     </div> 
+     <div class="two columns" style="width: 21%;"> 
+      <img src="https://ec.europa.eu/eurostat/cache/metadata/img/img111.png" alt="Graphic logo" style="float: right; width:154px;">
+     </div> 
+     <hr style="margin-top:0; margin-bottom:0; height: 2px; width: 100%;"> 
+    </div> 
+    <div id="buttonsIconsRow" class="row" style="margin-top:1.5rem; margin-bottom:20px; align-items: top; display: flex;"> 
+     <div class="nine columns" style="width: 78%;"> 
+      <p style="FONT-SIZE:26pt !important;">Energy balances (nrg_bal)</p> 
+     </div> 
+     <div class="three columns no-print"> <a style="float:right" href="https://ec.europa.eu/eurostat/api/dissemination/files?file=metadata/nrg_bal_esms.sdmx.zip" target="_parent" xmlns=""><img src="https://ec.europa.eu/eurostat/cache/metadata/img/download111.jpg" alt="Download"></a><a onclick="window.print();" href="#" style="float:right; margin-right:20px"><img src="https://ec.europa.eu/eurostat/cache/metadata/img/print111.jpg" alt="Print"></a> 
+     </div> 
+    </div> 
+    <div class="row" style="margin-bottom: 20px;"> 
+     <div class="eight columns" style="width: 69.333%; font-size:15px;"> 
+      <p style="margin:0">Reference Metadata in Euro SDMX Metadata Structure (ESMS)</p> 
+      <p> Compiling agency: European Commission - Eurostat</p> 
+      <p>Need help? Contact the <a href="https://ec.europa.eu/eurostat/contact-us/user-support" target="_parent">Eurostat user support</a> </p> 
+     </div> 
+    </div> 
+    <div class="row" style="margin: 10px 0 0; clear:both;"> 
+     <div class="eight columns" style="margin-top: 1.3rem; margin-left: 0.5%; width:99.45%"> 
+      <hr style="background-color:rgb(76 89 165 / 50%);"> 
+      <div class="twelve columns" style="text-align: end; border-style: none;">
+          <button id="toggleAllCollapse" type="button" class="toggleAllAccs no-print" onclick="toggleAllAccordions(false,'Disseminated')" style="padding: revert; width: none; margin-right: 20px;"> 
+        <div style="display: flex; min-height: 100%; align-content: center;"> 
+         <div class="arrowUp" style="float: right; align-content: center;"> 
+          <svg style="fill: #143FD9; vertical-align: middle; margin-left: 5px;" viewbox="0 0 30 30" width="24" height="24" xmlns="http://www.w3.org/2000/svg"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+          </svg> 
+         </div> 
+         <div style="color: #143FD9; margin-right: 7px;">
+           Collapse all 
+         </div> 
+        </div> </button><button id="toggleAllExpand" type="button" class="toggleAllAccs no-print" onclick="toggleAllAccordions(true,'Disseminated')" style="padding: revert; width: none;"> 
+        <div style="display: flex; min-height: 100%; align-content: center;"> 
+         <div class="arrowDown" style="float: right; align-content: center;"> 
+          <svg style="fill: #143FD9; vertical-align: middle; margin-left: 5px;" viewbox="0 0 30 30" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+          </svg> 
+         </div> 
+         <div style="color: #143FD9; margin-right: 7px;">
+           Expand all 
+         </div> 
+        </div> </button> 
+      </div> 
+     </div> 
+     <div class="four columns no-print" style="border-width: thin; border-radius: 5px; border-color: rgb(76 89 165 / 50%);                             border-style: solid; background-color: aliceblue; width:410px;position: absolute; margin:0; height: 58px;"> 
+      <div class="row" style="text-align: center; font-size:22px; height: 100%; align-content: center; display: flex; align-items: center;"> 
+       <div style="margin-right: 10px; margin: auto;">
+        Short metadata
+       </div> <label class="switch" onmouseup="toggleBtn(event, 'Disseminated', false)" style="margin-top: 0.5rem; border-radius: 34px; align-content: end;"><input id="checkboxFullMdDisseminated" type="checkbox" aria-label="Switch displayed content (short or full)" xmlns=""><span class="slider round"> 
+         <svg id="shortTogDisseminated" class="checkShortMetadata shortMetadata" width="24" height="24" xmlns="http://www.w3.org/2000/svg"> <path d="M9.993 19.421 3.286 12.58l1.428-1.401 5.293 5.4 9.286-9.286 1.414 1.414L9.993 19.421z"></path> 
+         </svg> 
+         <svg id="detailTogDisseminated" class="checkFullMetadata" width="24" height="24"> <path d="M9.993 19.421 3.286 12.58l1.428-1.401 5.293 5.4 9.286-9.286 1.414 1.414L9.993 19.421z"></path> 
+         </svg> </span></label> 
+       <div style="margin-left: 10px; margin: auto;">
+        Full metadata
+       </div> 
+      </div> 
+     </div> 
+    </div> 
+    <div class="row"> 
+     <div id="menuBarDisseminated" class="three columns menu menuBar dynamicTop"> <a class="menuItem" style="background-color:#0e47cb; color:white; border-top-right-radius: 5px; border-top-left-radius: 5px;"> Contents </a> 
+      <div id="menuBarContentDisseminated" class="menuBarContent"> 
+       <div id="detailSummaryDisseminated" style="display:none"> <a class="menuItem" href="#contactDisseminated" onclick="selectBtn(this,'Disseminated')">1. Contact</a><a class="menuItem" href="#meta_updateDisseminated" onclick="selectBtn(this,'Disseminated')">2. Metadata update</a><a class="menuItem" href="#stat_presDisseminated" onclick="selectBtn(this,'Disseminated')">3. Statistical presentation</a><a class="menuItem" href="#unit_measureDisseminated" onclick="selectBtn(this,'Disseminated')">4. Unit of measure</a><a class="menuItem" href="#ref_periodDisseminated" onclick="selectBtn(this,'Disseminated')">5. Reference Period</a><a class="menuItem" href="#inst_mandateDisseminated" onclick="selectBtn(this,'Disseminated')">6. Institutional Mandate</a><a class="menuItem" href="#confDisseminated" onclick="selectBtn(this,'Disseminated')">7. Confidentiality</a><a class="menuItem" href="#rel_policyDisseminated" onclick="selectBtn(this,'Disseminated')">8. Release policy</a><a class="menuItem" href="#freq_dissDisseminated" onclick="selectBtn(this,'Disseminated')">9. Frequency of dissemination</a><a class="menuItem" href="#accessibility_clarityDisseminated" onclick="selectBtn(this,'Disseminated')">10. Accessibility and clarity</a><a class="menuItem" href="#quality_mgmntDisseminated" onclick="selectBtn(this,'Disseminated')">11. Quality management</a><a class="menuItem" href="#relevanceDisseminated" onclick="selectBtn(this,'Disseminated')">12. Relevance</a><a class="menuItem" href="#accuracyDisseminated" onclick="selectBtn(this,'Disseminated')">13. Accuracy</a><a class="menuItem" href="#timeliness_punctDisseminated" onclick="selectBtn(this,'Disseminated')">14. Timeliness and punctuality</a><a class="menuItem" href="#coher_comparDisseminated" onclick="selectBtn(this,'Disseminated')">15. Coherence and comparability</a><a class="menuItem" href="#cost_burdenDisseminated" onclick="selectBtn(this,'Disseminated')">16. Cost and Burden</a><a class="menuItem" href="#data_revDisseminated" onclick="selectBtn(this,'Disseminated')">17. Data revision</a><a class="menuItem" href="#stat_processDisseminated" onclick="selectBtn(this,'Disseminated')">18. Statistical processing</a><a class="menuItem" href="#comment_dsetDisseminated" onclick="selectBtn(this,'Disseminated')">19. Comment</a><a class="menuItem" href="#relatedmdDisseminated" onclick="selectBtn(this,'Disseminated')">Related metadata</a><a class="menuItem" href="#annexDisseminated" onclick="selectBtn(this,'Disseminated')">Annexes</a><a class="menuItem" href="#footnoteDisseminated" onclick="selectBtn(this,'Disseminated')">Footnotes</a> 
+       </div> 
+       <div id="shortSummaryDisseminated" style="display:block"> <a class="menuItem" href="#shortdata_descrDisseminated" onclick="selectBtn(this,'Disseminated')">Data description</a><a class="menuItem" href="#shortmeta_last_updateDisseminated" onclick="selectBtn(this,'Disseminated')">Metadata last update</a><a class="menuItem" href="#shortstat_conc_defDisseminated" onclick="selectBtn(this,'Disseminated')">Statistical concepts and definitions</a><a class="menuItem" href="#shortstat_unitDisseminated" onclick="selectBtn(this,'Disseminated')">Statistical unit</a><a class="menuItem" href="#shortstat_popDisseminated" onclick="selectBtn(this,'Disseminated')">Statistical population</a><a class="menuItem" href="#shortref_areaDisseminated" onclick="selectBtn(this,'Disseminated')">Reference area</a><a class="menuItem" href="#shortref_periodDisseminated" onclick="selectBtn(this,'Disseminated')">Reference Period</a><a class="menuItem" href="#shortaccuracy_overallDisseminated" onclick="selectBtn(this,'Disseminated')">Accuracy - overall</a><a class="menuItem" href="#shortunit_measureDisseminated" onclick="selectBtn(this,'Disseminated')">Unit of measure</a><a class="menuItem" href="#shortdata_compDisseminated" onclick="selectBtn(this,'Disseminated')">Data compilation</a><a class="menuItem" href="#shortsource_typeDisseminated" onclick="selectBtn(this,'Disseminated')">Source data</a><a class="menuItem" href="#shortfreq_dissDisseminated" onclick="selectBtn(this,'Disseminated')">Frequency of dissemination</a><a class="menuItem" href="#shorttimelinessDisseminated" onclick="selectBtn(this,'Disseminated')">Timeliness</a><a class="menuItem" href="#shortcompar_geoDisseminated" onclick="selectBtn(this,'Disseminated')">Comparability - geographical</a><a class="menuItem" href="#shortcompar_timeDisseminated" onclick="selectBtn(this,'Disseminated')">Comparability - over time</a> 
+       </div> 
+      </div> 
+     </div> 
+     <div id="content" class="nine columns container" style="width: 78%; margin-bottom: 2%; padding: 0 0 0 30px;"> 
+      <div class="row"> 
+       <div style="height: 4px; width: 32px; background-color: #FFCC00; margin-left: 2em; position: absolute;"></div> 
+       <div class="twelve columns" style="border-width: 3px; border-color: rgb(198 216 239 / 25%);"> 
+        <div id="detailContentDisseminated" style="display:none"> <button type="button" title="Individual or organisational contact points for the data or metadata, including information on how to reach the contact points." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="contact"></a><a class="bookm-concept" name="contactDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>1. Contact</span> 
+           <div class=" nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;"> 
+          <h6 title="The name of the organisation of the contact points for the data or metadata."> <a class="bookm-concept" name="contact_organisation"></a>1.1. Contact organisation</h6>
+          <p>European Commission - Eurostat</p>
+          <h6 title="An addressable subdivision of an organisation"> <a class="bookm-concept" name="organisation_unit"></a>1.2. Contact organisation unit</h6>
+          <p>[4D1_E3] Eurostat - Transport and Energy</p>
+          <h6 title="The name of the contact points for the data or metadata."> <a class="bookm-concept" name="contact_name"></a>1.3. Contact name<span class="ui-icon ui-icon-locked no-print" xmlns=""></span> </h6> 
+          <p>Confidential because of GDPR</p> 
+          <h6 title="The area of technical responsibility of the contact, such as 'methodology', 'database management' or 'dissemination'."> <a class="bookm-concept" name="contact_funct"></a>1.4. Contact person function<span class="ui-icon ui-icon-locked no-print"></span> </h6> 
+          <p>Confidential because of GDPR</p> 
+          <h6 title="The postal address of the contact points for the data or metadata."> <a class="bookm-concept" name="contact_mail"></a>1.5. Contact mail address</h6>
+          <p>European Commission - Eurostat<br>Unit ESTAT.E.5: Energy<br>L-2920 Luxembourg</p>
+          <h6 title="E-mail address of the contact points for the data or metadata"> <a class="bookm-concept" name="contact_email"></a>1.6. Contact email address<span class="ui-icon ui-icon-locked no-print"></span> </h6> 
+          <p>Confidential because of GDPR</p> 
+          <h6 title="The telephone number of the contact points for the data or metadata."> <a class="bookm-concept" name="contact_phone"></a>1.7. Contact phone number<span class="ui-icon ui-icon-locked no-print"></span> </h6> 
+          <p>Confidential because of GDPR</p> 
+          <h6 title="Fax number of the contact points for the data or metadata."> <a class="bookm-concept" name="contact_fax"></a>1.8. Contact fax number<span class="ui-icon ui-icon-locked no-print"></span> </h6> 
+          <p>Confidential because of GDPR</p> 
+         </div> <button type="button" title="The date on which the metadata element was inserted or modified in the database." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="meta_update"></a><a class="bookm-concept" name="meta_updateDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>2. Metadata update</span> 
+           <div class=" nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24" xmlns="http://www.w3.org/2000/svg"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;"> 
+          <h6 title="Date of the latest certification provided by the domain manager to confirm that the metadata posted are still up-to-date, even if the content has not been amended."> <a class="bookm-concept" name="meta_certified"></a>2.1. Metadata last certified</h6>
+          <p>3 February 2025</p>
+          <h6 title="Date of the latest dissemination of the metadata."> <a class="bookm-concept" name="meta_posted"></a>2.2. Metadata last posted</h6>
+          <p>3 February 2025</p>
+          <h6 title="Date of last update of the content of the metadata."> <a class="bookm-concept" name="meta_last_update"></a>2.3. Metadata last update</h6>
+          <p>3 February 2025</p>
+         </div> <button type="button" title="Statistical presentation" class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="stat_pres"></a><a class="bookm-concept" name="stat_presDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>3. Statistical presentation</span> 
+           <div class=" nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;"> 
+          <h6 title="Main characteristics of the data set described in an easily understandable manner, referring to the data and indicators disseminated."> <a class="bookm-concept" name="data_descr"></a>3.1. Data description</h6>
+          <p>The energy balance is the most complete statistical accounting of energy products and their flow in the economy. The energy balance allows users to see the total amount of energy extracted from the environment, traded, transformed and used by different types of end-users. It also allows seeing the relative contribution of each energy carrier (fuel, product). The energy balance allows studying the overall domestic energy market and monitoring impacts of energy policies. The energy balance offers a complete view on the energy situation of a country in a compact format, such as on energy consumption of the whole economy and of individual sectors. The energy balance presents all statistically significant energy products (fuels) of a country and their production, transformation and consumption by different type of economic actors (industry, transport, etc.). Therefore, an energy balance is the natural starting point to study the energy sector.</p> 
+          <p>Annual data collection cover in principle the EU Member States, EFTA, EU candidate countries, and potential candidate countries. Time series starts mostly in year 1990.</p> 
+          <p>All data in energy balances are presented in terajoules, kilotonnes of oil equivalent and gigawatt hours.</p>
+          <h6 title="Arrangement or division of objects into groups based on characteristics which the objects have in common."> <a class="bookm-concept" name="class_system"></a>3.2. Classification system</h6>
+          <p>Energy statistics is an integral part of the European system of statistics. Therefore, they also rely on classifications and nomenclatures developed in other fields.</p> 
+          <p>Classifications, nomenclatures and correspondence tables are part of <a href="https://ec.europa.eu/eurostat/web/metadata/concepts-definitions" target="_blank">Eurostat's concepts and definitions</a>.</p> 
+          <p>The classification of the economic activities both in carrying out the surveys and in presenting the results is in accordance to <a href="http://eur-lex.europa.eu/legal-content/EN/TXT/?qid=1407855715400&uri=CELEX:02006R1893-20080429">NACE Rev.2</a>.</p> 
+          <p>Classification of energy products (commodities/carriers) is in general highly consistent with the <a href="http://unstats.un.org/UNSD/energy/ires/default.htm" target="_blank">UN’s International Recommendations for Energy Statistics</a> (especially its chapter 3: “Standard International Energy Product Classification”).</p>
+          <h6 title="Main economic or other sectors covered by the statistics."> <a class="bookm-concept" name="coverage_sector"></a>3.3. Coverage - sector</h6>
+          <p>Energy statistics data covers all major sectors of the economy that are involved in the production, trade, energy transformation or energy consumption (e.g. energy sector, industrial sector, transport, commercial and public services, agricultural/forestry/fishing and households, for annual data).</p> 
+          <p>For further detail information on divisions, groups or class please consult the <a href="https://ec.europa.eu/eurostat/web/energy/methodology#Annual%20data" target="_blank">reporting instructions</a> for annual energy questionnaires.</p>
+          <h6 title="Statistical characteristics of statistical observations."> <a class="bookm-concept" name="stat_conc_def"></a>3.4. Statistical concepts and definitions</h6>
+          <p><span>For energy statistics, definitions, concepts and methodology are harmonised at international level. The methodology is described in the <a href="http://ec.europa.eu/eurostat/web/products-manuals-and-guidelines/-/NRG-2004">Energy Statistics Manual</a></span>. Definitions of Annex A of <a href="http://eur-lex.europa.eu/legal-content/EN/ALL/?uri=CELEX:32008R1099">Regulation (EC) No 1099/2008 on energy statistics</a> apply.</p> 
+          <p>For energy balances, the methodology is not harmonised at international level - international organisations as well as national administrations apply various approaches when constructing energy balance.</p> 
+          <p>The relationships between products and flows of Eurostat’s energy balances in general follow the <a href="http://unstats.un.org/UNSD/energy/ires/default.htm" target="_blank">International Recommendations for Energy Statistics</a>.</p>
+          <h6 title="Entity for which information is sought and for which statistics are ultimately compiled."> <a class="bookm-concept" name="stat_unit"></a>3.5. Statistical unit</h6>
+          <p>The statistical unit may vary in the annual energy statistics. A statistical unit in energy statistics can be for example: enterprises, local units, establishment or household.</p> 
+          <p>Reporting units in energy statistics might be: producers, importers, exporters of oil and petroleum products, households.  </p> 
+          <p style="text-align: justify;">For detailed information on statistical units, see <a href="http://eur-lex.europa.eu/LexUriServ/LexUriServ.do?uri=CELEX:31993R0696:EN:HTML">Council Regulation (EEC) No 696/93 of 15 March 1993 on the statistical units for the observation and analysis of the production system in the Community (Official Journal of the European Communities No L 076, 30 March 1993, p. 1)</a>, Section III of 15 March 1993 on the statistical units for the observation and analysis of the production system in the Community.</p>
+          <h6 title="The total membership or population or 'universe' of a defined class of people, objects or events."> <a class="bookm-concept" name="stat_pop"></a>3.6. Statistical population</h6>
+          <p>Not available - not produced by Eurostat. <span>Specific national information can be found in the </span><a href="https://ec.europa.eu/eurostat/cache/metadata/en/nrg_quant_esms.htm">national metadata files</a><span> built on the basis of the national quality reports</span>. </p>
+          <h6 title="The country or geographic area to which the measured statistical phenomenon relates."> <a class="bookm-concept" name="ref_area"></a>3.7. Reference area</h6>
+          <p style="text-align: justify;">Annual data series cover in principle all Member States of the European Union, EEA EFTA States, all EU candidate countries and all potential candidate countries. This includes energy data for <a href="https://www.energy-community.org/" target="_blank">Energy Community</a><a href="https://www.energy-community.org/" target="_blank"> Contracting Parties</a>. Data for UK are available only for period 1990-2019. The EU total aggregates is also shown.</p>
+          <h6 title="The length of time for which data are available."> <a class="bookm-concept" name="coverage_time"></a>3.8. Coverage - Time</h6>
+          <p>Annual data are available from 1990 for the vast majority of countries.</p>
+          <h6 title="The period of time used as the base of an index number, or to which a constant series refers."> <a class="bookm-concept" name="base_per"></a>3.9. Base period</h6>
+          <p>The concept of base period is not applicable for energy statistics as there is no “index number” or a “constant series”.</p>
+         </div> <button type="button" title="The unit in which the data values are measured." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="unit_measure"></a><a class="bookm-concept" name="unit_measureDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>4. Unit of measure</span> 
+           <div class=" nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;">
+          <p style="text-align: justify;">Basic data on energy quantities are given in fuel specific units e.g. solid and liquid fuels in thousand tonnes, electricity in gigawatt hours, heat and gases in terajoules (TJ). The basic energy quantities data are converted to energy units, i.e. in terajoules and tonnes of oil equivalent to allow comparison of different fuel types.</p> 
+          <p style="text-align: justify;"><span data-mce-mark="1">Units in which countries provide data to Eurostat are defined in Annex B of <a href="http://eur-lex.europa.eu/legal-content/EN/ALL/?uri=CELEX:32008R1099">Regulation (EC) No 1099/2008 on energy statistics</a>. Until reference year 2016 all figures reported are rounded to the nearest whole number. As of reference year 2017, reporting countries can provide data up to 3 decimal places. Some countries provided more decimal places as part of the revision of their historic time series. Some countries opted for continuing reporting with zero decimal places.</span> </p> 
+          <p style="text-align: justify;">The statistical data collection system in the annual energy questionnaires cannot distinguish between the following cases:</p> 
+          <ul> 
+           <li>Data are not available to the reporting authority</li> 
+           <li>Data are confidential and not shown</li> 
+           <li>Energy quantity is a real zero (aka no consumption)</li> 
+           <li>Consumption is negligible (quantity is less than half of the smallest national unit used for reporting)</li> 
+          </ul> 
+          <p style="text-align: justify;">All these cases are shown as “zero” in the annual energy questionnaire and as "0.000" in the datasets for energy balances.</p> 
+          <p style="text-align: justify;">Flag Z indicated logically non-feasible combinations of energy balance and also combinations that are not covered by the reporting templates (countries do not report these data points).</p>
+         </div> <button type="button" title="The period of time or point in time to which the measured observation is intended to refer." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="ref_period"></a><a class="bookm-concept" name="ref_periodDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>5. Reference Period</span> 
+           <div class=" nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;">
+          <p>Annual energy statistics refer to the calendar year (January - December).</p>
+         </div> <button type="button" title="Set of rules or other formal set of instructions assigning responsibility as well as the authority to an organisation for the collection, processing, and dissemination of statistics." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="inst_mandate"></a><a class="bookm-concept" name="inst_mandateDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>6. Institutional Mandate</span> 
+           <div class=" nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;"> 
+          <h6 title="Legal acts or other formal or informal agreements that assign responsibility as well as the authority to an agency for the collection, processing, and dissemination of statistics."> <a class="bookm-concept" name="inst_man_la_oa"></a>6.1. Institutional Mandate - legal acts and other agreements</h6>
+          <p>Data are compiled under the standard collection cycles of the "Energy Statistics Unit” according to <a href="http://eur-lex.europa.eu/legal-content/EN/ALL/?uri=CELEX:32008R1099">Regulation (EC) No 1099/2008 on energy statistics</a> (and its amendments). This legal text provides the framework for the production, transmission, evaluation and dissemination of annual energy statistics in its Annex B. This legislation also defines the scope, units, reported period, frequency, deadline and transmission modalities for the annual energy statistics.</p> 
+          <p>Harmonised annual energy questionnaires are used - five annual questionnaires (<a href="https://ec.europa.eu/eurostat/web/energy/methodology#Annual%20data" target="_blank">Eurostat – OECD/IEA – UNECE  questionnaires</a>) that contain detailed explanatory notes on the accounting conventions to be used for each fuel type. These conventions are agreed and reviewed regularly by the three organisations using these questionnaires.</p> 
+          <p>In general, the energy statistics transmitted to Eurostat is coherent with the <a href="https://unstats.un.org/unsd/energy/ires/" target="_blank">International Recommendations for Energy Statistics</a> (IRES) adopted by the United Nations Statistical Commission in 2011. The methodology for constructing energy balances is also coherent with IRES.</p>
+          <h6 title="Arrangements or procedures for data sharing and coordination between data producing agencies."> <a class="bookm-concept" name="inst_man_shar"></a>6.2. Institutional Mandate - data sharing</h6>
+          <p>Not applicable. Eurostat does not have any agreements or procedures in place for data sharing of annual energy statistics. Eurostat <a href="https://ec.europa.eu/eurostat/statistics-explained/index.php?title=Copyright/licence_policy" target="_self">copyright rules </a>applies: <em>free re-use, both for non-commercial and commercial purposes</em>.</p>
+         </div> <button type="button" title="A property of data indicating the extent to which their unauthorised disclosure could be prejudicial or harmful to the interest of the source or other relevant parties." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="conf"></a><a class="bookm-concept" name="confDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>7. Confidentiality</span> 
+           <div class=" nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;"> 
+          <h6 title="Legislative measures or other formal procedures which prevent unauthorised disclosure of data that identify a person or economic entity either directly or indirectly."> <a class="bookm-concept" name="conf_policy"></a>7.1. Confidentiality - policy</h6>
+          <p style="text-align: justify;"><a href="http://eur-lex.europa.eu/legal-content/EN/ALL/?uri=CELEX%3A32009R0223" target="_blank">Regulation (EC) No 223/2009 on European statistics</a> (recitals 23-27, 31-32 and Articles 20-26) applies also to energy statistics. It stipulates the need to establish common principles and guidelines ensuring the confidentiality of data used for the production of European statistics and the access to those confidential data with due account for technical developments and the requirements of users in a democratic society.</p>
+          <h6 title="Rules applied for treating the data set to ensure statistical confidentiality and prevent unauthorised disclosure."> <a class="bookm-concept" name="conf_data_tr"></a>7.2. Confidentiality - data treatment</h6>
+          <p>Confidential data are not shown. The most common approach is to present only aggregation of the confidential data point with the non-confidential data that is the nearest suitable data point.</p> 
+          <p>The c<span>onfidentiality is applied by reporting countries before transmission of the annual energy questionnaires to Eurostat, as this helps reporting countries to ensure all confidentiality aspects vis-à-vis the release of their national data and ensures the aspects of secondary confidentiality.</span></p>
+         </div> <button type="button" title="Rules for disseminating statistical data to interested parties." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="rel_policy"></a><a class="bookm-concept" name="rel_policyDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>8. Release policy</span> 
+           <div class=" nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;"> 
+          <h6 title="The schedule of statistical release dates."> <a class="bookm-concept" name="rel_cal_policy"></a>8.1. Release calendar</h6>
+          <p style="text-align: justify;">According to <a href="http://eur-lex.europa.eu/legal-content/EN/ALL/?uri=CELEX:32008R1099">Regulation (EC) No 1099/2008 on energy statistics</a>, annual energy statistics need to be published by 31 January of the year Y+2 (Y being the reference year of data). In other words, 13 months after the end of the reference year. The same time schedule is applied to the dissemination of energy balances calculated by Eurostat.</p> 
+          <p style="text-align: justify;">In practise, data are disseminated as soon as validated. The first release of energy balances for EU Member States and EU aggregate is usually in December Y+1 (i.e. 12 months after the end of reference year).</p>
+          <h6 title="Access to the release calendar information."> <a class="bookm-concept" name="rel_cal_access"></a>8.2. Release calendar access</h6>
+          <p>Release calendar is available on <a href="https://ec.europa.eu/eurostat/web/main/news/release-calendar" target="_blank">Eurostat's website</a>.</p>
+          <h6 title="The policy for release of the data to users, the scope of dissemination (eg, to the public), how users are informed that the data are being released, and whether the policy provides for the dissemination of statistical data to all users at the same time. It also describes the policy for briefing the press in advance of the release of the data."> <a class="bookm-concept" name="rel_pol_us_ac"></a>8.3. Release policy - user access</h6>
+          <p style="text-align: justify;">In line with the Community legal framework and the <a href="https://ec.europa.eu/eurostat/web/quality/european-quality-standards/european-statistics-code-of-practice" target="_blank">European Statistics Code of Practice</a> Eurostat disseminates European statistics on Eurostat's website (see item 10 - 'Accessibility and clarity') respecting professional independence and in an objective, professional and transparent manner in which all users are treated equitably. The detailed arrangements are governed by the <a href="https://ec.europa.eu/eurostat/about-us/impartiality-protocol" target="_blank">Eurostat protocol on impartial access to Eurostat data for users</a>. </p> 
+          <ul> 
+           <li><a href="https://ec.europa.eu/eurostat/web/energy/database" target="_self">Energy data - database</a>.</li> 
+           <li><a href="https://ec.europa.eu/eurostat/web/energy/database/additional-data#Energy%20balances" target="_self">Energy data - energy balances in MS Excel format</a>.</li> 
+           <li><a href="https://ec.europa.eu/eurostat/cache/infographs/energy_portal/enviz.html?language=EN" target="_self">Visualisation tools for energy statistics.</a></li> 
+          </ul>
+         </div> <button type="button" title="The time interval at which the statistics are disseminated over a given time period." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="freq_diss"></a><a class="bookm-concept" name="freq_dissDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>9. Frequency of dissemination</span> 
+           <div class=" nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;">
+          <p>All new data are disseminated as soon as energy balances are calculated from validated annual energy statistics. Dissemination is on annual basis (at least once per year).</p>
+         </div> <button type="button" title="The conditions and modalities by which users can obtain, use and interpret data." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="accessibility_clarity"></a><a class="bookm-concept" name="accessibility_clarityDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>10. Accessibility and clarity</span> 
+           <div class=" nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;"> 
+          <h6 title="Regular or ad-hoc press releases linked to the data."> <a class="bookm-concept" name="news_rel"></a>10.1. Dissemination format - News release</h6>
+          <p>News releases on-line. Please find information at this website (<a href="https://ec.europa.eu/eurostat/web/main/news" target="_self">Eurostat</a>).</p>
+          <h6 title="Regular or ad-hoc publications in which the data are made available to the public."> <a class="bookm-concept" name="publications"></a>10.2. Dissemination format - Publications</h6>
+          <p>Please find information at this website <a href="https://ec.europa.eu/eurostat/web/energy/publications" target="_blank">(Publications).</a></p>
+          <h6 title="Information about on-line databases in which the disseminated data can be accessed."> <a class="bookm-concept" name="online_db"></a>10.3. Dissemination format - online database</h6>
+          <p>Dissemination is maintained on <a href="https://ec.europa.eu/eurostat/web/main/data/database" target="_self">Eurostat's database</a>.</p>
+          <h6 title="Information on whether micro-data are also disseminated."> <a class="bookm-concept" name="micro_dat_acc"></a>10.4. Dissemination format - microdata access</h6>
+          <p>The concept of microdata is not applicable for energy statistics. No micro data are transmitted to Eurostat for data collected under <a href="http://eur-lex.europa.eu/legal-content/EN/ALL/?uri=CELEX:32008R1099" target="_blank">Regulation (EC) No 1099/2008</a> on energy statistics. All micro data are available only at the level of reporting countries.</p>
+          <h6 title="References to the most important other data dissemination done."> <a class="bookm-concept" name="diss_other"></a>10.5. Dissemination format - other</h6>
+          <p style="text-align: justify;">Eurostat has developed several <a href="https://ec.europa.eu/eurostat/cache/infographs/energy_portal/enviz.html?language=EN" target="_blank">interactive tools</a> to visualise energy data and related indicators. This includes a <a href="https://ec.europa.eu/eurostat/cache/infographs/energy_balances/enbal.html" target="_blank">dedicated tool for energy balances</a> and <a href="https://ec.europa.eu/eurostat/cache/sankey/energy/sankey.html" target="_blank">energy flow charts</a> (also called Sankey diagrams). Please note that the Sankey dataset is an auxiliary dataset to make the Sankey tool more efficient. Therefore its scope is limited and it is not recommended to use this dataset for a purpose which is not in relation to the Sankey tool.</p> 
+          <p style="text-align: justify;">The interactive publication <a href="https://ec.europa.eu/eurostat/web/interactive-publications/energy" target="_blank">Shedding light on energy in the EU</a>. This publication aims to answer questions on energy most frequently asked by citizens in an original way. Answers are provided through short texts, dynamic infographics, maps, videos, graphs, photos etc. This digital publication provides the statistical background that helps to better understand the challenges faced by the Energy Union. Both those not so familiar with the energy sector and experts in the domain should find something of interest.</p> 
+          <p>The <a href="https://ec.europa.eu/eurostat/web/energy/database/additional-data#Energy%20balances" target="_blank">Energy dedicated section</a> in Eurostat website contains methodological information for constructing/calculating energy balances according to Eurostat methodology and also <a href="https://ec.europa.eu/eurostat/web/energy/database/additional-data#Energy%20balances" target="_blank">energy balances in MS Excel format</a>.</p> 
+          <p>Several articles in the <a href="http://ec.europa.eu/eurostat/statistics-explained/index.php/Category:Energy" target="_blank">Energy theme of the Statistics Explained</a> section exist for the energy domain.</p>
+          <h6 title="Descriptive text and references to methodological documents available."> <a class="bookm-concept" name="doc_method"></a>10.6. Documentation on methodology</h6>
+          <p>Detailed Eurostat methodology for constructing energy balance is available in the documents referenced below:</p> 
+          <ul> 
+           <li><a href="https://ec.europa.eu/eurostat/web/energy/database/additional-data#Energy%20balances" target="_blank">Energy balance guide </a></li> 
+           <li><a href="https://ec.europa.eu/eurostat/web/energy/database/additional-data#Energy%20balances" target="_blank">Relationships between products and flows of energy balances</a></li> 
+           <li><a href="https://ec.europa.eu/eurostat/web/energy/database/additional-data#Energy%20balances" target="_blank">Energy balance builder tool</a></li> 
+          </ul> 
+          <p style="text-align: justify;">The basic methodology for energy statistics is described in the <a href="http://ec.europa.eu/eurostat/web/products-manuals-and-guidelines/-/NRG-2004">Energy Statistics Manual</a>.</p> 
+          <p style="text-align: justify;">The <a href="https://ec.europa.eu/eurostat/web/energy/overview" target="_blank">Energy dedicated section on Eurostat's website</a> has additional methodological information, such as <a href="https://ec.europa.eu/eurostat/web/energy/methodology#Annual%20data" target="_blank">the reporting instructions for annual energy statistics</a>.</p> 
+          <p style="text-align: justify;">In general, the energy statistics transmitted to Eurostat is coherent with the <a href="https://unstats.un.org/unsd/energy/ires/">International Recommendations for Energy Statistics</a> adopted by the United Nations Statistical Commission in 2011.</p>
+          <h6 title="Documentation on procedures applied for quality management and quality assessment."> <a class="bookm-concept" name="quality_doc"></a>10.7. Quality management - documentation</h6>
+          <p>Please see information presented in section 10.6. "Documentation on methodology" and consult the <a href="https://ec.europa.eu/eurostat/web/energy/quality" target="_blank">quality documentation on energy statistics website</a>.</p>
+         </div> <button type="button" title="Systems and frameworks in place within an organisation to manage the quality of statistical products and processes." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="quality_mgmnt"></a><a class="bookm-concept" name="quality_mgmntDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>11. Quality management</span> 
+           <div class=" nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;"> 
+          <h6 title="Guidelines focusing on quality in general and dealing with quality of statistical programmes, including measures for ensuring the efficient use of resources."> <a class="bookm-concept" name="quality_assure"></a>11.1. Quality assurance</h6>
+          <p>Eurostat carries out quality tests, mainly on the coherency of the provided information. In addition, the questionnaires used for data transmission also have built-in coherency tests.</p> 
+          <p>This dataset is a part of the energy statistics defined in <a href="http://eur-lex.europa.eu/legal-content/EN/ALL/?uri=CELEX:32008R1099">Regulation (EC) No 1099/2008 on energy statistics</a>. It is considered as European statistics and consequently the <a href="https://ec.europa.eu/eurostat/web/quality">ESS framework for quality</a> applies. In addition, they are integrated in the Quality Reporting cycle that takes place every five years. <a href="https://ec.europa.eu/eurostat/web/energy/quality" target="_blank">Quality reports</a> for energy statistics are based on Article 6 of <a href="http://eur-lex.europa.eu/legal-content/EN/ALL/?uri=CELEX:32008R1099">Regulation (EC) No 1099/2008 on energy statistics</a>.</p>
+          <h6 title="Overall assessment of data quality, based on standard quality criteria."> <a class="bookm-concept" name="quality_assmnt"></a>11.2. Quality management - assessment</h6>
+          <p>Energy data are subject to several validation checks, among which the time series checks, the consistency & completeness checks, plausibility checks, energy transformation efficiency checks and other checks corresponding to <a href="https://ec.europa.eu/eurostat/cros/content/validation-levels_en" target="_blank">levels 0-3 of the ESS.VIP on validation</a>. Validation on levels 4-5 is not consistently performed.</p> 
+          <p>If there are any doubts as regards data quality, Eurostat contacts reporting countries to provide necessary justifications or corrections.</p>
+         </div> <button type="button" title="The degree to which statistical information meets the real or perceived needs of clients." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="relevance"></a><a class="bookm-concept" name="relevanceDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>12. Relevance</span> 
+           <div class=" nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;"> 
+          <h6 title="Description of users and their respective needs with respect to the statistical data."> <a class="bookm-concept" name="user_needs"></a>12.1. Relevance - User Needs</h6>
+          <p>The energy balance is a multi-purpose tool to:</p> 
+          <ul> 
+           <li>Provide harmonised comprehensive information on the energy supply and demand in order to understand the energy security situation, the effective functioning of energy markets and other relevant policy goals, as well as to formulate energy policies;</li> 
+           <li>Provide the essential basis for calculating various indicators, including indicators monitoring progress towards Energy Union and Europe 2030 targets (energy efficiency indicators, share of renewable energy, energy dependency, etc.);</li> 
+           <li>Ensure comparability of statistical information between different reference periods and between different countries/regions;</li> 
+           <li>Provide data for the calculation of greenhouse gas emissions from fuel combustion;</li> 
+           <li>Serve as a quality tool to ensure completeness, consistency and comparability of energy statistics;</li> 
+           <li>Provide an input for modelling and forecasting.</li> 
+          </ul> 
+          <p>The United Nations Statistical Commission agreed on the use of energy balances as the key instrument to coordinate work on energy statistics and to provide data in a suitable form to understand and analyse the role of energy in the economy. Energy balance is the starting point for constructing several indicators, such as import dependency. Certain aggregates of the energy balance contribute to cross-domain indicators, such as energy intensity (energy input per unit of output (GDP)). More generally, a number of questions can be answered by looking at the data in the energy balance (such as the evolution of energy consumption by sector or efficiency of electricity generation from combustible fuels).</p>
+          <h6 title="Measures to determine user satisfaction."> <a class="bookm-concept" name="user_sat"></a>12.2. Relevance - User Satisfaction</h6>
+          <p>Eurostat conducts two types of evaluations that assess Eurostat's performance in general:</p> 
+          <ul> 
+           <li>Evaluations of the Community Statistical Programmes</li> 
+           <li>User Satisfaction Surveys</li> 
+          </ul> 
+          <p>Please see <a href="https://ec.europa.eu/eurostat/web/main/about-us/evaluations" target="_blank">more details on the Eurostat website</a>.</p>
+          <h6 title="The extent to which all statistics that are needed are available."> <a class="bookm-concept" name="completeness"></a>12.3. Completeness</h6>
+          <p>Not available – information not produced by Eurostat.</p>
+         </div> <button type="button" title="Closeness of computations or estimates to the exact or true values that the statistics were intended to measure." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="accuracy"></a><a class="bookm-concept" name="accuracyDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>13. Accuracy</span> 
+           <div class=" nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;"> 
+          <h6 title="Assessment of accuracy, linked to a certain data set or domain, which is summarising the various components into one single measure."> <a class="bookm-concept" name="accuracy_overall"></a>13.1. Accuracy - overall</h6>
+          <p>Eurostat receives disaggregated data that are used to countercheck the results and to ensure consistency with the total amount of energy consumption. The accuracy of the basic data depends on the quality of the national statistical systems and may vary from country to country. In several countries and for most energy commodities data provision by the companies is required by law. However, emerging liberalisation process in some countries may to some extent negatively affect accuracy in some cases. From time to time detailed surveys targeted to single sub- items (e.g. Wood consumption in households) are carried out to improve the methodology.</p> 
+          <p>A “statistical difference” in energy balance can be an indicator of accuracy. High statistical difference indicate that some reported elements are inaccurate (or alternatively, some elements are not reported). However, statistical difference systematically equal to zero usually means less statistical information available for data compilation. In other words, due to the lack of statistical input (data) the methodology applied inherently hides the statistical difference within some other flow of the energy balance. More robust statistical systems where more information is available could produce small statistical difference and this should not be considered as indication of lower accuracy of such statistical systems.</p> 
+          <p>While indirect indicators suggest overall accuracy of energy balance should be in general high, quantitative assessment of accuracy was not performed by Eurostat.</p>
+          <h6 title="That part of the difference between a population value and an estimate thereof, derived from a random sample, which is due to the fact that only a subset of the population is enumerated."> <a class="bookm-concept" name="sampling_err"></a>13.2. Sampling error</h6>
+          <p>Not available – information not produced by Eurostat. Specific national information can be found in the <a href="https://ec.europa.eu/eurostat/cache/metadata/en/nrg_quant_esms.htm">national metadata files</a> built on the basis of the national quality reports.</p>
+          <h6 title="Error in sample estimates which cannot be attributed to sampling fluctuations."> <a class="bookm-concept" name="nonsampling_err"></a>13.3. Non-sampling error</h6>
+          <p>Not available – information not produced by Eurostat. Specific national information can be found in the <a href="https://ec.europa.eu/eurostat/cache/metadata/en/nrg_quant_esms.htm">national metadata files</a> built on the basis of the national quality reports.</p>
+         </div> <button type="button" title="Timeliness and punctuality" class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="timeliness_punct"></a><a class="bookm-concept" name="timeliness_punctDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>14. Timeliness and punctuality</span> 
+           <div class=" nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;"> 
+          <h6 title="Length of time between data availability and the event or phenomenon they describe"> <a class="bookm-concept" name="timeliness"></a>14.1. Timeliness</h6>
+          <p>Annual energy statistics is transmitted from reporting countries to Eurostat 11 months after the end of the reference year as stipulated in Annex B of <a href="http://eur-lex.europa.eu/legal-content/EN/ALL/?uri=CELEX:32008R1099" target="_blank">Regulation (EC) No 1099/2008</a> on energy statistics. As of reference year 2022, this changes to 10 months.</p> 
+          <p>Eurostat should disseminate annual energy statistics 13 months after the end of the reference year as stipulated in Article 5(5) of <a href="http://eur-lex.europa.eu/legal-content/EN/ALL/?uri=CELEX:32008R1099" target="_blank">Regulation (EC) No 1099/2008</a> on energy statistics. First revision of energy balances is usually disseminated 12 months after the end of the reference year (i.e. December Y+1) and the production cycle is usually completed in April Y+2 (i.e. 16 months after the end of reference year).</p>
+          <h6 title="Time lag between the actual delivery of the data and the target date when it should have been delivered."> <a class="bookm-concept" name="punctuality"></a>14.2. Punctuality</h6>
+          <p>The average punctuality of annual data deliveries to Eurostat for EU Member States is presented in the table below (updated in July 2023 and considering reference years up to 2021). The first column indicate the number of months (end of the month) after the end of the reference period (calendar year). The second column indicates the percentage of completed data transmission – cumulative totals.</p> 
+          <table border="1" cellspacing="0" cellpadding="3"> 
+           <tbody> 
+            <tr> 
+             <td>9 months (end September)</td> 
+             <td style="text-align: center;">20%</td> 
+            </tr> 
+            <tr> 
+             <td>10 months (end October)</td> 
+             <td style="text-align: center;">30-35%</td> 
+            </tr> 
+            <tr> 
+             <td>11 months (end November)</td> 
+             <td style="text-align: center;">95-98%</td> 
+            </tr> 
+            <tr> 
+             <td>12 months (end December)</td> 
+             <td style="text-align: center;">100%</td> 
+            </tr> 
+           </tbody> 
+          </table> 
+          <p>Disseminating deadline for EU Member States is in general met by Eurostat and data are disseminated during the last week of January and first weeks of February. In recent years, Eurostat disseminated complete energy balances always before the legal deadline and datasets in Eurobase were gradually updated by the legal deadline.</p>
+         </div> <button type="button" title="COHERANCE - Adequacy of statistics to be combined in different ways and for various uses. COMPARABILITY - The extent to which differences between statistics can be attributed to differences        between the true values of the statistical characteristics." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="coher_compar"></a><a class="bookm-concept" name="coher_comparDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>15. Coherence and comparability</span> 
+           <div class=" nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;"> 
+          <h6 title="Extent to which statistics are comparable between geographical areas."> <a class="bookm-concept" name="compar_geo"></a>15.1. Comparability - geographical</h6>
+          <p>Energy domain provides highly comparable annual energy statistics.</p> 
+          <p>Data on energy is submitted on the basis of the annual energy questionnaires employing an standardised and internationally agreed methodology (Eurostat - OECD/IEA - UNECE). In general, the energy statistics transmitted to by Eurostat is coherent with the <a href="https://unstats.un.org/unsd/energy/ires/" target="_blank">International Recommendations for Energy Statistics</a> adopted by the United Nations Statistical Commission in 2011.</p> 
+          <p style="text-align: justify;">Eurostat verifies, to the extent possible, if the reported data respect the prescribed methodology. The underlying data collection methods are however the responsibility of the reporting countries. The methodology for reporting energy statistics is harmonised for all European countries (EU Member States, EFTA countries, EU Candidate Countries, Energy Community Contracting Parties) and also with <a href="https://data.oecd.org/energy.htm">the OECD energy statistics</a>.</p>
+          <h6 title="Extent to which statistics are comparable or reconcilable over time."> <a class="bookm-concept" name="compar_time"></a>15.2. Comparability - over time</h6>
+          <p>Comparability over time is ensured with a solid methodology harmonised on international level that is stable over long periods. Occasional breaks in time series are present due to the developments of statistical systems on national level and the level of detailed information (micro data) available at national level.</p> 
+          <p><span>In general comparability is very high in last 10 years and for older periods slowly decreasing. In addition, introduction of new statistical information in the most recent data collections can lead to breaks in series until information is compiled and provided by reporting countries.</span></p>
+          <h6 title="Extent to which statistics are reconcilable with those obtained through other data sources or statistical domains."> <a class="bookm-concept" name="coher_x_dom"></a>15.3. Coherence - cross domain</h6>
+          <p>Not available – information not produced by Eurostat.</p>
+          <h6 title="Extent to which statistics are consistent within a given data set."> <a class="bookm-concept" name="coher_internal"></a>15.4. Coherence - internal</h6>
+          <p>Energy balances are highly coherent with other annual energy statistics.</p> 
+          <p>Data are checked in detail for internal consistency/coherence in full cooperation with the countries concerned. Details checks involve the consistency of time series, detection of outliers, efficiency of energy transformation processes and also checks on utilization factors.</p>
+         </div> <button type="button" title="Cost associated with the collection and production of a statistical product and burden on respondents." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="cost_burden"></a><a class="bookm-concept" name="cost_burdenDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>16. Cost and Burden</span> 
+           <div class=" nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;">
+          <p>Not available – information not produced by Eurostat.</p>
+         </div> <button type="button" title="Any change in a value of a statistic released to the public." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="data_rev"></a><a class="bookm-concept" name="data_revDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>17. Data revision</span> 
+           <div class=" nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;"> 
+          <h6 title="Policy aimed at ensuring the transparency of disseminated data, whereby preliminary data are compiled that are later revised."> <a class="bookm-concept" name="rev_policy"></a>17.1. Data revision - policy</h6>
+          <p>To further specify the <a href="https://ec.europa.eu/eurostat/web/quality/quality-monitoring/eurostat-quality-initiatives" target="_blank">general Eurostat revision policy</a>, the <a href="https://ec.europa.eu/eurostat/web/energy/quality" target="_blank">Revision Policy for energy statistics</a> and the revision pre-announcement form are implemented on the basis of a gentlemen's agreement (both adopted <span>during the meeting of the Energy Statistics Working Group in October 2015)</span>. It might be followed by the future amendment of the relevant legislation once the revision policy has been incorporated into national practice.</p>
+          <h6 title="Information on the data revision practice."> <a class="bookm-concept" name="rev_practice"></a>17.2. Data revision - practice</h6>
+          <p>The revision practice effectively corresponds to the revision policy of the domain, as listed under sub‑concept 17.1 (data revision – policy).</p> 
+          <p>The annual energy questionnaires in the MS Excel format provide data on the last reference year and revisions for the years before (maximum back to 1990). Revisions of entire time series can be made by reporting countries due to their national specific circumstances. These revisions are then reflected in the annual energy questionnaires and are also implemented by Eurostat in the energy balances. Whenever feasible, back-calculation is applied to provide break-free data.</p> 
+          <p>Data are updated in case an error would be identified, if a reporting country transmits more up-to-date figures or if provisional data are modified into definitive ones. These revisions are then implemented (processed and published) by Eurostat in due time. Data may be published even if they are missing for certain countries or flagged as provisional or of low reliability for certain countries. They are replaced with final data once transmitted and validated. European aggregates are updated for consistency with new country data. Whenever new data are provided and validated, the already disseminated data are updated either right away or with the next regular production cycle, depending on the impact of the change.</p> 
+          <p>Reported errors are assessed for seriousness to determine whether they should trigger a correction of already disseminated data. When relevant, reported errors are corrected in the disseminated data as soon as the correct data have been validated and energy balances reclaculated.</p>
+         </div> <button type="button" title="Statistical processing" class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="stat_process"></a><a class="bookm-concept" name="stat_processDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>18. Statistical processing</span> 
+           <div class=" nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;"> 
+          <h6 title="Characteristics and components of the raw statistical data used for compiling statistical aggregates."> <a class="bookm-concept" name="source_type"></a>18.1. Source data</h6>
+          <p>Data are obtained from the National Administrations competent for energy statistics. Depending on the reporting country and the specific annual process, the data providers can be:</p> 
+          <ul> 
+           <li>National Statistical Institutes</li> 
+           <li>Ministries</li> 
+           <li>Energy Agencies</li> 
+           <li>Professional Associations</li> 
+          </ul> 
+          <p style="text-align: justify;">Questionnaires in standardized electronic format are collected from the national authorities via data transmission over the Internet. Data files have to be transmitted by the reporting countries to Eurostat via the Single Entry Point (SEP) following the implementing procedures of <a href="https://webgate.ec.europa.eu/edamis">EDAMIS</a> (Electronic Data files Administration and Management Information System).</p> 
+          <p style="text-align: justify;"><span>More information can be found in the </span><a href="https://ec.europa.eu/eurostat/cache/metadata/en/nrg_quant_esms.htm">national metadata files</a> build on the basis of the national quality reports.</p>
+          <h6 title="Frequency with which the source data are collected."> <a class="bookm-concept" name="freq_coll"></a>18.2. Frequency of data collection</h6>
+          <p>Annual.</p>
+          <h6 title="Systematic process of gathering data for official statistics."> <a class="bookm-concept" name="coll_method"></a>18.3. Data collection</h6>
+          <p>All data transfers to Eurostat come via Single Entry Point of data, which is currently implemented by EDAMIS.</p> 
+          <p>For national practices:</p> 
+          <p style="text-align: justify;">National competent authorities collect the data by using census, surveys, administrative data, association's data, customs data and also by modelling including interpolation and extrapolation. Even estimates are occasionally submitted if real data is not available. The mixture of sources differs between countries. More information can be found in the <a href="https://ec.europa.eu/eurostat/cache/metadata/en/nrg_quant_esms.htm">national metadata files</a> build on the basis of the national quality reports.</p> 
+          <p>For Eurostat:</p> 
+          <p style="text-align: justify;">The annual data cycle starts in July-August for the previous year's data by sending to reporting countries pre-filled annual energy questionnaires (email with MS Excel files attached). Starting in September, countries provide new data for the latest reference year and possible revisions for historical time periods. The legal deadline is 30 November (as of reference year 2022, the legal deadline will be 31 October). Data corrections and data revisions can arrive until April due to ongoing discussions on data validation issues and this might result in changes in disseminated data.</p>
+          <h6 title="Process of monitoring the results of data compilation and ensuring the quality of the statistical results."> <a class="bookm-concept" name="data_validation"></a>18.4. Data validation</h6>
+          <p>All annual data are checked in detail for internal consistency/coherence in full cooperation with the countries concerned. Details checks involve the completeness checks, the consistency of time series, the detection of outliers, the efficiency of energy transformation processes, the checks on utilization factors, the energy transformation efficiency checks and others corresponding to<a href="https://ec.europa.eu/eurostat/cros/content/validation-levels_en" target="_blank"> levels 0-3 of the ESS.VIP on validation</a>. Validation on levels 4-5 is not consistently performed.</p> 
+          <p>If there are any doubts as regards data quality, Eurostat contacts the reporting country to provide necessary justifications or corrections.</p>
+          <h6 title="Operations performed on data to derive new information according to a given set of rules."> <a class="bookm-concept" name="data_comp"></a>18.5. Data compilation</h6>
+          <p>Countries report to Eurostat basic data in the relevant units as defined in <a href="http://eur-lex.europa.eu/legal-content/EN/ALL/?uri=CELEX:32008R1099" target="_blank">Regulation (EC) No 1099/2008 on energy statistics</a>.</p> 
+          <p>Country aggregations, such as European Union and Euro Area are formed by the aggregation of data from individual countries.</p> 
+          <p>Data are reorganised to the energy balance format and converted to common energy units when creating energy balance. For details on this process, please refer to the Energy balance guide and the Energy balance builder tool (both available on <a href="https://ec.europa.eu/eurostat/web/energy/database/additional-data#Energy%20balances" target="_blank">Eurostat website in the section for energy balances</a>).</p>
+          <h6 title="The set of procedures employed to modify statistical data to enable it to conform to national or international standards or to address data quality differences when compiling specific data sets."> <a class="bookm-concept" name="adjustment"></a>18.6. Adjustment</h6>
+          <p>No adjustments of data are performed in a systematic way, because energy statistics are collected according to internationally harmonised methodology and standards.</p> 
+          <p>For the construction of energy balance, missing calorific values are estimated by using the cascade system of choosing default calorific values – for details on this process, please refer to the Energy balance guide and the Energy balance builder tool.</p>
+         </div> <button type="button" title="Supplementary descriptive text which can be attached to data or metadata" class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="comment_dset"></a><a class="bookm-concept" name="comment_dsetDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>19. Comment</span> 
+           <div class=" nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;">
+          <p>More country specific information can be found in the <a href="https://ec.europa.eu/eurostat/cache/metadata/en/nrg_quant_esms.htm" target="_blank">national metadata</a> files build on the basis of the national quality reports.</p>
+         </div> <button type="button" class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="relatedmdDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>Related metadata</span> 
+           <div class="nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content"> <a href="https://ec.europa.eu/eurostat/cache/metadata/EN/nrg_quant_esms.htm" target="_parent" xmlns="">Energy statistics - quantities (nrg_quant) - nrg_quant_esms</a> 
+          <br> <a href="https://ec.europa.eu/eurostat/cache/metadata/EN/nrg_cb_esms.htm" target="_parent">Supply, transformation and consumption - commodity balances (nrg_cb) - nrg_cb_esms</a> 
+          <br> 
+         </div> <button type="button" class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="annexDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>Annexes</span> 
+           <div class="nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24" xmlns="http://www.w3.org/2000/svg"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content"></div> <button type="button" class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="footnoteDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>Footnotes</span> 
+           <div class="nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content"></div> 
+        </div> 
+        <div id="shortContentDisseminated" style="display:block"> <button type="button" title="Main characteristics of the data set described in an easily understandable manner, referring to the data and indicators disseminated." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="shortdata_descrDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>Data description</span> 
+           <div class="nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;">
+          <p>The energy balance is the most complete statistical accounting of energy products and their flow in the economy. The energy balance allows users to see the total amount of energy extracted from the environment, traded, transformed and used by different types of end-users. It also allows seeing the relative contribution of each energy carrier (fuel, product). The energy balance allows studying the overall domestic energy market and monitoring impacts of energy policies. The energy balance offers a complete view on the energy situation of a country in a compact format, such as on energy consumption of the whole economy and of individual sectors. The energy balance presents all statistically significant energy products (fuels) of a country and their production, transformation and consumption by different type of economic actors (industry, transport, etc.). Therefore, an energy balance is the natural starting point to study the energy sector.</p> 
+          <p>Annual data collection cover in principle the EU Member States, EFTA, EU candidate countries, and potential candidate countries. Time series starts mostly in year 1990.</p> 
+          <p>All data in energy balances are presented in terajoules, kilotonnes of oil equivalent and gigawatt hours.</p>
+         </div> <button type="button" title="Date of last update of the content of the metadata." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="shortmeta_last_updateDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>Metadata last update</span> 
+           <div class="nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;">
+          <p>3 February 2025</p>
+         </div> <button type="button" title="Statistical characteristics of statistical observations." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="shortstat_conc_defDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>Statistical concepts and definitions</span> 
+           <div class="nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;">
+          <p><span>For energy statistics, definitions, concepts and methodology are harmonised at international level. The methodology is described in the <a href="http://ec.europa.eu/eurostat/web/products-manuals-and-guidelines/-/NRG-2004">Energy Statistics Manual</a></span>. Definitions of Annex A of <a href="http://eur-lex.europa.eu/legal-content/EN/ALL/?uri=CELEX:32008R1099">Regulation (EC) No 1099/2008 on energy statistics</a> apply.</p> 
+          <p>For energy balances, the methodology is not harmonised at international level - international organisations as well as national administrations apply various approaches when constructing energy balance.</p> 
+          <p>The relationships between products and flows of Eurostat’s energy balances in general follow the <a href="http://unstats.un.org/UNSD/energy/ires/default.htm" target="_blank">International Recommendations for Energy Statistics</a>.</p>
+         </div> <button type="button" title="Entity for which information is sought and for which statistics are ultimately compiled." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="shortstat_unitDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>Statistical unit</span> 
+           <div class="nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;">
+          <p>The statistical unit may vary in the annual energy statistics. A statistical unit in energy statistics can be for example: enterprises, local units, establishment or household.</p> 
+          <p>Reporting units in energy statistics might be: producers, importers, exporters of oil and petroleum products, households.  </p> 
+          <p style="text-align: justify;">For detailed information on statistical units, see <a href="http://eur-lex.europa.eu/LexUriServ/LexUriServ.do?uri=CELEX:31993R0696:EN:HTML">Council Regulation (EEC) No 696/93 of 15 March 1993 on the statistical units for the observation and analysis of the production system in the Community (Official Journal of the European Communities No L 076, 30 March 1993, p. 1)</a>, Section III of 15 March 1993 on the statistical units for the observation and analysis of the production system in the Community.</p>
+         </div> <button type="button" title="The total membership or population or 'universe' of a defined class of people, objects or events." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="shortstat_popDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>Statistical population</span> 
+           <div class="nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;">
+          <p>Not available - not produced by Eurostat. <span>Specific national information can be found in the </span><a href="https://ec.europa.eu/eurostat/cache/metadata/en/nrg_quant_esms.htm">national metadata files</a><span> built on the basis of the national quality reports</span>. </p>
+         </div> <button type="button" title="The country or geographic area to which the measured statistical phenomenon relates." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="shortref_areaDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>Reference area</span> 
+           <div class="nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;">
+          <p style="text-align: justify;">Annual data series cover in principle all Member States of the European Union, EEA EFTA States, all EU candidate countries and all potential candidate countries. This includes energy data for <a href="https://www.energy-community.org/" target="_blank">Energy Community</a><a href="https://www.energy-community.org/" target="_blank"> Contracting Parties</a>. Data for UK are available only for period 1990-2019. The EU total aggregates is also shown.</p>
+         </div> <button type="button" title="The period of time or point in time to which the measured observation is intended to refer." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="shortref_periodDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>Reference Period</span> 
+           <div class="nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;">
+          <p>Annual energy statistics refer to the calendar year (January - December).</p>
+         </div> <button type="button" title="Assessment of accuracy, linked to a certain data set or domain, which is summarising the various components into one single measure." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="shortaccuracy_overallDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>Accuracy - overall</span> 
+           <div class="nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;">
+          <p>Eurostat receives disaggregated data that are used to countercheck the results and to ensure consistency with the total amount of energy consumption. The accuracy of the basic data depends on the quality of the national statistical systems and may vary from country to country. In several countries and for most energy commodities data provision by the companies is required by law. However, emerging liberalisation process in some countries may to some extent negatively affect accuracy in some cases. From time to time detailed surveys targeted to single sub- items (e.g. Wood consumption in households) are carried out to improve the methodology.</p> 
+          <p>A “statistical difference” in energy balance can be an indicator of accuracy. High statistical difference indicate that some reported elements are inaccurate (or alternatively, some elements are not reported). However, statistical difference systematically equal to zero usually means less statistical information available for data compilation. In other words, due to the lack of statistical input (data) the methodology applied inherently hides the statistical difference within some other flow of the energy balance. More robust statistical systems where more information is available could produce small statistical difference and this should not be considered as indication of lower accuracy of such statistical systems.</p> 
+          <p>While indirect indicators suggest overall accuracy of energy balance should be in general high, quantitative assessment of accuracy was not performed by Eurostat.</p>
+         </div> <button type="button" title="The unit in which the data values are measured." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="shortunit_measureDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>Unit of measure</span> 
+           <div class="nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;">
+          <p style="text-align: justify;">Basic data on energy quantities are given in fuel specific units e.g. solid and liquid fuels in thousand tonnes, electricity in gigawatt hours, heat and gases in terajoules (TJ). The basic energy quantities data are converted to energy units, i.e. in terajoules and tonnes of oil equivalent to allow comparison of different fuel types.</p> 
+          <p style="text-align: justify;"><span data-mce-mark="1">Units in which countries provide data to Eurostat are defined in Annex B of <a href="http://eur-lex.europa.eu/legal-content/EN/ALL/?uri=CELEX:32008R1099">Regulation (EC) No 1099/2008 on energy statistics</a>. Until reference year 2016 all figures reported are rounded to the nearest whole number. As of reference year 2017, reporting countries can provide data up to 3 decimal places. Some countries provided more decimal places as part of the revision of their historic time series. Some countries opted for continuing reporting with zero decimal places.</span> </p> 
+          <p style="text-align: justify;">The statistical data collection system in the annual energy questionnaires cannot distinguish between the following cases:</p> 
+          <ul> 
+           <li>Data are not available to the reporting authority</li> 
+           <li>Data are confidential and not shown</li> 
+           <li>Energy quantity is a real zero (aka no consumption)</li> 
+           <li>Consumption is negligible (quantity is less than half of the smallest national unit used for reporting)</li> 
+          </ul> 
+          <p style="text-align: justify;">All these cases are shown as “zero” in the annual energy questionnaire and as "0.000" in the datasets for energy balances.</p> 
+          <p style="text-align: justify;">Flag Z indicated logically non-feasible combinations of energy balance and also combinations that are not covered by the reporting templates (countries do not report these data points).</p>
+         </div> <button type="button" title="Operations performed on data to derive new information according to a given set of rules." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="shortdata_compDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>Data compilation</span> 
+           <div class="nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;">
+          <p>Countries report to Eurostat basic data in the relevant units as defined in <a href="http://eur-lex.europa.eu/legal-content/EN/ALL/?uri=CELEX:32008R1099" target="_blank">Regulation (EC) No 1099/2008 on energy statistics</a>.</p> 
+          <p>Country aggregations, such as European Union and Euro Area are formed by the aggregation of data from individual countries.</p> 
+          <p>Data are reorganised to the energy balance format and converted to common energy units when creating energy balance. For details on this process, please refer to the Energy balance guide and the Energy balance builder tool (both available on <a href="https://ec.europa.eu/eurostat/web/energy/database/additional-data#Energy%20balances" target="_blank">Eurostat website in the section for energy balances</a>).</p>
+         </div> <button type="button" title="Characteristics and components of the raw statistical data used for compiling statistical aggregates." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="shortsource_typeDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>Source data</span> 
+           <div class="nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;">
+          <p>Data are obtained from the National Administrations competent for energy statistics. Depending on the reporting country and the specific annual process, the data providers can be:</p> 
+          <ul> 
+           <li>National Statistical Institutes</li> 
+           <li>Ministries</li> 
+           <li>Energy Agencies</li> 
+           <li>Professional Associations</li> 
+          </ul> 
+          <p style="text-align: justify;">Questionnaires in standardized electronic format are collected from the national authorities via data transmission over the Internet. Data files have to be transmitted by the reporting countries to Eurostat via the Single Entry Point (SEP) following the implementing procedures of <a href="https://webgate.ec.europa.eu/edamis">EDAMIS</a> (Electronic Data files Administration and Management Information System).</p> 
+          <p style="text-align: justify;"><span>More information can be found in the </span><a href="https://ec.europa.eu/eurostat/cache/metadata/en/nrg_quant_esms.htm">national metadata files</a> build on the basis of the national quality reports.</p>
+         </div> <button type="button" title="The time interval at which the statistics are disseminated over a given time period." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="shortfreq_dissDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>Frequency of dissemination</span> 
+           <div class="nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;">
+          <p>All new data are disseminated as soon as energy balances are calculated from validated annual energy statistics. Dissemination is on annual basis (at least once per year).</p>
+         </div> <button type="button" title="Length of time between data availability and the event or phenomenon they describe" class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="shorttimelinessDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>Timeliness</span> 
+           <div class="nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;">
+          <p>Annual energy statistics is transmitted from reporting countries to Eurostat 11 months after the end of the reference year as stipulated in Annex B of <a href="http://eur-lex.europa.eu/legal-content/EN/ALL/?uri=CELEX:32008R1099" target="_blank">Regulation (EC) No 1099/2008</a> on energy statistics. As of reference year 2022, this changes to 10 months.</p> 
+          <p>Eurostat should disseminate annual energy statistics 13 months after the end of the reference year as stipulated in Article 5(5) of <a href="http://eur-lex.europa.eu/legal-content/EN/ALL/?uri=CELEX:32008R1099" target="_blank">Regulation (EC) No 1099/2008</a> on energy statistics. First revision of energy balances is usually disseminated 12 months after the end of the reference year (i.e. December Y+1) and the production cycle is usually completed in April Y+2 (i.e. 16 months after the end of reference year).</p>
+         </div> <button type="button" title="Extent to which statistics are comparable between geographical areas." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="shortcompar_geoDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>Comparability - geographical</span> 
+           <div class="nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;">
+          <p>Energy domain provides highly comparable annual energy statistics.</p> 
+          <p>Data on energy is submitted on the basis of the annual energy questionnaires employing an standardised and internationally agreed methodology (Eurostat - OECD/IEA - UNECE). In general, the energy statistics transmitted to by Eurostat is coherent with the <a href="https://unstats.un.org/unsd/energy/ires/" target="_blank">International Recommendations for Energy Statistics</a> adopted by the United Nations Statistical Commission in 2011.</p> 
+          <p style="text-align: justify;">Eurostat verifies, to the extent possible, if the reported data respect the prescribed methodology. The underlying data collection methods are however the responsibility of the reporting countries. The methodology for reporting energy statistics is harmonised for all European countries (EU Member States, EFTA countries, EU Candidate Countries, Energy Community Contracting Parties) and also with <a href="https://data.oecd.org/energy.htm">the OECD energy statistics</a>.</p>
+         </div> <button type="button" title="Extent to which statistics are comparable or reconcilable over time." class="accordion active" style="padding: revert; display:grid;" onclick="toggleAccordion(this)"><a class="bookm-concept" name="shortcompar_timeDisseminated"></a> 
+          <div style="display: block; min-height: 100%; align-content: center;"> <span>Comparability - over time</span> 
+           <div class="nonActiveAccorrdionArrow arrowDown no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="M12 17.414 3.293 8.707l1.414-1.414L12 14.586l7.293-7.293 1.414 1.414L12 17.414z"></path> 
+            </svg> 
+           </div> 
+           <div class="arrowUp no-print" style="float: right; height: 100%; align-content: center;"> 
+            <svg style="vertical-align: middle; fill: #143FD9;" width="24" height="24"> <path d="m12 6.586-8.707 8.707 1.414 1.414L12 9.414l7.293 7.293 1.414-1.414L12 6.586z"></path> 
+            </svg> 
+           </div> 
+          </div> </button> 
+         <div class="panel" style="max-height: fit-content;">
+          <p>Comparability over time is ensured with a solid methodology harmonised on international level that is stable over long periods. Occasional breaks in time series are present due to the developments of statistical systems on national level and the level of detailed information (micro data) available at national level.</p> 
+          <p><span>In general comparability is very high in last 10 years and for older periods slowly decreasing. In addition, introduction of new statistical information in the most recent data collections can lead to breaks in series until information is compiled and provided by reporting countries.</span></p>
+         </div> 
+        </div> 
+       </div> 
+      </div> 
+     </div> 
+    </div> 
+   </div> 
+   <div id="modalDisseminated" class="modal"> <span id="closeModalDisseminated" class="close" title="Close"><img src="https://ec.europa.eu/eurostat/cache/metadata/img/close.svg" alt="Close"></span>
+    <img class="modal-content" id="modal-imgDisseminated">
+   </div> 
+  </div>  
+  <script type="text/javascript" xmlns="">
+            
+            // in the case of references to specific concepts via a provided link used by an external system
+            // expand the metadata file to full content and go to the selected concept
+            let URL = window.location;
+            if (URL) {
+                let hash = URL.hash;
+                if (hash) {
+                    const event = new Event("test");
+                    event.button = 0;
+                    toggleBtn(event, 'Disseminated', true);
+                }
+            }
+            // is the code below still needed?
+            var tabRow = document.getElementsByClassName("list-reset");
+            if (!(tabRow && tabRow.length > 0)) {
+                document.getElementById("buttonsIconsRow").style.marginTop = "20px";
+            }
+            // improvement for Chromium based browser to scroll to the desired concept
+            if (isChromium()) {
+                document.addEventListener('DOMContentLoaded', (event) => {
+                    goToHref();
+                });
+            }
+            function goToHref(href) {
+                if (isChromium()) {
+                    let fragment;
+                    let timeout;
+                    if (href) {
+                        fragment = href;
+                        timeout = 0;
+                    } else {
+                        fragment = window.location.hash;
+                        timeout = 300;
+                    }
+                    if (fragment) {
+                        const element = document.getElementsByName(fragment.split('#')[1])[0];
+                        if (element) {
+                            setTimeout(() => {
+                                const headerHeight = 126;
+                                const elementTop = element.getBoundingClientRect().top + window.pageYOffset;
+                                window.scrollTo({
+                                    top: elementTop - headerHeight,
+                                });
+                            }, timeout);
+                        }
+                    }
+                }
+            }
+            function isChromium() {
+                return !!window.chrome;
+            }
+        </script>
+  <script type="text/javascript">
+            let isMetadataPreviewFromApp = document.getElementById("preview-metadatafile-tabs");
+            const anchorSuffix = 'Disseminated';
+            const content = 'content';
+            let container;
+            if (isMetadataPreviewFromApp) {
+                // cases of files preview from ESSMH
+                // condition below needs to be adapted if ANCHOR_SUFFIX value changes
+                if (anchorSuffix === 'Full') {
+                    container = findContent('preview-metadatafile-tabs-1', content);
+                } else {
+                    let tab2 = 'preview-metadatafile-tabs-2';
+                    container = findContent(tab2, content);
+                    let searchedDiv = document.getElementById(tab2 + '-id');
+                    if (searchedDiv) {
+                        searchedDiv.addEventListener('click', function() {
+                            resizeConceptsSummary(anchorSuffix);
+                        });
+                    }
+                }
+            } else {
+                // all other cases go here: template previews from ESSMH and files + templates offline previews
+                container = document.getElementById('content');
+            }
+            if (container) {
+                updateImgs(container);
+            }
+
+            function findContent(tabId, targetId) {
+                const tab = document.getElementById(tabId);
+                if (!tab) {
+                    return null;
+                }
+                const targetDiv = tab.querySelector(`#${targetId}`);
+                return targetDiv;
+            }
+
+            function updateImgs(container) {
+                const images = container.querySelectorAll('img');
+
+                const modal = document.getElementById('modal' + anchorSuffix);
+                const modalImg = document.getElementById('modal-img' + anchorSuffix);
+                const closeBtn = document.getElementById('closeModal' + anchorSuffix);
+
+                images.forEach(img => {
+                    const wrapper = document.createElement('div');
+                    wrapper.className = 'image-container';
+
+                    const overlay = document.createElement('div');
+                    overlay.className = 'overlay';
+                    overlay.innerHTML = `<img src="https://ec.europa.eu/eurostat/cache/metadata/img/fullscreen.svg" alt="Click to enlarge image">Click to enlarge`;
+                    const topOverlay = document.createElement('div');
+                    topOverlay.className = 'top-overlay no-print';
+                    const blueSquare = document.createElement('div');
+                    blueSquare.className = 'blue-square';
+                    blueSquare.innerHTML = `<img src="https://ec.europa.eu/eurostat/cache/metadata/img/fullscreen.svg" alt="Fullscreen Icon">`;
+
+                    topOverlay.appendChild(blueSquare);
+                    wrapper.appendChild(topOverlay);
+                    let clonedImg = img.cloneNode(true);
+                    clonedImg.className = 'actual-image';
+
+                    if (img.hasAttribute('width')) {
+                        clonedImg.style.width = img.getAttribute('width') + (img.getAttribute('width').includes('%') ? '' : 'px');
+                    }
+                    if (img.hasAttribute('height')) {
+                        clonedImg.style.height = img.getAttribute('height') + (img.getAttribute('height').includes('%') ? '' : 'px');
+                    }
+
+                    wrapper.appendChild(clonedImg);
+                    wrapper.appendChild(overlay);
+                    img.replaceWith(wrapper);
+                    topOverlay.addEventListener('click', function(event) {
+                        let img = wrapper.querySelector('.actual-image');
+                        openModalWithImage(img, modal, modalImg);
+                    });
+                });
+
+                container.querySelectorAll('.image-container').forEach(imgContainer => {
+                    imgContainer.addEventListener('click', function () {
+                        const img = this.querySelector('.actual-image');
+                        openModalWithImage(img, modal, modalImg);
+                    });
+                });
+
+                closeBtn.addEventListener('click', function () {
+                    modal.style.display = 'none';
+                });
+
+                modal.addEventListener('click', function (event) {
+                    if (event.target === modal) {
+                        modal.style.display = 'none';
+                    }
+                });
+            }
+
+            function openModalWithImage(img, modal, modalImg) {
+                modal.style.display = 'block';
+                modalImg.src = img.src;
+
+                const definedWidth = parseInt(img.getAttribute('width'));
+                const definedHeight = parseInt(img.getAttribute('height'));
+
+                if (!definedWidth || !definedHeight) {
+                    const naturalWidth = modalImg.naturalWidth;
+                    const naturalHeight = modalImg.naturalHeight;
+
+                    const maxWidth = window.innerWidth * 0.8;
+                    const maxHeight = window.innerHeight * 0.8;
+
+                    const widthScale = maxWidth / naturalWidth;
+                    const heightScale = maxHeight / naturalHeight;
+                    const scale = Math.min(widthScale, heightScale);
+
+                    modalImg.style.width = (naturalWidth * scale) + 'px';
+                    modalImg.style.height = (naturalHeight * scale) + 'px';
+                    return;
+                }
+
+                const aspectRatio = definedWidth / definedHeight;
+                const maxWidth = window.innerWidth * 0.8;
+                const maxHeight = window.innerHeight * 0.8;
+
+                // determine whether width or height is the limiting factor
+                if (maxWidth / aspectRatio <= maxHeight) {
+                    // width is limiting
+                    modalImg.style.width = maxWidth + 'px';
+                    modalImg.style.height = (maxWidth / aspectRatio) + 'px';
+                } else {
+                    // height is limiting
+                    modalImg.style.height = maxHeight + 'px';
+                    modalImg.style.width = (maxHeight * aspectRatio) + 'px';
+                }
+            }
+
+            function highlightConceptInMenu() {
+                let tabNumber = 'Disseminated';
+                let isFilePreview = 'true' === 'true';
+                // preview online (from ESSMH) or offline (downloaded file)
+                if (isMetadataPreviewFromApp) {
+                    // cases of files preview from ESSMH
+                    // condition below needs to be adapted if ANCHOR_SUFFIX value changes
+                    let fullView = document.getElementById('preview-metadatafile-tabs-1');
+                    if (fullView && fullView.ariaHidden == 'false') {
+                        // displaying Full tab
+                        tabNumber = 'Full';
+                    } else {
+                        tabNumber = 'Disseminated';
+                    }
+                }
+                // identify what content to search for
+                let searchedContent = 'shortContent' + tabNumber;
+                let summary = 'shortSummary' + tabNumber;
+                let fullMetadataElement = document.getElementById("detailTog" + tabNumber);
+                if (fullMetadataElement.classList.contains("fullMetadata")) {
+                    searchedContent = 'detailContent' + tabNumber;
+                    summary = 'detailSummary' + tabNumber;
+                }
+
+                let contentDiv = document.getElementById('content');
+                let contentItems = document.getElementById(searchedContent);
+                let menuItems = document.getElementById(summary);
+                let scrollTop = document.scrollingElement.scrollTop;
+                let nationalMetadataDivHeight = 0;
+            
+                if (document.getElementById('nationalMetadataList' + tabNumber)) {
+                    nationalMetadataDivHeight = document.getElementById('nationalMetadataList' + tabNumber).clientHeight;
+                }
+                let scrollValue;
+                if (tabNumber == 'Full') {
+                    scrollValue = contentDiv.offsetTop - 80;
+                } else if (tabNumber === 'Disseminated') {
+                    let valueToAdd = 300;
+                    if (document.getElementById('toEuropeanFile')) {
+                        valueToAdd = 355;
+                    }
+                    scrollValue = valueToAdd + nationalMetadataDivHeight;
+                }
+
+                if(!isMetadataPreviewFromApp && isFilePreview) {
+                    if (tabNumber == 'Full') {
+                        scrollValue = scrollValue - 45;
+                    }
+                }
+
+                if (contentItems) {
+                    let headings = contentItems.getElementsByClassName('accordion');
+                    for (let heading of headings) {
+                        if ((heading.offsetTop < scrollTop - scrollValue)) {
+                            let anchorTag = heading.getElementsByTagName('a').length === 2 ? heading.getElementsByTagName('a')[1] : heading.getElementsByTagName('a')[0];
+                            for (let item of menuItems.getElementsByClassName('menuItem')) {
+                                if (anchorTag.getAttribute('name').trim() === item.getAttribute('href').replace('#', '').trim()) {
+                                    item.classList.add('selected');
+                                    for(let heading2 of headings) {
+                                        heading2.classList.remove('selectedAccordion');
+                                    }
+                                    heading.classList.add('selectedAccordion');
+                                } else {
+                                    item.classList.remove('selected');
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            document.addEventListener('scrollend', () => {
+                highlightConceptInMenu();
+            });
+
+            function resizeConceptsSummary(tabNumber) {
+                let myTabNumber = tabNumber;
+                if (tabNumber == '' ) { myTabNumber = anchorSuffix; }
+                let menuBar = document.getElementById('menuBarContent' + myTabNumber);
+                let newH = (window.innerHeight - 120 - 68);
+                //console.log("resizeConceptsSummary anchorSuffix=" + myTabNumber);
+                //console.log(" window.innerHeight=" + window.innerHeight + " menuBar.scrollHeight=" + menuBar.scrollHeight 
+                //    + " menuBar.clientHeight=" + menuBar.clientHeight + " " + menuBar.style.height + ">" + newH);
+                if (newH < menuBar.scrollHeight) {
+                    if (newH < 94) { newH = 94; }
+                    menuBar.style.height = newH  + 'px';
+                } else {
+                    menuBar.style.height = 'unset';
+                }
+            }
+
+            resizeConceptsSummary(anchorSuffix);
+            window.addEventListener('resize', (event) => {
+                resizeConceptsSummary(anchorSuffix);
+            });
+        </script> 
+ </body>
+</html>

@@ -123,6 +123,7 @@ describe('eurostatGetDatasetInfo', () => {
     expect(text).toContain('unit');
     expect(text).toContain('CP_MEUR');
     expect(text).toContain('esms.htm');
+    expect(text).toContain('eurostat_get_methodology');
   });
 
   it('formats sparse metadata without metadataUrl', () => {
@@ -142,6 +143,7 @@ describe('eurostatGetDatasetInfo', () => {
     const text = blocks.map((b) => (b.type === 'text' ? b.text : '')).join('');
     expect(text).toContain('nama_10_gdp');
     expect(text).not.toContain('Metadata:');
+    expect(text).not.toContain('eurostat_get_methodology');
   });
 
   it('advertises the annotation-derived fields as optional in the output schema', () => {
