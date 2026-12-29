@@ -4751,7 +4751,7 @@ describe('eurostatDownloadDataset — lastUpdated and discontinued replacement n
     const tsvBody = readFixture('demo-r-d2jan-t-total-2013-2023.tsv');
     const statusXml = readFixture('status-prc-hicp-minr.xml');
     const gzippedGeo = gzipSync(Buffer.from(geoCodelistXml, 'utf8'));
-    let geoCalls = 0;
+    const geoUrls: URL[] = [];
 
     fetchMock.mockImplementation(async (input: unknown) => {
       const url = new URL(String(input));
@@ -4760,8 +4760,7 @@ describe('eurostatDownloadDataset — lastUpdated and discontinued replacement n
         return new Response(statusXml, { status: 200 });
       }
       if (url.pathname.includes('/sdmx/2.1/codelist/ESTAT/GEO/')) {
-        geoCalls++;
-        expect(url.searchParams.get('compressed')).toBe('true');
+        geoUrls.push(url);
         return new Response(gzippedGeo, { status: 200 });
       }
       throw new Error(`Unexpected URL: ${url}`);
@@ -4772,6 +4771,8 @@ describe('eurostatDownloadDataset — lastUpdated and discontinued replacement n
       preview_limit: 5,
     });
     expect(first.isError).not.toBe(true);
+    expect(geoUrls).toHaveLength(1);
+    expect(geoUrls[0]?.searchParams.get('compressed')).toBe('true');
     const structured = first.structuredContent as {
       earlierRegions?: Array<{ codes: string[]; version: string }>;
       notice?: string;
@@ -4787,12 +4788,12 @@ describe('eurostatDownloadDataset — lastUpdated and discontinued replacement n
     const overlapSentence = structured.notice?.match(
       /Earlier NUTS or statistical region codes[^.]+\./,
     )?.[0];
+    expect(overlapSentence).toContain('HR04, NL31, NL33, NO01, NO03, NO04, NO05, PT16, PT17, PT18');
     expect(overlapSentence).not.toContain('UKC1');
     const rendered = textOf(first as never);
     expect(rendered).toContain('**Earlier region versions:**');
     expect(rendered).toContain('NUTS 2016: HR04');
     expect(rendered).toContain('UKC1');
-    expect(geoCalls).toBe(1);
 
     // Repeat reuses cached GEO version map with 0 extra codelist requests
     const second = await runToolContract(eurostatDownloadDataset, {
@@ -4800,7 +4801,7 @@ describe('eurostatDownloadDataset — lastUpdated and discontinued replacement n
       preview_limit: 5,
     });
     expect(second.isError).not.toBe(true);
-    expect(geoCalls).toBe(1);
+    expect(geoUrls).toHaveLength(1);
   });
 
   it('skips GEO codelist fetch on non-geo datasets and failed downloads, ignores unflagged ":" rows, and degrades uncached on GEO failure (#134)', async () => {

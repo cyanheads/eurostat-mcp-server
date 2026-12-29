@@ -144,10 +144,20 @@ describe('foldForMatch linear-time scaling (#135)', () => {
     return best;
   }
 
-  function expectLinearSpan(make: (size: number) => string, sizes: readonly number[]): void {
+  function expectLinearSpan(
+    make: (size: number) => string,
+    expected: (size: number) => string,
+    sizes: readonly number[],
+  ): void {
     const first = sizes[0] as number;
     const inputs = new Map(sizes.map((size) => [size, make(size)]));
     const batchOf = (size: number) => Math.max(1, Math.round(80_000 / size));
+
+    for (const size of sizes) {
+      expect(foldForMatch(inputs.get(size) as string), `output at ${size} characters`).toBe(
+        expected(size),
+      );
+    }
 
     for (let warm = 0; warm < 24; warm++) {
       foldForMatch(inputs.get(first) as string);
@@ -174,19 +184,32 @@ describe('foldForMatch linear-time scaling (#135)', () => {
   }
 
   const FULL_SPAN = [5_000, 10_000, 20_000, 40_000, 80_000, 160_000, 320_000];
-  const shapes: Array<[string, (n: number) => string]> = [
-    ['plain ASCII letters', (n) => 'a'.repeat(n)],
-    ['mapped Latin letters and punctuation', (n) => 'łø–’æþ'.repeat(Math.ceil(n / 6)).slice(0, n)],
-    ['decomposable accented letters', (n) => 'éàüñ'.repeat(Math.ceil(n / 4)).slice(0, n)],
-    ['a section mark, a digit, a blank and a letter', (n) => `${'§1 x'.repeat(n / 4)}\ny`],
-    ['blanks and line breaks', (n) => '  \r\n'.repeat(n / 4)],
-    ['repeated angle openers', (n) => '<a'.repeat(n / 2)],
+  const MAPPED_UNIT = ['l', 'o', '-', "'", 'ae', 'th'] as const;
+  const shapes: Array<[string, (n: number) => string, (n: number) => string]> = [
+    ['plain ASCII letters', (n) => 'a'.repeat(n), (n) => 'a'.repeat(n)],
+    [
+      'mapped Latin letters and punctuation',
+      (n) => 'łø–’æþ'.repeat(Math.ceil(n / 6)).slice(0, n),
+      (n) => "lo-'aeth".repeat(Math.floor(n / 6)) + MAPPED_UNIT.slice(0, n % 6).join(''),
+    ],
+    [
+      'decomposable accented letters',
+      (n) => 'éàüñ'.repeat(Math.ceil(n / 4)).slice(0, n),
+      (n) => 'eaun'.repeat(Math.ceil(n / 4)).slice(0, n),
+    ],
+    [
+      'a section mark, a digit, a blank and a letter',
+      (n) => `${'§1 x'.repeat(n / 4)}\ny`,
+      (n) => `${'§1 x'.repeat(n / 4)}\ny`,
+    ],
+    ['blanks and line breaks', (n) => '  \r\n'.repeat(n / 4), (n) => '  \r\n'.repeat(n / 4)],
+    ['repeated angle openers', (n) => '<a'.repeat(n / 2), (n) => '<a'.repeat(n / 2)],
   ];
 
   it.each(shapes)(
     'stays linear over %s across 5k to 320k characters',
-    (_name, make) => {
-      expectLinearSpan(make, FULL_SPAN);
+    (_name, make, expected) => {
+      expectLinearSpan(make, expected, FULL_SPAN);
     },
     0,
   );

@@ -293,21 +293,29 @@ describe('earlier-regions linear-time scaling (#134)', () => {
   function expectLinearSpan(
     fn: (input: string) => unknown,
     make: (size: number) => string,
+    assertOutcome: (input: string, size: number) => void,
+    expectThrow: boolean,
     sizes: readonly number[],
   ): void {
     const first = sizes[0] as number;
     const inputs = new Map(sizes.map((size) => [size, make(size)]));
     const batchOf = (size: number) => Math.max(1, Math.round(40_000 / size));
-    const safeRun = (input: string) => {
-      try {
-        return fn(input);
-      } catch {
-        return;
-      }
-    };
+    const runTimed = expectThrow
+      ? (input: string) => {
+          try {
+            return fn(input);
+          } catch {
+            return;
+          }
+        }
+      : fn;
+
+    for (const size of sizes) {
+      assertOutcome(inputs.get(size) as string, size);
+    }
 
     for (let warm = 0; warm < 24; warm++) {
-      safeRun(inputs.get(first) as string);
+      runTimed(inputs.get(first) as string);
     }
 
     let lastRatio = 0;
@@ -316,10 +324,10 @@ describe('earlier-regions linear-time scaling (#134)', () => {
       let bestMs = Number.POSITIVE_INFINITY;
       for (let pair = 0; pair < 3; pair++) {
         const base = Math.max(
-          cpuMsPerCall(() => safeRun(inputs.get(first) as string), batchOf(first)),
+          cpuMsPerCall(() => runTimed(inputs.get(first) as string), batchOf(first)),
           0.002,
         );
-        const ms = cpuMsPerCall(() => safeRun(inputs.get(size) as string), batchOf(size));
+        const ms = cpuMsPerCall(() => runTimed(inputs.get(size) as string), batchOf(size));
         bestMs = Math.min(bestMs, ms);
         bestRatio = Math.min(bestRatio, ms / base);
       }
@@ -332,29 +340,50 @@ describe('earlier-regions linear-time scaling (#134)', () => {
 
   const FULL_SPAN = [5_000, 10_000, 20_000, 40_000, 80_000, 160_000, 320_000];
 
-  const xmlShapes: Array<[string, (n: number) => string]> = [
-    ['repeated code tag prefixes', (n) => '<s:Code id="DE" '.repeat(Math.ceil(n / 16)).slice(0, n)],
+  const xmlShapes: Array<[string, (n: number) => string, boolean]> = [
+    [
+      'repeated code tag prefixes',
+      (n) => '<s:Code id="DE" '.repeat(Math.ceil(n / 16)).slice(0, n),
+      true,
+    ],
     [
       'nested angle brackets',
       (n) => `${'<a'.repeat(Math.floor(n / 3))}${'>'.repeat(Math.floor(n / 3))}`,
+      true,
     ],
     [
       'repeated name tag openers',
       (n) => `<s:Code id="DE">${'<c:Name xml:lang="en">'.repeat(Math.ceil(n / 22)).slice(0, n)}`,
+      true,
     ],
     [
       'tag opener with whitespace run',
       (n) =>
         `<s:Code${' '.repeat(n)}><s:Code id="DE"><c:Name xml:lang="en">Germany</c:Name></s:Code></s:Codelist>`,
+      false,
     ],
-    ['section mark lines', (n) => `${'§1 x'.repeat(n / 4)}\ny`],
-    ['blank crlf lines', (n) => '  \r\n'.repeat(n / 4)],
+    ['section mark lines', (n) => `${'§1 x'.repeat(n / 4)}\ny`, true],
+    ['blank crlf lines', (n) => '  \r\n'.repeat(n / 4), true],
   ];
 
   it.each(xmlShapes)(
     'XML scanner stays linear over %s across 5k to 320k characters',
-    (_name, make) => {
-      expectLinearSpan(parseEarlierGeoRegionsXml, make, FULL_SPAN);
+    (_name, make, throwsIncomplete) => {
+      expectLinearSpan(
+        parseEarlierGeoRegionsXml,
+        make,
+        (input, size) => {
+          if (throwsIncomplete) {
+            expect(() => parseEarlierGeoRegionsXml(input), `${size} characters`).toThrow(
+              'GEO codelist XML was incomplete or contained no Code elements',
+            );
+          } else {
+            expect(parseEarlierGeoRegionsXml(input), `${size} characters`).toEqual(new Map());
+          }
+        },
+        throwsIncomplete,
+        FULL_SPAN,
+      );
     },
     0,
   );
@@ -372,7 +401,15 @@ describe('earlier-regions linear-time scaling (#134)', () => {
   it.each(labelShapes)(
     'label extractor stays linear over %s across 5k to 320k characters',
     (_name, make) => {
-      expectLinearSpan(extractEarlierRegionVersion, make, FULL_SPAN);
+      expectLinearSpan(
+        extractEarlierRegionVersion,
+        make,
+        (input, size) => {
+          expect(extractEarlierRegionVersion(input), `${size} characters`).toBeUndefined();
+        },
+        false,
+        FULL_SPAN,
+      );
     },
     0,
   );

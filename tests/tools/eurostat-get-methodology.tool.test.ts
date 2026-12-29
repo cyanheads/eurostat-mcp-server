@@ -90,6 +90,34 @@ describe('eurostat_get_methodology', () => {
     expect(aliased.isError).not.toBe(true);
     expect(aliased.structuredContent).toEqual(result.structuredContent);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // Document with annexes renders annexes on both structuredContent and content[]
+    fetchMock.mockResolvedValueOnce(
+      new Response(readFixture('une_rt_m_esms.htm.txt'), { status: 200 }),
+    );
+    const withAnnexes = await runToolContract(eurostatGetMethodology, {
+      document: 'une_rt_m_esms',
+    });
+    expect(withAnnexes.isError).not.toBe(true);
+    const annexSc = eurostatGetMethodology.output.parse(withAnnexes.structuredContent);
+    expect(annexSc.annexes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          url: 'https://ec.europa.eu/eurostat/cache/metadata/Annexes/une_rt_m_esms_an_1.pdf',
+        }),
+        expect.objectContaining({
+          url: 'https://ec.europa.eu/eurostat/cache/metadata/Annexes/une_rt_m_esms_an_footnote.xlsx',
+        }),
+      ]),
+    );
+    const annexMd = textOf(withAnnexes.content);
+    expect(annexMd).toContain(`## Annexes (${annexSc.annexes?.length})`);
+    expect(annexMd).toContain(
+      'https://ec.europa.eu/eurostat/cache/metadata/Annexes/une_rt_m_esms_an_1.pdf',
+    );
+    expect(annexMd).toContain(
+      'https://ec.europa.eu/eurostat/cache/metadata/Annexes/une_rt_m_esms_an_footnote.xlsx',
+    );
   });
 
   it('fetches sections on both surfaces, expands parent IDs, and surfaces partial-unknown notice', async () => {
@@ -254,6 +282,12 @@ describe('eurostat_get_methodology', () => {
         url: 'https://ec.europa.eu/eurostat/cache/metadata/en/_foo_.htm',
         outline: [{ id: 'sec__1', number: '1', title: 'Overview', length: 42 }],
         relatedDocuments: [{ document: 'rel__doc_', title: 'Related' }],
+        annexes: [
+          {
+            title: 'Annex_Note_',
+            url: 'https://ec.europa.eu/eurostat/cache/metadata/Annexes/_note_.pdf',
+          },
+        ],
       }),
     );
 
@@ -266,6 +300,10 @@ describe('eurostat_get_methodology', () => {
     expect(outlineText).not.toContain('## Outline (1 sections)');
     expect(outlineText).toContain('- `sec__1` — 1. Overview (42 chars)');
     expect(outlineText).toContain('- `rel__doc_` — Related');
+    expect(outlineText).toContain('## Annexes (1)');
+    expect(outlineText).toContain(
+      '- [Annex_Note\\_](<https://ec.europa.eu/eurostat/cache/metadata/Annexes/_note_.pdf>)',
+    );
 
     const sectionsText = textOf(
       eurostatGetMethodology.format!({
@@ -292,7 +330,11 @@ describe('eurostat_get_methodology', () => {
       expect(outlineHtml).toContain(
         '<a href="https://ec.europa.eu/eurostat/cache/metadata/en/_foo_.htm">https://ec.europa.eu/eurostat/cache/metadata/en/_foo_.htm</a>',
       );
+      expect(outlineHtml).toContain(
+        '<a href="https://ec.europa.eu/eurostat/cache/metadata/Annexes/_note_.pdf">Annex_Note_</a>',
+      );
       expect(outlineHtml).not.toContain('<em>foo</em>');
+      expect(outlineHtml).not.toContain('<em>Note</em>');
 
       const sectionsHtml = bunMarkdown.html(sectionsText);
       expect(sectionsHtml).toContain('<code>a`b</code>');

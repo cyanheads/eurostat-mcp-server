@@ -120,10 +120,11 @@ describe('EurostatMethodologyService', () => {
     const ctx = createMockContext();
     const dfXml = readFixture('df-lfst-r-lfu3rt-none.xml');
     const regHtml = readFixture('reg_lmk_esms.htm.txt');
+    const dataflowUrls: URL[] = [];
     fetchMock.mockImplementation(async (input: unknown) => {
       const url = new URL(String(input));
       if (url.pathname.endsWith('/sdmx/2.1/dataflow/ESTAT/lfst_r_lfu3rt')) {
-        expect(url.searchParams.get('references')).toBe('none');
+        dataflowUrls.push(url);
         return new Response(dfXml, { status: 200 });
       }
       if (url.pathname === '/eurostat/cache/metadata/en/reg_lmk_esms.htm') {
@@ -133,6 +134,8 @@ describe('EurostatMethodologyService', () => {
     });
 
     const outline = await service.getMethodology({ datasetCode: 'lfst_r_lfu3rt' }, ctx);
+    expect(dataflowUrls).toHaveLength(1);
+    expect(dataflowUrls[0]?.searchParams.get('references')).toBe('none');
     expect(outline.document).toBe('reg_lmk_esms');
     expect(outline.datasetCode).toBe('lfst_r_lfu3rt');
     expect(outline.outline?.length).toBeGreaterThan(50);

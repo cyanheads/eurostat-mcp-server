@@ -508,18 +508,52 @@ describe('parseEsmsHtml — linear-time CPU scaling', () => {
   const wrapEsms = (body: string): string =>
     `<!DOCTYPE html><html><head><title>T</title></head><body><div id="detailContentDisseminated"><button><a class="bookm-concept" name="sec_a"></a><h2><span>1. Section</span></h2></button><div class="panel">${body}</div></div></body></html>`;
 
+  const expectSubOk = (doc: ReturnType<typeof parseEsmsHtml>) => {
+    expect(doc.outline).toEqual([
+      { id: 'sec_a', number: '1', title: 'Section', length: 2 },
+      { id: 'sub_a', number: '1.1', title: 'Sub', length: 2 },
+    ]);
+    expect(doc.sections).toEqual([{ id: 'sub_a', number: '1.1', title: 'Sub', content: 'ok' }]);
+  };
+
   it.each([
     {
       name: 'repeated unclosed container tags',
       build: (n: number) => wrapEsms('<div class="x" '.repeat(n)),
+      assertDoc: (doc: ReturnType<typeof parseEsmsHtml>, n: number) => {
+        expect(doc.outline).toEqual([
+          { id: 'sec_a', number: '1', title: 'Section', length: 15 * n - 1 },
+        ]);
+        expect(doc.sections).toHaveLength(1);
+        expect(doc.sections[0]?.content.startsWith('<div class="x" ')).toBe(true);
+        expect(doc.sections[0]?.content.length).toBe(15 * n - 1);
+      },
     },
     {
       name: 'nested table tags',
       build: (n: number) => wrapEsms(`${'<table'.repeat(n)}${'>'.repeat(n)}`),
+      assertDoc: (doc: ReturnType<typeof parseEsmsHtml>, n: number) => {
+        const expectedLen = 7 * (n - 1);
+        expect(doc.outline).toEqual([
+          { id: 'sec_a', number: '1', title: 'Section', length: expectedLen },
+        ]);
+        expect(doc.sections).toHaveLength(1);
+        expect(doc.sections[0]?.content.startsWith('<table')).toBe(true);
+        expect(doc.sections[0]?.content.endsWith('>')).toBe(true);
+        expect(doc.sections[0]?.content.length).toBe(expectedLen);
+      },
     },
     {
       name: 'repeated unclosed comments',
       build: (n: number) => wrapEsms('<!-- '.repeat(n)),
+      assertDoc: (doc: ReturnType<typeof parseEsmsHtml>, n: number) => {
+        expect(doc.outline).toEqual([
+          { id: 'sec_a', number: '1', title: 'Section', length: 5 * n - 1 },
+        ]);
+        expect(doc.sections).toHaveLength(1);
+        expect(doc.sections[0]?.content.startsWith('<!-- ')).toBe(true);
+        expect(doc.sections[0]?.content.length).toBe(5 * n - 1);
+      },
     },
     {
       name: 'long heading title attribute',
@@ -527,27 +561,52 @@ describe('parseEsmsHtml — linear-time CPU scaling', () => {
         wrapEsms(
           `<h3 title="${'a'.repeat(n)}"><a class="bookm-concept" name="sub_a"></a>1.1. Sub</h3><p>ok</p>`,
         ),
+      assertDoc: (doc: ReturnType<typeof parseEsmsHtml>) => expectSubOk(doc),
     },
     {
       name: 'repeated unclosed quotes',
       build: (n: number) => wrapEsms('<a href="https://e.eu'.repeat(n)),
+      assertDoc: (doc: ReturnType<typeof parseEsmsHtml>, n: number) => {
+        expect(doc.outline).toEqual([
+          { id: 'sec_a', number: '1', title: 'Section', length: 21 * n },
+        ]);
+        expect(doc.sections).toHaveLength(1);
+        expect(doc.sections[0]?.content.startsWith('<a href="https://e.eu')).toBe(true);
+        expect(doc.sections[0]?.content.length).toBe(21 * n);
+      },
     },
     {
       name: 'long line ending in newline',
       build: (n: number) => wrapEsms(`<p>${'§1 x'.repeat(n)}\ny</p>`),
+      assertDoc: (doc: ReturnType<typeof parseEsmsHtml>, n: number) => {
+        expect(doc.outline).toEqual([
+          { id: 'sec_a', number: '1', title: 'Section', length: 4 * n + 2 },
+        ]);
+        expect(doc.sections).toHaveLength(1);
+        expect(doc.sections[0]?.content.startsWith('§1 x')).toBe(true);
+        expect(doc.sections[0]?.content.endsWith('§1 x y')).toBe(true);
+        expect(doc.sections[0]?.content.length).toBe(4 * n + 2);
+      },
     },
     {
       name: 'crlf whitespace sequence',
       build: (n: number) => wrapEsms(`<p>${'  \r\n'.repeat(n)}end</p>`),
+      assertDoc: (doc: ReturnType<typeof parseEsmsHtml>) => {
+        expect(doc.outline).toEqual([{ id: 'sec_a', number: '1', title: 'Section', length: 3 }]);
+        expect(doc.sections).toEqual([
+          { id: 'sec_a', number: '1', title: 'Section', content: 'end' },
+        ]);
+      },
     },
     {
       name: 'button-span and h6 alternate template',
       build: (n: number) =>
         `<!DOCTYPE html><html><head><title>T</title></head><body><div id="detailContentDisseminated"><button><a class="bookm-concept" name="sec_a"></a><div><span>1. Section</span></div></button><div class="panel"><h6 title="${'a'.repeat(n)}"><a class="bookm-concept" name="sub_a"></a>1.1. Sub</h6><p>ok</p></div></div></body></html>`,
+      assertDoc: (doc: ReturnType<typeof parseEsmsHtml>) => expectSubOk(doc),
     },
   ])(
     'scales linearly across 64x growth for $name',
-    ({ name, build }) => {
+    ({ name, build, assertDoc }) => {
       const measureBestUs = (fn: () => void, runs = 5): number => {
         let best = Number.POSITIVE_INFINITY;
         for (let run = 0; run < runs; run++) {
@@ -566,6 +625,7 @@ describe('parseEsmsHtml — linear-time CPU scaling', () => {
       const baseSize = 5_000;
       const sizes = [10_000, 20_000, 40_000, 80_000, 160_000, 320_000];
       const baseInput = build(baseSize);
+      assertDoc(runOnce(baseInput), baseSize);
 
       // Warm up JIT / TurboFan past optimizing tiers before measuring.
       for (let w = 0; w < 25; w++) runOnce(baseInput);
@@ -575,6 +635,7 @@ describe('parseEsmsHtml — linear-time CPU scaling', () => {
 
       for (const size of sizes) {
         const largeInput = build(size);
+        assertDoc(runOnce(largeInput), size);
         const scale = size / baseSize;
         const baseReps = 3;
         const baseUs = Math.max(
