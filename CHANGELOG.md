@@ -2,6 +2,10 @@
 
 All notable changes to this project. Each entry links to its full per-version file in [changelog/](changelog/).
 
+## [0.13.1](changelog/0.13.x/0.13.1.md) — 2026-12-29
+
+Catalogue search finds more datasets for plural queries. Older country reports are readable, and refused data requests identify invalid filters or long lists.
+
 ## [0.13.0](changelog/0.13.x/0.13.0.md) — 2026-12-29
 
 Eurostat ESMS/SIMS methodology tool, earlier NUTS region version reporting, geo_level "other" listing, compact repeated query labels, matchedValues cap, calendar dataset-code search, UPDATE_DATA lastUpdated priority, and Unicode folding
