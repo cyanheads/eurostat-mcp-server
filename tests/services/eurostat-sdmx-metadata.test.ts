@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import {
   extractReplacementDataset,
   normalizeDescriptionHtml,
+  parseSdmxConstraint,
   parseSdmxDataflowStatus,
   parseSdmxDatasetMetadata,
 } from '@/services/eurostat-data/sdmx-metadata.js';
@@ -27,12 +28,31 @@ import {
   HICP_MANR_NOTES_XML,
   HICP_MINR_DESCRIPTION_XML,
   MAR_V_EST_NOTES_XML,
+  UNE_FOOTNOTE_XML,
 } from '../fixtures/eurostat-sdmx-descriptions.js';
 import {
   GDP_DOI_ANNOTATION,
   SDMX_CONSTRAINT_XML,
   SDMX_DATAFLOW_XML,
 } from '../fixtures/eurostat-sdmx-metadata.js';
+
+describe('parseSdmxConstraint', () => {
+  it('scopes codes to the named flow and preserves the dataflow fallback for missing lists', () => {
+    expect(() => parseSdmxConstraint(SDMX_CONSTRAINT_XML, 'other')).toThrow(/other/);
+    expect(() =>
+      parseSdmxConstraint(SDMX_CONSTRAINT_XML.slice(0, -20), 'earn_ses_annual'),
+    ).toThrow();
+    const codes = parseSdmxConstraint(SDMX_CONSTRAINT_XML, 'earn_ses_annual');
+    expect(codes.get('geo')).toContain('DE111');
+    codes.delete('unit');
+    const { valuesByDimension } = parseSdmxDatasetMetadata(
+      SDMX_DATAFLOW_XML,
+      codes,
+      'earn_ses_annual',
+    );
+    expect(valuesByDimension.unit?.[0]).toEqual({ code: 'U01', label: 'Euro & national currency' });
+  });
+});
 
 describe('parseSdmxDatasetMetadata', () => {
   it('keeps ESMS metadata when the selected dataflow has no DOI (characterization)', () => {
@@ -292,6 +312,36 @@ describe('parseSdmxDatasetMetadata', () => {
         url: 'https://ec.europa.eu/eurostat/databrowser-backend/api/public/explanatory-notes/get/Info_note_PRODCOM_2025.pdf',
       },
     ]);
+  });
+
+  it('puts footnotes last and prefers the English explanatory label for shared URLs', () => {
+    const shared = UNE_FOOTNOTE_XML.replaceAll(
+      'https://ec.europa.eu/eurostat/cache/metadata/Annexes/une_rt_m_esms_an_footnote.xlsx',
+      'https://example.test/note',
+    );
+    const annotationsXml = `${UNE_FOOTNOTE_XML}${shared}<c:Annotation><c:AnnotationType>DISSEMINATION_EXPLANATORY_LINK</c:AnnotationType><c:AnnotationText xml:lang="en">Explanation</c:AnnotationText><c:AnnotationURL>https://example.test/note</c:AnnotationURL></c:Annotation>${UNE_FOOTNOTE_XML}`;
+    const xml = dataflowWith({ annotationsXml });
+    expect(
+      parseSdmxDatasetMetadata(xml, SDMX_CONSTRAINT_XML, 'earn_ses_annual').meta.notes,
+    ).toEqual([
+      { label: 'Explanation', url: 'https://example.test/note' },
+      {
+        label: 'Footnote (metadata)',
+        url: 'https://ec.europa.eu/eurostat/cache/metadata/Annexes/une_rt_m_esms_an_footnote.xlsx',
+      },
+    ]);
+  });
+
+  it('omits unusable footnotes and those attached to a codelist', () => {
+    const blank = UNE_FOOTNOTE_XML.replaceAll('Footnote (metadata)', ' &amp;nbsp; ');
+    const unsafe = UNE_FOOTNOTE_XML.replaceAll('https:', 'file:');
+    const xml = dataflowWith({
+      annotationsXml: `${blank}${unsafe}`,
+      codelistDescriptionXml: `<c:Annotations>${UNE_FOOTNOTE_XML}</c:Annotations>`,
+    });
+    expect(
+      parseSdmxDatasetMetadata(xml, SDMX_CONSTRAINT_XML, 'earn_ses_annual').meta,
+    ).not.toHaveProperty('notes');
   });
 
   it('handles non-English-only notes, missing/non-http URLs, blank labels, and multi-lang annotations (#121)', () => {

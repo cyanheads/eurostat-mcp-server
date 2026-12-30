@@ -13,10 +13,13 @@ import {
   dimensionsToNarrow,
   dimensionValuesForHint,
   formatValues,
+  longUrlAdvice,
   narrowingAdvice,
   RENAME_FILTER_KEYS_HINT,
+  refusalValuesForHint,
   UNKNOWN_FILTER_KEY_WHEN,
   unmatchedValuesAdvice,
+  whollyUnmatchedValues,
 } from '@/mcp-server/tools/narrowing-advice.js';
 import { countOf, listEmptyValues, spanOf } from '@/mcp-server/tools/notice-text.js';
 import {
@@ -482,8 +485,62 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
         if (reason === 'invalid_period') {
           throw ctx.fail('invalid_period', (err as Error).message);
         }
-        if (reason === 'async_response' || reason === 'extraction_too_big') {
-          const dimensions = await dimensionsToNarrow(input.dataset_code, [], ctx);
+        if (
+          reason === 'async_response' ||
+          reason === 'extraction_too_big' ||
+          reason === 'invalid_dimension'
+        ) {
+          // Size checks can precede validation. Diagnose only what the structure proves.
+          const startedAtMs = Date.now();
+          const dimensions = serviceHint
+            ? undefined
+            : await dimensionsToNarrow(input.dataset_code, [], ctx);
+          const filters = Object.fromEntries(
+            Object.entries(input.filters).filter(
+              ([key]) => !TIME_DIMENSION_KEYS.has(key.toLowerCase()),
+            ),
+          );
+          const keys = Object.keys(filters);
+          const unknown = dimensions ? unknownFilterKeys(dimensions, keys) : [];
+          if (dimensions && unknown.length > 0) {
+            throw ctx.fail(
+              'invalid_dimension',
+              unknownDimensionsMessage(unknown, dimensions),
+              {
+                unknownDimensions: unknown,
+                dimensionOrder: dimensions,
+                recovery: { hint: RENAME_FILTER_KEYS_HINT },
+              },
+              { cause: err, literals: dimensions },
+            );
+          }
+          if (reason === 'invalid_dimension') {
+            throw ctx.fail('invalid_dimension', (err as Error).message, {
+              recovery: {
+                hint:
+                  serviceHint ??
+                  `Use eurostat_get_dataset_info to see valid dimension codes for "${input.dataset_code}".`,
+              },
+            });
+          }
+          const metadata =
+            dimensions && keys.length
+              ? await refusalValuesForHint(input.dataset_code, filters, ctx, startedAtMs)
+              : undefined;
+          const unmatchedValues = metadata && whollyUnmatchedValues(filters, metadata);
+          if (metadata && unmatchedValues) {
+            const { literals, sentences, validValues } = unmatchedValuesAdvice(
+              input.dataset_code,
+              unmatchedValues,
+              metadata,
+            );
+            throw ctx.fail(
+              'no_results',
+              `No observations matched. These filter values match nothing in "${input.dataset_code}": ${formatValues(unmatchedValues)}.`,
+              { unmatchedValues, validValues, recovery: { hint: sentences.join(' ') } },
+              { cause: err, literals },
+            );
+          }
           const filtered = [...Object.keys(input.filters), ...(input.geo_level ? ['geo'] : [])];
           const advice = narrowingAdvice(input.dataset_code, dimensions, filtered);
           // A served repeat can still outlast the request deadline, so the hint promises no fit.
@@ -507,39 +564,6 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
             },
           });
         }
-        if (reason === 'invalid_dimension') {
-          // Eurostat's id 150 names one undefined key per reply, so the structure names them all.
-          const order = serviceHint
-            ? undefined
-            : await dimensionsToNarrow(input.dataset_code, [], ctx);
-          const unknown = order
-            ? unknownFilterKeys(
-                order,
-                Object.keys(input.filters).filter(
-                  (key) => !TIME_DIMENSION_KEYS.has(key.toLowerCase()),
-                ),
-              )
-            : [];
-          if (order && unknown.length > 0) {
-            throw ctx.fail(
-              'invalid_dimension',
-              unknownDimensionsMessage(unknown, order),
-              {
-                unknownDimensions: unknown,
-                dimensionOrder: order,
-                recovery: { hint: RENAME_FILTER_KEYS_HINT },
-              },
-              { cause: err, literals: order },
-            );
-          }
-          throw ctx.fail('invalid_dimension', (err as Error).message, {
-            recovery: {
-              hint:
-                serviceHint ??
-                `Use eurostat_get_dataset_info to see valid dimension codes for "${input.dataset_code}".`,
-            },
-          });
-        }
         if (reason === 'conflicting_params') {
           throw ctx.fail('conflicting_params', (err as Error).message, {
             recovery: {
@@ -560,9 +584,12 @@ export const createEurostatQueryDataset = (clampLimits: boolean) =>
             status,
             retryable,
             recovery: {
-              hint: retryable
-                ? 'Retry in a few minutes. For an alternative endpoint, use eurostat_download_dataset with the same dimension filters or period range.'
-                : 'Use eurostat_download_dataset with the same dimension filters or period range to read the data from the separate SDMX endpoint.',
+              hint:
+                status === 414
+                  ? longUrlAdvice(input.filters)
+                  : retryable
+                    ? 'Retry in a few minutes. For an alternative endpoint, use eurostat_download_dataset with the same dimension filters or period range.'
+                    : 'Use eurostat_download_dataset with the same dimension filters or period range to read the data from the separate SDMX endpoint.',
             },
           });
         }

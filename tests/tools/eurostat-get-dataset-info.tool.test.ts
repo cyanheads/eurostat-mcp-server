@@ -15,6 +15,7 @@ import {
   dataflowWith,
   HICP_MANR_DESCRIPTION_XML,
   HICP_MANR_NOTES_XML,
+  UNE_FOOTNOTE_XML,
 } from '../fixtures/eurostat-sdmx-descriptions.js';
 import {
   GDP_DOI_ANNOTATION,
@@ -591,6 +592,18 @@ describe('eurostatGetDatasetInfo — the metadata path through the real data ser
       '# Structure of earnings survey: annual earnings\n**Code:** earn_ses_annual',
     );
     expect(text).not.toContain('**Notes:**');
+  });
+
+  it('returns the footnote workbook as a titled link on both surfaces', async () => {
+    const body = dataflowWith({ code: 'une_rt_m', annotationsXml: UNE_FOOTNOTE_XML });
+    serve({ dataflow: { body } });
+    const result = await runToolContract(eurostatGetDatasetInfo, { dataset_code: 'une_rt_m' });
+    const url =
+      'https://ec.europa.eu/eurostat/cache/metadata/Annexes/une_rt_m_esms_an_footnote.xlsx';
+    expect(result.structuredContent).toMatchObject({
+      notes: [{ label: 'Footnote (metadata)', url }],
+    });
+    expect(textOf(result)).toContain(`[Footnote (metadata)](<${url}>)`);
   });
 
   it('surfaces description under the heading and notes as markdown links on both surfaces (#121)', async () => {

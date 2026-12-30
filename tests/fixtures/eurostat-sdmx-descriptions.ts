@@ -5,6 +5,10 @@
 
 import { SDMX_DATAFLOW_XML } from './eurostat-sdmx-metadata.js';
 
+/** Direct UNE_RT_M footnote annotation, with no localized text. */
+export const UNE_FOOTNOTE_XML =
+  '<c:Annotation><c:AnnotationTitle>Footnote (metadata)</c:AnnotationTitle><c:AnnotationType>FOOTNOTE</c:AnnotationType><c:AnnotationURL>https://ec.europa.eu/eurostat/cache/metadata/Annexes/une_rt_m_esms_an_footnote.xlsx</c:AnnotationURL></c:Annotation>';
+
 /** Recorded `PRC_HICP_MANR` English description (with replacement link) and explanatory notes. */
 export const HICP_MANR_DESCRIPTION_XML =
   '<c:Description xml:lang="de">Der Harmonisierte Verbraucherpreisindex (HVPI) misst Preisänderungen.</c:Description>' +

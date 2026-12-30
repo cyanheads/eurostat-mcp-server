@@ -11,6 +11,7 @@ import { getEurostatDataService } from '@/services/eurostat-data/eurostat-data-s
 import type { SdmxDatasetMetadata } from '@/services/eurostat-data/sdmx-metadata.js';
 import type { UnmatchedValues, ValidValues } from '@/services/eurostat-data/types.js';
 import { isComextDataset } from '@/services/eurostat-hosts.js';
+import { awaitShared } from '@/services/shared-load.js';
 
 /**
  * The opening of both data tools' `invalid_dimension` `when`. Each tool appends the
@@ -153,6 +154,113 @@ export async function dimensionValuesForHint(
   }
 }
 
+/** Merge normalized OR lists across spellings of the same dimension. */
+function groupedFilters(filters: Record<string, string[]>): Map<string, string[]> {
+  const groups = new Map<string, string[]>();
+  for (const [key, values] of Object.entries(filters)) {
+    const folded = key.toLowerCase();
+    const group = groups.get(folded) ?? [];
+    for (const value of values) group.push(value);
+    groups.set(folded, group);
+  }
+  return groups;
+}
+
+type RefusalValues = SdmxDatasetMetadata | Map<string, string[]>;
+
+/** The constraint alone answers membership and large-list totals, never labels. */
+export async function refusalValuesForHint(
+  datasetCode: string,
+  filters: Record<string, string[]>,
+  ctx: Context,
+  startedAtMs: number,
+): Promise<RefusalValues | undefined> {
+  const deadlineAtMs = startedAtMs + HINT_READ_DEADLINE_MS;
+  const remainingMs = deadlineAtMs - Date.now();
+  if (remainingMs <= 0) return;
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(), remainingMs);
+  const signal = AbortSignal.any([ctx.signal, deadline.signal]);
+  try {
+    return await awaitShared(signal, () =>
+      getEurostatDataService().getRefusalValues(
+        datasetCode,
+        ctx,
+        signal,
+        HINT_READ_DEADLINE_MS,
+        (constraint) => {
+          const lists = new Map([...constraint].map(([key, codes]) => [key.toLowerCase(), codes]));
+          for (const [key, sent] of groupedFilters(filters)) {
+            const codes = lists.get(key);
+            if (!codes?.length) return true;
+            if (codes.length > VALUES_LISTED_MAX) continue;
+            const wanted = new Set(sent.map((value) => value.toLowerCase()));
+            if (!codes.some((code) => wanted.has(code.toLowerCase()))) return true;
+          }
+          return false;
+        },
+      ),
+    );
+  } catch (error) {
+    if (ctx.signal.aborted) throw error;
+    ctx.log.debug('Could not check filters for a refused query', { datasetCode });
+    return;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** A refusal proves no values wrong. Only a populated dataset list can rule out every alternative. */
+export function whollyUnmatchedValues(
+  filters: Record<string, string[]>,
+  metadata: RefusalValues,
+): UnmatchedValues | undefined {
+  const groups = groupedFilters(filters);
+  const missed = new Set<string>();
+  const dimensions =
+    metadata instanceof Map ? metadata.keys() : Object.keys(metadata.valuesByDimension);
+  for (const code of dimensions) {
+    const key = code.toLowerCase();
+    const sent = groups.get(key);
+    const listed = metadata instanceof Map ? metadata.get(code) : metadata.valuesByDimension[code];
+    if (!sent || !listed?.length) continue;
+    const wanted = new Set(sent.map((value) => value.toLowerCase()));
+    if (
+      !listed.some((value) =>
+        wanted.has((typeof value === 'string' ? value : value.code).toLowerCase()),
+      )
+    )
+      missed.add(key);
+  }
+  if (!missed.size) return;
+  const unmatched: UnmatchedValues = Object.create(null);
+  for (const [key, values] of Object.entries(filters)) {
+    if (missed.has(key.toLowerCase())) unmatched[key] = [...new Set(values)];
+  }
+  return unmatched;
+}
+
+/** A whole level can broaden a geographic subset. Splitting the list preserves its scope. */
+export function longUrlAdvice(filters: Record<string, string[]>): string {
+  let dimension = '';
+  let count = 0;
+  for (const [key, values] of groupedFilters(filters)) {
+    if (values.length > count) {
+      dimension = key;
+      count = values.length;
+    }
+  }
+  if (!count) return 'The request URL is too long. Check the dataset code and period inputs.';
+  if (count === 1) {
+    return `The request URL is too long. Check the filter codes, including ${dimension} (1 value), and shorten the request.`;
+  }
+  const geo =
+    dimension === 'geo'
+      ? ' Only for an entire level, use eurostat_query_dataset with geo_level (for example, "nuts3") instead of filters.geo.'
+      : '';
+  return `The request URL is too long. Split ${dimension} (${count.toLocaleString('en-US')} values) across calls, keeping the other filters unchanged.${geo}`;
+}
+
 /**
  * Most values a hint lists for one dimension: eurostat_get_dimension_values' default
  * page. A longer list is not cut to its first values, which in Eurostat's order say
@@ -173,7 +281,7 @@ const VALUES_LISTED_MAX = 25;
 export function unmatchedValuesAdvice(
   datasetCode: string,
   unmatched: UnmatchedValues,
-  { meta, valuesByDimension }: SdmxDatasetMetadata,
+  metadata: RefusalValues,
 ): { literals: string[]; sentences: string[]; unresolved: string[]; validValues: ValidValues } {
   const sentences: string[] = [];
   const literals = new Set<string>();
@@ -183,15 +291,19 @@ export function unmatchedValuesAdvice(
   let dottedAt = -1;
   for (const [key, sent] of Object.entries(unmatched)) {
     const folded = key.toLowerCase();
+    const keys =
+      metadata instanceof Map ? [...metadata.keys()] : Object.keys(metadata.valuesByDimension);
     const dimension =
-      meta.dimensions.find(({ code }) => code === key) ??
-      meta.dimensions.find(({ code }) => code.toLowerCase() === folded);
-    const values = dimension && valuesByDimension[dimension.code];
-    if (!dimension || !values?.length) {
+      keys.find((code) => code === key) ?? keys.find((code) => code.toLowerCase() === folded);
+    const values =
+      dimension && !(metadata instanceof Map) ? metadata.valuesByDimension[dimension] : undefined;
+    const count =
+      dimension && metadata instanceof Map ? metadata.get(dimension)?.length : values?.length;
+    if (!count) {
       unresolved.push(key);
       continue;
     }
-    if (values.length <= VALUES_LISTED_MAX) {
+    if (values && values.length <= VALUES_LISTED_MAX) {
       validValues[key] = {
         totalCount: values.length,
         values: values.map(({ code, label }) => ({ code, label })),
@@ -203,10 +315,8 @@ export function unmatchedValuesAdvice(
       for (const { code } of values) literals.add(code);
       continue;
     }
-    validValues[key] = { totalCount: values.length };
-    sentences.push(
-      `"${key}" has ${values.length.toLocaleString('en-US')} codes, too many to list here.`,
-    );
+    validValues[key] = { totalCount: count };
+    sentences.push(`"${key}" has ${count.toLocaleString('en-US')} codes, too many to list here.`);
     for (const value of sent) {
       if (value.includes('.')) {
         dotted.push({ dimension: key, value });
@@ -217,7 +327,7 @@ export function unmatchedValuesAdvice(
         continue;
       }
       sentences.push(
-        `Find the code for "${value}" with eurostat_get_dimension_values, dimension "${key}" and filter "${value}"${dimension.code === 'geo' ? ', adding geo_level for a code below country level' : ''}.`,
+        `Find the code for "${value}" with eurostat_get_dimension_values, dimension "${key}" and filter "${value}"${folded === 'geo' ? ', adding geo_level for a code below country level' : ''}.`,
       );
       literals.add(value).add(key);
     }

@@ -19,7 +19,7 @@ export interface EarlierRegionsAnalysis {
   /** Observed earlier-version `geo` codes grouped by version, sorted ascending by version and code. */
   earlierRegions: EarlierRegionGroup[];
   /**
-   * Marked NUTS-shaped `geo` codes that appear beside an unmarked current territorial region
+   * Marked NUTS-shaped `geo` codes that appear beside a newer territorial region
    * of the same 2-letter country prefix and code length in the same period, sorted ascending.
    */
   overlappingCodes: string[];
@@ -86,7 +86,7 @@ function isTerritorialNutsCode(code: string): boolean {
 
 /**
  * Analyze observed `geo` codes grouped by period (or one bucket when the dataset has no `time`
- * dimension) to list earlier region versions and detect same-period overlap with current regions.
+ * dimension) to list earlier region versions and flag possible overlap with newer regions.
  *
  * Returns `undefined` when no observed `geo` code carries an earlier-version marker.
  */
@@ -107,22 +107,31 @@ export function analyzeEarlierRegions(
   const overlapping = new Set<string>();
 
   for (const periodCodes of observedByPeriod) {
-    const unmarkedKeys = new Set<string>();
-    const periodMarked: string[] = [];
+    const newest = new Map<string, number | 'unmarked'>();
+    const periodMarked: { code: string; key: string; year: number | undefined }[] = [];
 
     for (const code of periodCodes) {
       const version = lookup(code);
-      if (version !== undefined) {
-        markedObserved.set(code, version);
-        if (isTerritorialNutsCode(code)) periodMarked.push(code);
-      } else if (isTerritorialNutsCode(code)) {
-        unmarkedKeys.add(`${code.slice(0, 2)}:${code.length}`);
+      if (version !== undefined) markedObserved.set(code, version);
+      if (!isTerritorialNutsCode(code)) continue;
+      const key = `${code.slice(0, 2)}:${code.length}`;
+      if (version === undefined) {
+        newest.set(key, 'unmarked');
+        continue;
+      }
+
+      // Only an unmarked peer establishes that an undated former region is older.
+      const year = version === 'former statistical region' ? undefined : Number(version.slice(-4));
+      periodMarked.push({ code, key, year });
+      const latest = newest.get(key);
+      if (year !== undefined && latest !== 'unmarked' && (latest === undefined || year > latest)) {
+        newest.set(key, year);
       }
     }
 
-    if (unmarkedKeys.size === 0 || periodMarked.length === 0) continue;
-    for (const code of periodMarked) {
-      if (unmarkedKeys.has(`${code.slice(0, 2)}:${code.length}`)) {
+    for (const { code, key, year } of periodMarked) {
+      const latest = newest.get(key);
+      if (latest === 'unmarked' || (year !== undefined && latest !== undefined && year < latest)) {
         overlapping.add(code);
       }
     }
@@ -153,14 +162,14 @@ export function analyzeEarlierRegions(
 /**
  * Build the overlap notice naming up to {@link OVERLAPPING_CODES_LISTED} overlapping marked codes.
  *
- * States both possibilities (territorial overlap with a current region beside it vs holding the
+ * States both possibilities (territorial overlap with a newer region beside it vs holding the
  * only figure for its territory in that period) without advising callers to drop marked rows.
  */
 export function earlierRegionsOverlapNotice(overlappingCodes: readonly string[]): string {
   const listed = overlappingCodes.slice(0, OVERLAPPING_CODES_LISTED).join(', ');
   const omitted = overlappingCodes.length - OVERLAPPING_CODES_LISTED;
   const suffix = omitted > 0 ? ` (+${omitted.toLocaleString('en-US')} more)` : '';
-  return `Earlier NUTS or statistical region codes appear beside current regions of the same country and level in the same period (${listed}${suffix}; see earlierRegions). An earlier region can cover the same territory as a current one beside it or hold the only figure for its territory in that period — check which before adding or ranking.`;
+  return `Earlier NUTS or statistical region codes appear beside newer regions of the same country and level in the same period (${listed}${suffix}; see earlierRegions). An earlier region can cover the same territory as a newer one beside it or hold the only figure for its territory in that period — check which before adding or ranking.`;
 }
 
 /** Render every `earlierRegions` group and code on one Markdown line for `content[]` parity. */

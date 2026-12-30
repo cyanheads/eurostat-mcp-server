@@ -243,6 +243,7 @@ describe('eurostat_query_dataset on DS-* codes (#46)', () => {
     expect(requests().map((r) => `${r.host}:${r.route}`)).toEqual([
       'comext:statistics',
       'comext:datastructure',
+      'comext:contentconstraint',
     ]);
   });
 
@@ -253,7 +254,7 @@ describe('eurostat_query_dataset on DS-* codes (#46)', () => {
     };
     const result = await runToolContract(eurostatQueryDataset, {
       dataset_code: 'migr_asyrescra',
-      filters: { unit: ['PER'] },
+      filters: { unit: ['U01'] },
       geo_level: 'country',
     });
     expect(errorData(result).data).toMatchObject({ reason: 'extraction_too_big' });

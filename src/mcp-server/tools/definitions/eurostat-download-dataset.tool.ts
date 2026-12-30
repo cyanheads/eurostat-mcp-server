@@ -15,6 +15,7 @@ import {
   dimensionsToNarrow,
   dottedValueAdvice,
   formatValues,
+  longUrlAdvice,
   narrowingAdvice,
   RENAME_FILTER_KEYS_HINT,
   UNKNOWN_FILTER_KEY_WHEN,
@@ -998,7 +999,10 @@ function mapBulkFailure(
           reason,
           message,
           data: { status: data.status, retryable: data.retryable === true },
-          hint: `${data.retryable === true ? 'Retry in a few minutes, or use' : 'Use'} eurostat_query_dataset with the same filters through the separate Statistics API. Narrow an unfiltered request to a slice small enough to return.`,
+          hint:
+            data.status === 414 && request.endpoint === 'data'
+              ? longUrlAdvice(request.filters)
+              : `${data.retryable === true ? 'Retry in a few minutes, or use' : 'Use'} eurostat_query_dataset with the same filters through the separate Statistics API. Narrow an unfiltered request to a slice small enough to return.`,
         };
       }
       if (data?.retryable === true) {

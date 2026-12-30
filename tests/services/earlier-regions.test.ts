@@ -67,6 +67,11 @@ describe('analyzeEarlierRegions', () => {
     ['PT17', 'NUTS 2021'],
     ['PT18', 'NUTS 2021'],
     ['UKC1', 'NUTS 2021'],
+    ['UKI1', 'NUTS 2010'],
+    ['UKI3', 'NUTS 2021'],
+    ['UKM2', 'NUTS 2013'],
+    ['UKM7', 'NUTS 2021'],
+    ['NO06', 'statistical region 2021'],
     ['UKC2', 'NUTS 2021'],
     ['UKD1', 'NUTS 2021'],
     ['UKZ', 'NUTS 2021'],
@@ -77,6 +82,36 @@ describe('analyzeEarlierRegions', () => {
     ['FR51_X_513', 'NUTS 2013'],
   ]);
   const versionOf = (code: string) => versions.get(code);
+
+  it('flags only older dated peers across NUTS and statistical region vintages', () => {
+    const result = analyzeEarlierRegions(
+      [
+        ['UKM7', 'UKI1', 'UKM2', 'UKI3', 'NO01', 'NO06'],
+        ['UKM2', 'UKM7'],
+      ],
+      versionOf,
+    );
+    expect(result?.overlappingCodes).toEqual(['NO01', 'UKI1', 'UKM2']);
+    expect(result?.earlierRegions).toContainEqual({
+      version: 'NUTS 2021',
+      codes: ['UKI3', 'UKM7'],
+    });
+  });
+
+  it('does not order undated markers or compare different periods, levels or countries', () => {
+    const result = analyzeEarlierRegions(
+      [
+        ['HR01', 'HR04'],
+        ['UKM2', 'UKZZ', 'NO06', 'UKI'],
+        ['UKI3', 'UKM7'],
+      ],
+      versionOf,
+    );
+    expect(result?.overlappingCodes).toEqual([]);
+    expect(analyzeEarlierRegions([['HR01', 'HR02']], versionOf)?.overlappingCodes).toEqual([
+      'HR01',
+    ]);
+  });
 
   it('groups marked codes ascending by version and code and names only overlapping codes', () => {
     const analysis = analyzeEarlierRegions(

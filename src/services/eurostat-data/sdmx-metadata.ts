@@ -652,26 +652,29 @@ export function parseSdmxDataflowStatus(xml: string, datasetCode: string): Datas
   };
 }
 
-/** Direct English `DISSEMINATION_EXPLANATORY_LINK` annotations on `<s:Dataflow>`, deduplicated by URL. */
+/** Prefer the localized explanatory label when both annotations point to one file. */
 function dataflowNotes(dataflow: XmlNode): DatasetNote[] | undefined {
   const annotations = children(dataflow, 'Annotations').flatMap((box) =>
     children(box, 'Annotation'),
   );
   const notes: DatasetNote[] = [];
   const seenUrls = new Set<string>();
-  for (const annotation of annotations) {
-    if (nodeText(children(annotation, 'AnnotationType')[0]) !== 'DISSEMINATION_EXPLANATORY_LINK') {
-      continue;
+  for (const type of ['DISSEMINATION_EXPLANATORY_LINK', 'FOOTNOTE']) {
+    for (const annotation of annotations) {
+      if (nodeText(children(annotation, 'AnnotationType')[0]) !== type) continue;
+      const url = nodeText(children(annotation, 'AnnotationURL')[0]);
+      if (!url || seenUrls.has(url) || !isHttpUrl(url)) continue;
+      const rawLabel = nodeText(
+        type === 'FOOTNOTE'
+          ? children(annotation, 'AnnotationTitle')[0]
+          : children(annotation, 'AnnotationText').find(isEnglish),
+      );
+      if (!rawLabel) continue;
+      const label = collapseWhitespace(decodeHtmlEntities(rawLabel));
+      if (!label) continue;
+      seenUrls.add(url);
+      notes.push({ label, url });
     }
-    const url = nodeText(children(annotation, 'AnnotationURL')[0]);
-    if (!url || !isHttpUrl(url) || seenUrls.has(url)) continue;
-    const englishText = children(annotation, 'AnnotationText').find(isEnglish);
-    const rawLabel = nodeText(englishText);
-    if (!rawLabel) continue;
-    const label = collapseWhitespace(decodeHtmlEntities(rawLabel));
-    if (!label) continue;
-    seenUrls.add(url);
-    notes.push({ label, url });
   }
   return notes.length > 0 ? notes : undefined;
 }
@@ -799,6 +802,15 @@ function parseConstraintValues(root: XmlNode): Map<string, string[]> {
   return valuesByDimension;
 }
 
+/** Read only the named dataset's constraint. A different flow cannot disprove a filter. */
+export function parseSdmxConstraint(xml: string, datasetCode: string): Map<string, string[]> {
+  const constraint = descendants(parseXml(xml), 'ContentConstraint').find(
+    (node) => node.attributes.id?.toLowerCase() === datasetCode.toLowerCase(),
+  );
+  if (!constraint) throw new Error(`SDMX content constraint omitted dataset "${datasetCode}"`);
+  return parseConstraintValues(constraint);
+}
+
 /** One dataflow from an SDMX 2.1 dataflow list (`dataflow/{agency}`). */
 export interface SdmxDataflowSummary {
   /** `ESMS_HTML` annotation: the dataflow's metadata page, which names its collection. */
@@ -850,11 +862,10 @@ export function parseSdmxDimensionOrder(dataStructureXml: string): string[] {
 /** Combine one dataflow's referencepartial descendants with its dataset content constraint. */
 export function parseSdmxDatasetMetadata(
   dataflowXml: string,
-  constraintXml: string,
+  constraint: string | Map<string, string[]>,
   datasetCode: string,
 ): SdmxDatasetMetadata {
   const dataflowRoot = parseXml(dataflowXml);
-  const constraintRoot = parseXml(constraintXml);
   const dataflow = descendants(dataflowRoot, 'Dataflow').find(
     (candidate) => candidate.attributes.id?.toLowerCase() === datasetCode.toLowerCase(),
   );
@@ -863,7 +874,8 @@ export function parseSdmxDatasetMetadata(
   const codelists = parseCodelists(dataflowRoot);
   const conceptLabels = parseConceptLabels(dataflowRoot);
   const dimensions = parseDimensions(dataflowRoot, conceptLabels);
-  const constraintValues = parseConstraintValues(constraintRoot);
+  const constraintValues =
+    typeof constraint === 'string' ? parseConstraintValues(parseXml(constraint)) : constraint;
   const geoLevelsByCode: Record<string, GeoLevel> = {};
   const valuesByDimension: Record<string, DimensionValue[]> = {};
   const measuredDimensions = new Set<string>();

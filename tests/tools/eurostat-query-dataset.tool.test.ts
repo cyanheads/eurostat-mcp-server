@@ -15,6 +15,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import * as serverConfig from '@/config/server-config.js';
 import { eurostatQueryDataset } from '@/mcp-server/tools/definitions/eurostat-query-dataset.tool.js';
 import { hoistDimensions } from '@/mcp-server/tools/hoist-dimensions.js';
+import { refusalValuesForHint } from '@/mcp-server/tools/narrowing-advice.js';
 import { setCanvas } from '@/services/canvas-accessor.js';
 import {
   EARN_SES_ANNUAL_DIMENSIONS,
@@ -3228,9 +3229,36 @@ describe('eurostatQueryDataset — an unavailable Statistics API (#71)', () => {
     const result = await callSettled();
     const error = errorOf(result);
     expect(error.data).toMatchObject({ reason: 'upstream_fault', retryable: false });
+    const hint =
+      "The failure is on Eurostat's side, not in the request: when the error is marked retryable, call again in a few minutes.";
+    expect(error.data.recovery).toMatchObject({ hint });
+    expect(contentText(result as never)).toContain(`Recovery: ${hint}`);
     expect(contentText(result as never)).toContain('reason upstream_fault · not retryable');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    [{ geo: ['DE,FR+NL'] }, 'geo (3 values)', true],
+    [{ unit: ['CP_MEUR', 'MIO_EUR'] }, 'unit (2 values)', false],
+    [{}, 'URL is too long', false],
+  ] satisfies [Record<string, string[]>, string, boolean][])(
+    'explains HTTP 414 for %j',
+    async (filters, detail, geographic) => {
+      fetchMock.mockImplementation(async () => new Response('URI Too Long', { status: 414 }));
+      const result = await runToolContract(eurostatQueryDataset, {
+        dataset_code: 'nama_10_gdp',
+        filters,
+      });
+      const { data } = errorOf(result);
+      expect(data).toMatchObject({ reason: 'upstream_fault', status: 414, retryable: false });
+      const hint = (data.recovery as { hint: string }).hint;
+      expect(hint).toContain(detail);
+      expect(hint.includes('geo_level')).toBe(geographic);
+      expect(hint).not.toContain('eurostat_download_dataset');
+      expect(contentText(result as never)).toContain(`Recovery: ${hint}`);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('names the separate SDMX endpoint after a deterministic HTTP refusal', async () => {
     fetchMock.mockImplementation(async () => new Response('Forbidden', { status: 403 }));
@@ -5026,6 +5054,240 @@ describe('eurostatQueryDataset — naming the dimensions and codes a filter miss
     vi.unstubAllGlobals();
   });
 
+  describe('filters hidden by a refusal (#143)', () => {
+    const structure = async () =>
+      new Response(
+        sdmxDataStructureXml([
+          { id: 'geo', position: 1 },
+          { id: 'mortalit', position: 2 },
+        ]),
+      );
+    const routes = {
+      datastructure: structure,
+      dataflow: recorded('dimension-values/hlth-cd-apr-dataflow.xml'),
+      contentconstraint: recorded('dimension-values/hlth-cd-apr-constraint.xml'),
+    };
+    const queue = { status: 413, id: 413, label: 'ASYNCHRONOUS_RESPONSE. Try later.' };
+    const size = { status: 413, id: 413, label: 'EXTRACTION_TOO_BIG' };
+
+    it('keeps a queued extraction retryable for partial matches, aliases and time', async () => {
+      serve({ warning: queue }, 200, routes);
+      const result = await runToolContract(eurostatQueryDataset, {
+        dataset_code: 'hlth_cd_apr',
+        filters: { GEO: ['XYZ'], geo: ['gr'], mortalit: ['PREV+prvt'], TIME_PERIOD: ['2020'] },
+      });
+      expect(errorOf(result).data).toMatchObject({ reason: 'async_response', retryable: true });
+      expect(contentText(result as never)).toContain('repeat the call');
+      expect(reads('statistics')).toBe(1);
+    });
+
+    it('reuses one constraint for a large miss and a partial match without loading labels', async () => {
+      serve({ warning: queue }, 200, routes);
+      const input = { dataset_code: 'hlth_cd_apr', filters: { geo: ['XYZ'] } };
+      const miss = await runToolContract(eurostatQueryDataset, input);
+      expect(errorOf(miss).data).toMatchObject({
+        reason: 'no_results',
+        validValues: { geo: { totalCount: 38 } },
+      });
+      expect(contentText(miss as never)).toContain('38 codes');
+      const partial = await runToolContract(eurostatQueryDataset, {
+        ...input,
+        filters: { geo: ['XYZ+gr'], mortalit: ['trt'] },
+      });
+      expect(errorOf(partial).data.reason).toBe('async_response');
+      expect(reads('contentconstraint')).toBe(1);
+      expect(reads('dataflow')).toBe(0);
+    });
+
+    it('shares simultaneous lookups and reuses the completed labels', async () => {
+      serve({ error: [size] }, 413, routes);
+      const input = { dataset_code: 'hlth_cd_apr', filters: { mortalit: ['PREV'] } };
+      const call = () => runToolContract(eurostatQueryDataset, input);
+      const results = await Promise.all([call(), call()]);
+      results.push(await call());
+      for (const result of results) {
+        expect(errorOf(result).data.reason).toBe('no_results');
+        expect(contentText(result as never)).toContain('Preventable mortality');
+      }
+      expect(reads('contentconstraint')).toBe(1);
+      expect(reads('dataflow')).toBe(1);
+    });
+
+    it('leaves a shared constraint read alive when one caller cancels', async () => {
+      const controller = new AbortController();
+      const ready = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      serve({ warning: queue }, 200, {
+        ...routes,
+        contentconstraint: async (_url, init) => {
+          ready.resolve();
+          await release.promise;
+          init?.signal?.throwIfAborted();
+          return routes.contentconstraint();
+        },
+      });
+      const service = getEurostatDataService();
+      const ctx = createMockContext({
+        signal: controller.signal,
+        errors: eurostatQueryDataset.errors,
+      });
+      const input = eurostatQueryDataset.input.parse({
+        dataset_code: 'hlth_cd_apr',
+        filters: { geo: ['NOPE'] },
+      });
+      await service.getDimensionOrder(input.dataset_code, ctx);
+      const survivor = runToolContract(eurostatQueryDataset, input);
+      await ready.promise;
+      const cancelled = refusalValuesForHint(
+        input.dataset_code,
+        { geo: ['NOPE'] },
+        ctx,
+        Date.now(),
+      );
+      controller.abort();
+      release.resolve();
+      await expect(cancelled).rejects.toMatchObject({ code: JsonRpcErrorCode.RequestCancelled });
+      expect(errorOf(await survivor).data.reason).toBe('no_results');
+      expect(reads('contentconstraint')).toBe(1);
+    });
+
+    it('lets a second caller finish after the first waiter exhausts its residual budget', async () => {
+      vi.useFakeTimers();
+      try {
+        serve({ warning: queue }, 200, {
+          ...routes,
+          contentconstraint: async (_url, init) => {
+            await new Promise((resolve) => setTimeout(resolve, 2_000));
+            init?.signal?.throwIfAborted();
+            return routes.contentconstraint();
+          },
+        });
+        const check = (spent: number) =>
+          refusalValuesForHint(
+            'hlth_cd_apr',
+            { geo: ['FI'] },
+            createMockContext(),
+            Date.now() - spent,
+          );
+        const first = check(4_000);
+        const second = check(0);
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(await first).toBeUndefined();
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(await second).toBeInstanceOf(Map);
+        expect(reads('contentconstraint')).toBe(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('aborts an unfinished dataflow body when the hint budget expires', async () => {
+      vi.useFakeTimers();
+      try {
+        let aborted = false;
+        serve({ error: [size] }, 413, {
+          ...routes,
+          dataflow: async (_input, init) =>
+            new Response(
+              new ReadableStream({
+                start(controller) {
+                  init?.signal?.addEventListener(
+                    'abort',
+                    () => {
+                      aborted = true;
+                      controller.error(init.signal?.reason);
+                    },
+                    { once: true },
+                  );
+                },
+              }),
+            ),
+        });
+        const pending = runToolContract(eurostatQueryDataset, {
+          dataset_code: 'hlth_cd_apr',
+          filters: { mortalit: ['PREV'] },
+        });
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(errorOf(await pending).data.reason).toBe('extraction_too_big');
+        expect(aborted).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('shares five seconds between structure and value lookups', async () => {
+      vi.useFakeTimers();
+      try {
+        serve({ error: [size] }, 413, {
+          ...routes,
+          datastructure: async () => {
+            await new Promise((resolve) => setTimeout(resolve, 3_000));
+            return structure();
+          },
+          dataflow: async () => {
+            await new Promise((resolve) => setTimeout(resolve, 2_001));
+            return routes.dataflow();
+          },
+        });
+        let settled = false;
+        const pending = runToolContract(eurostatQueryDataset, {
+          dataset_code: 'hlth_cd_apr',
+          filters: { mortalit: ['PREV'] },
+        }).finally(() => {
+          settled = true;
+        });
+        await vi.advanceTimersByTimeAsync(4_999);
+        expect(reads('dataflow')).toBe(1);
+        expect(settled).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(settled).toBe(true);
+        expect(errorOf(await pending).data).toMatchObject({
+          reason: 'extraction_too_big',
+          retryable: false,
+        });
+        await vi.advanceTimersByTimeAsync(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it.each([queue, size])('prioritizes unknown keys over $label', async (reply) => {
+      serve({ error: [reply] }, 413, routes);
+      const result = await runToolContract(eurostatQueryDataset, {
+        dataset_code: 'hlth_cd_apr',
+        filters: { country: ['DE'], other: ['?'], time: ['2019'], mortalit: ['PREV'] },
+      });
+      expect(errorOf(result).data).toMatchObject({
+        reason: 'invalid_dimension',
+        unknownDimensions: ['country', 'other'],
+        dimensionOrder: ['geo', 'mortalit'],
+      });
+      expect(contentText(result as never)).toContain('Rename each filter key');
+      expect(reads('statistics')).toBe(1);
+      expect(reads('datastructure')).toBe(1);
+      expect(reads('dataflow')).toBe(0);
+    });
+
+    it.each([queue, size])('identifies wholly unmatched lists under $label', async (reply) => {
+      serve({ warning: reply }, 200, routes);
+      const result = await runToolContract(eurostatQueryDataset, {
+        dataset_code: 'hlth_cd_apr',
+        filters: { GEO: ['XYZ, XX'], mortalit: ['PREV'] },
+      });
+      expect(errorOf(result).data).toMatchObject({
+        reason: 'no_results',
+        unmatchedValues: { GEO: ['XYZ', 'XX'], mortalit: ['PREV'] },
+        validValues: { GEO: { totalCount: 38 }, mortalit: { totalCount: 3 } },
+      });
+      const text = contentText(result as never);
+      expect(text).toContain('Preventable mortality');
+      expect(text).toContain('eurostat_get_dimension_values');
+      expect(reads('statistics')).toBe(1);
+      expect(reads('dataflow')).toBe(1);
+      expect(reads('contentconstraint')).toBe(1);
+    });
+  });
+
   describe('filter keys ilc_li02 has no dimension for', () => {
     const REJECTED = envelope('ilc-li02-fr-indic-il-incgrp-150');
     const STALE = { geo: ['FR'], indic_il: ['LI_R_MD60'], incgrp: ['TOTAL'] };
@@ -5301,7 +5563,8 @@ describe("eurostatQueryDataset — Eurostat's 413 refusals (#106)", () => {
         : jsonReply(refusal, 413),
     );
   const reads = () => ({
-    statistics: fetchMock.mock.calls.filter(([input]) => !isStructure(input)).length,
+    statistics: fetchMock.mock.calls.filter(([input]) => String(input).includes('/statistics/'))
+      .length,
     structure: fetchMock.mock.calls.filter(([input]) => isStructure(input)).length,
   });
   const errorOf = (result: { structuredContent?: unknown }) =>
@@ -5955,6 +6218,37 @@ describe('eurostatQueryDataset — lastUpdated and discontinued replacement noti
     expect(contentText(frFallback as never)).toContain(
       '**Last updated:** 2026-02-06T23:00:00+0100',
     );
+  });
+
+  it('warns about mixed UK vintages beyond the query preview on both surfaces', async () => {
+    fetchMock.mockImplementationOnce(async () =>
+      jsonReply({
+        version: '2.0',
+        class: 'dataset',
+        label: 'R&D expenditure',
+        id: ['geo', 'time'],
+        size: [2, 1],
+        dimension: {
+          geo: {
+            category: {
+              index: { UKM2: 0, UKM7: 1 },
+              label: { UKM2: 'Eastern Scotland (NUTS 2013)', UKM7: 'Eastern Scotland (NUTS 2021)' },
+            },
+          },
+          time: { category: { index: { '2014': 0 }, label: { '2014': '2014' } } },
+        },
+        value: [1476.827, 1476.827],
+      }),
+    );
+    const result = await runToolContract(eurostatQueryDataset, {
+      dataset_code: 'rd_e_gerdreg',
+      preview_limit: 1,
+    });
+    expect(result.structuredContent).toMatchObject({
+      obsCount: 2,
+      notice: expect.stringMatching(/newer regions[^.]+\(UKM2; see earlierRegions\)/),
+    });
+    expect(contentText(result)).toMatch(/newer regions[^.]+UKM2; see earlierRegions/);
   });
 
   it('reports earlierRegions on both surfaces and overlap notice naming only overlapping codes on demo_r_d2jan NUTS 2 (#134)', async () => {

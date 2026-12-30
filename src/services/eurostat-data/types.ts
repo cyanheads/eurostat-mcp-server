@@ -92,7 +92,7 @@ export interface Observation {
  */
 export type ObservationRow = Record<string, string | number | null>;
 
-/** An explanatory note link published as an English `DISSEMINATION_EXPLANATORY_LINK` annotation. */
+/** A dataflow's explanatory link or footnote workbook. */
 export interface DatasetNote {
   label: string;
   url: string;
@@ -127,7 +127,7 @@ export interface DatasetMeta {
   label: string;
   lastUpdated?: string;
   metadataUrl?: string;
-  /** English explanatory note links published on the dataflow. */
+  /** English explanatory links followed by footnote files, deduplicated by URL. */
   notes?: DatasetNote[];
   obsCount?: number;
   timeRange: { start?: string; end?: string };
@@ -343,7 +343,7 @@ export interface QueryExecution extends QueryResult {
    */
   outsideSpans?: OutsideSpan[];
   /**
-   * Marked NUTS-shaped `geo` codes that appear beside an unmarked current territorial region
+   * Marked NUTS-shaped `geo` codes that appear beside a newer territorial region
    * of the same country and length in the same period, sorted ascending. Set only when non-empty.
    */
   overlappingEarlierRegions?: string[];

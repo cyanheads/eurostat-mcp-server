@@ -63,6 +63,7 @@ import {
 import {
   extractReplacementDataset,
   normalizeDescriptionHtml,
+  parseSdmxConstraint,
   parseSdmxDataflowStatus,
   parseSdmxDatasetMetadata,
   parseSdmxDimensionOrder,
@@ -237,6 +238,8 @@ interface MetadataPart {
 /** A settled, non-empty dimension order read from the structure definition. */
 interface OrderPart {
   bytes: number;
+  /** Unlabelled codes for refused queries, expired and evicted with the order. */
+  constraint?: Map<string, string[]>;
   expiresAt: number;
   value: readonly string[];
 }
@@ -447,6 +450,13 @@ export class EurostatDataService {
    */
   private readonly metadataCache = new Map<string, MetadataCacheEntry>();
 
+  /** Coalesce cold hint reads, abort on the last cancellation. Only metadataCache retains results. */
+  private readonly refusalReads = new BoundedCache<SdmxDatasetMetadata | Map<string, string[]>>({
+    name: 'eurostat-refusal-reads',
+    ttlMs: 0,
+    maxBytes: METADATA_CACHE_MAX_BYTES,
+  });
+
   /**
    * Global `ESTAT:GEO` earlier-region version map cache (~45 KB retained, 1 h TTL).
    * Backed by `BoundedCache` so concurrent callers share one fetch while each leaves on
@@ -590,12 +600,7 @@ export class EurostatDataService {
       part.load.then(
         (metadata) => {
           part.bytes = estimateMetadataBytes(metadata);
-          const replacedBy = extractReplacementDataset(metadata.meta.description);
-          this.cacheStatus(key, {
-            ...(metadata.meta.lastUpdated && { lastUpdated: metadata.meta.lastUpdated }),
-            ...(metadata.meta.metadataUrl && { metadataUrl: metadata.meta.metadataUrl }),
-            ...(replacedBy && { replacedBy }),
-          });
+          this.cacheMetadataStatus(key, metadata.meta);
           if (part.bytes > METADATA_CACHE_MAX_BYTES) this.dropPart(key, part);
           else this.evictToBudget();
         },
@@ -603,6 +608,89 @@ export class EurostatDataService {
       );
       return part.load;
     });
+  }
+
+  private cacheMetadataStatus(key: string, meta: DatasetMeta): void {
+    const replacedBy = extractReplacementDataset(meta.description);
+    this.cacheStatus(key, {
+      ...(meta.lastUpdated && { lastUpdated: meta.lastUpdated }),
+      ...(meta.metadataUrl && { metadataUrl: meta.metadataUrl }),
+      ...(replacedBy && { replacedBy }),
+    });
+  }
+
+  /**
+   * Reuse warm metadata, otherwise read the constraint first. A cold dataflow can be
+   * tens of MB. Only fetch it for missing dimensions or labels, under the same caller
+   * deadline, without joining a diagnostic request to the shared metadata loader.
+   */
+  async getRefusalValues(
+    datasetCode: string,
+    ctx: Context,
+    signal: AbortSignal,
+    loadTimeoutMs: number,
+    needsDataflow: (constraint: Map<string, string[]>) => boolean,
+  ): Promise<SdmxDatasetMetadata | Map<string, string[]>> {
+    const key = metadataKey(datasetCode);
+    const entry = this.liveEntry(key);
+    const warm = entry?.metadata;
+    if (warm) return warm.load;
+    const read = async (resource: 'contentconstraint' | 'dataflow', shared: AbortSignal) => {
+      shared.throwIfAborted();
+      // Each waiter owns its remaining time. The first caller can leave before the others.
+      const xml = await this.fetchSdmxXml(resource, datasetCode, ctx, shared, loadTimeoutMs);
+      shared.throwIfAborted();
+      return xml;
+    };
+    const order = entry?.order;
+    const constraint =
+      order?.constraint ??
+      (await this.refusalReads.getOrLoad(
+        `constraint:${key}`,
+        async (shared) => {
+          const xml = await read('contentconstraint', shared);
+          const lists = parseSdmx(datasetCode, () => parseSdmxConstraint(xml, datasetCode));
+          for (const codes of lists.values()) Object.freeze(codes);
+          const current = this.liveEntry(key);
+          if (current?.order && !current.order.constraint && !current.metadata && lists.size) {
+            current.order.constraint = lists;
+            current.order.bytes += 2 * xml.length;
+            for (const codes of lists.values()) current.order.bytes += estimateOrderBytes(codes);
+            this.evictToBudget();
+          }
+          return lists;
+        },
+        { signal },
+      ));
+    if (!(constraint instanceof Map)) return constraint;
+    if (!needsDataflow(new Map(constraint))) return new Map(constraint);
+    if (entry?.metadata) return entry.metadata.load;
+    return this.refusalReads.getOrLoad(
+      `dataflow:${key}`,
+      async (shared) => {
+        const flow = await read('dataflow', shared);
+        const parsed = parseSdmx(datasetCode, () =>
+          structuredClone(parseSdmxDatasetMetadata(flow, constraint, datasetCode)),
+        );
+        const current = this.liveEntry(key);
+        if (current?.order?.constraint === constraint && !current.metadata) {
+          const bytes = estimateMetadataBytes(parsed);
+          if (bytes <= METADATA_CACHE_MAX_BYTES) {
+            current.metadata = {
+              bytes,
+              expiresAt: current.order.expiresAt,
+              load: Promise.resolve(deepFreeze(parsed)),
+            };
+            delete current.order.constraint;
+            current.order.bytes = estimateOrderBytes(current.order.value);
+            this.cacheMetadataStatus(key, parsed.meta);
+            this.evictToBudget();
+          }
+        }
+        return parsed;
+      },
+      { signal },
+    );
   }
 
   /**

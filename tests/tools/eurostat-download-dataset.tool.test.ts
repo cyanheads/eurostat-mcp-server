@@ -1788,6 +1788,9 @@ describe('eurostatDownloadDataset — period inputs and SDMX faults (real bulk s
     });
 
     it('names a 501 from the data endpoint, which is not retried', async () => {
+      expect(
+        eurostatDownloadDataset.errors?.find(({ reason }) => reason === 'upstream_fault')?.recovery,
+      ).toBe('Retry in a few minutes, or narrow the request with dimension filters.');
       fetchMock.mockImplementation(async () => new Response('Not Implemented', { status: 501 }));
       const result = await settled({ dataset_code: 'nama_10_gdp' });
       const error = failureOf(result);
@@ -1822,6 +1825,36 @@ describe('eurostatDownloadDataset — period inputs and SDMX faults (real bulk s
         expect(paths()).toHaveLength(attempts);
       },
     );
+
+    it('keeps structure HTTP 414 distinct from a refused data URL', async () => {
+      const input = filtered();
+      answerStructure('URI Too Long', 414);
+      const result = await settled(input);
+      expect(failureOf(result).data.recovery.hint).toMatch(/^Use eurostat_query_dataset/);
+      expect(paths()).toHaveLength(1);
+    });
+
+    it('splits long geographic lists on HTTP 414 only for the data URL', async () => {
+      filtered();
+      fetchMock.mockImplementation(async (input: unknown) =>
+        String(input).includes('/datastructure/')
+          ? new Response(
+              readFileSync(new URL('../fixtures/nama-10-gdp-datastructure.xml', import.meta.url)),
+            )
+          : new Response('URI Too Long', { status: 414 }),
+      );
+      const result = await settled({
+        dataset_code: 'nama_10_gdp',
+        filters: { GEO: ['DE,FR'], geo: ['NL+BE'], unit: ['CP_MEUR'] },
+      });
+      const { data } = failureOf(result);
+      expect(data).toMatchObject({ reason: 'upstream_fault', status: 414, retryable: false });
+      expect(data.recovery.hint).toContain('geo (4 values)');
+      expect(data.recovery.hint).toContain('entire level');
+      expect(data.recovery.hint).toContain('geo_level');
+      expect(textOf(result)).toContain(`Recovery: ${data.recovery.hint}`);
+      expect(paths()).toHaveLength(2);
+    });
 
     it('offers the Statistics API after a deterministic filtered structure refusal', async () => {
       const input = filtered();
@@ -4745,6 +4778,32 @@ describe('eurostatDownloadDataset — lastUpdated and discontinued replacement n
     expect((clean.structuredContent as { notice?: string }).notice ?? '').not.toContain(
       'eurostat_get_methodology',
     );
+  });
+
+  it('warns about mixed UK vintages beyond the download preview on both surfaces', async () => {
+    fetchMock.mockImplementation(async (input: unknown) => {
+      const { pathname } = new URL(String(input));
+      if (pathname.includes('/data/')) {
+        return new Response('freq,geo\\TIME_PERIOD\t2014 \nA,UKM2\t1476.827 \nA,UKM7\t1476.827 ');
+      }
+      if (pathname.includes('/dataflow/'))
+        return new Response(readFixture('status-prc-hicp-minr.xml'));
+      if (pathname.includes('/codelist/ESTAT/GEO/')) {
+        return new Response(
+          '<s:Codelist><s:Code id="UKM2"><c:Name xml:lang="en">Eastern Scotland (NUTS 2013)</c:Name></s:Code><s:Code id="UKM7"><c:Name xml:lang="en">Eastern Scotland (NUTS 2021)</c:Name></s:Code></s:Codelist>',
+        );
+      }
+      throw new Error(`Unexpected request for ${pathname}`);
+    });
+    const result = await runToolContract(eurostatDownloadDataset, {
+      dataset_code: 'rd_e_gerdreg',
+      preview_limit: 1,
+    });
+    expect(result.structuredContent).toMatchObject({
+      rowCount: 2,
+      notice: expect.stringMatching(/newer regions[^.]+\(UKM2; see earlierRegions\)/),
+    });
+    expect(textOf(result)).toMatch(/newer regions[^.]+UKM2; see earlierRegions/);
   });
 
   it('detects earlierRegions and overlapping codes on demo_r_d2jan TSV via cached gzipped GEO codelist (#134)', async () => {

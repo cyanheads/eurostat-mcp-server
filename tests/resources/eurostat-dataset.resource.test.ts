@@ -17,6 +17,7 @@ import {
   dataflowWith,
   HICP_MANR_DESCRIPTION_XML,
   HICP_MANR_NOTES_XML,
+  UNE_FOOTNOTE_XML,
 } from '../fixtures/eurostat-sdmx-descriptions.js';
 import {
   GDP_DOI_ANNOTATION,
@@ -356,6 +357,20 @@ describe('eurostatDatasetResource — read failures through resources/read (#91)
     expect(JSON.parse(contents[0]?.text ?? '{}')).not.toHaveProperty('doi');
     expect(JSON.parse(contents[0]?.text ?? '{}')).not.toHaveProperty('description');
     expect(JSON.parse(contents[0]?.text ?? '{}')).not.toHaveProperty('notes');
+  });
+
+  it('includes the footnote workbook in the dataset resource JSON', async () => {
+    const xml = dataflowWith({ code: 'une_rt_m', annotationsXml: UNE_FOOTNOTE_XML });
+    serve(async (path) => new Response(path.includes('/dataflow/') ? xml : SDMX_CONSTRAINT_XML));
+    const reply = await read('eurostat://dataset/une_rt_m');
+    expect(reply.error).toBeUndefined();
+    const { contents } = reply.result as { contents: Array<{ text: string }> };
+    expect(JSON.parse(contents[0]?.text ?? '{}').notes).toEqual([
+      {
+        label: 'Footnote (metadata)',
+        url: 'https://ec.europa.eu/eurostat/cache/metadata/Annexes/une_rt_m_esms_an_footnote.xlsx',
+      },
+    ]);
   });
 
   it('returns description and notes in JSON from resources/read (#121)', async () => {

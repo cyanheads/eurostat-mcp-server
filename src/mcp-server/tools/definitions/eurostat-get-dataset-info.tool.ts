@@ -102,10 +102,12 @@ export const eurostatGetDatasetInfo = tool('eurostat_get_dataset_info', {
             label: z.string().describe('Note title.'),
             url: z.string().describe('Note URL.'),
           })
-          .describe('Explanatory note link.'),
+          .describe('Explanatory note or footnote file.'),
       )
       .optional()
-      .describe('Explanatory note links; omitted when absent.'),
+      .describe(
+        'Explanatory links and footnote files, when available. Footnotes can explain flags and breaks by country and period.',
+      ),
   }),
   errors: [
     {

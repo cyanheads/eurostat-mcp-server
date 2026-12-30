@@ -14,8 +14,10 @@ import {
   dimensionsToNarrow,
   dimensionValuesForHint,
   dottedValueAdvice,
+  longUrlAdvice,
   narrowingAdvice,
   unmatchedValuesAdvice,
+  whollyUnmatchedValues,
 } from '@/mcp-server/tools/narrowing-advice.js';
 import type { SdmxDatasetMetadata } from '@/services/eurostat-data/sdmx-metadata.js';
 
@@ -425,6 +427,19 @@ describe('unmatchedValuesAdvice (#104)', () => {
     { code: 'TRT', label: 'Treatable mortality' },
   ];
 
+  it('rules out only complete misses, leaving empty and absent metadata inconclusive', () => {
+    const metadata = metadataOf({ geo: codes(1_300, 'DE'), unit: [], mortalit: MORTALIT });
+    expect(
+      whollyUnmatchedValues(
+        { GEO: ['NO'], geo: ['de1299'], unit: ['XX'], absent: ['YY'] },
+        metadata,
+      ),
+    ).toBeUndefined();
+    expect(
+      whollyUnmatchedValues({ GEO: ['NO', 'NO'], geo: ['XX'], mortalit: ['trt'] }, metadata),
+    ).toEqual({ GEO: ['NO'], geo: ['XX'] });
+  });
+
   it('lists every code and label of a dimension holding at most 25', () => {
     expect(
       unmatchedValuesAdvice(
@@ -499,6 +514,21 @@ describe('unmatchedValuesAdvice (#104)', () => {
       unresolved: ['nope', 'empty'],
       validValues: { mortalit: { totalCount: 3 } },
     });
+  });
+});
+
+describe('longUrlAdvice', () => {
+  it('counts combined lists and recommends a whole level only for geo', () => {
+    const geo = Array.from({ length: 1_299 }, (_, index) => `G${index}`);
+    const hint = longUrlAdvice({ geo, GEO: ['FR'], unit: ['A'] });
+    expect(hint).toContain('geo (1,300 values)');
+    expect(hint).toContain('entire level');
+    expect(longUrlAdvice({ geo: ['FR'], unit: ['A', 'B'] })).not.toContain('geo_level');
+  });
+
+  it('avoids splitting a single value or inventing an absent filter', () => {
+    expect(longUrlAdvice({ product: ['X'] })).toContain('product (1 value)');
+    expect(longUrlAdvice({})).not.toContain('values');
   });
 });
 
