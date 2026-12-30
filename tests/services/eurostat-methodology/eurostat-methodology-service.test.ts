@@ -116,6 +116,26 @@ describe('EurostatMethodologyService', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('expands legacy concepts once across cached URL and slug reads', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(readFixture('tour_occ_esmssp_be.htm.txt')));
+    const ctx = createMockContext();
+    const document = 'tour_occ_esmssp_be';
+    const outline = await service.getMethodology({ document }, ctx);
+    const result = await service.getMethodology(
+      {
+        document: 'https://ec.europa.eu/eurostat/cache/metadata/EN/tour_occ_esmssp_be.htm',
+        sections: ['#STAT_PRES', 'stat_conc_def', 'missing'],
+      },
+      ctx,
+    );
+    expect(result.unknownSections).toEqual(['missing']);
+    expect(result.sections?.map((s) => s.id)).toEqual(['stat_conc_def']);
+    expect(outline.outline?.find((s) => s.id === 'stat_pres')?.length).toBe(
+      result.sections?.[0]?.content.length,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('resolves dataset_code via ?references=none, caches both status and document, and reuses warm cache with 0 extra fetches', async () => {
     const ctx = createMockContext();
     const dfXml = readFixture('df-lfst-r-lfu3rt-none.xml');

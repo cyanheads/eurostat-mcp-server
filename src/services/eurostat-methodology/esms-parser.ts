@@ -48,6 +48,7 @@ const HTML_NAMED_ENTITIES: ReadonlyMap<string, string> = new Map<string, string>
   ['trade', '\u2122'],
   ['deg', '\u00b0'],
   ['plusmn', '\u00b1'],
+  ['minus', '\u2212'],
   ['times', '\u00d7'],
   ['divide', '\u00f7'],
   ['le', '\u2264'],
@@ -772,6 +773,7 @@ function extractPageHeader(
   let inTitle = false;
   let inH1 = false;
   let inParagraph = false;
+  let inHeading = false;
   let inNationalDiv = false;
   let nationalDepth = 0;
   let inNationalAnchor = false;
@@ -807,6 +809,12 @@ function extractPageHeader(
         titleParts.length = 0;
       } else if (tok.tag === 'p' && compilingAgency === undefined) {
         inParagraph = true;
+        inHeading =
+          !h1Text &&
+          hasClassToken(
+            parseAttributes(headerHtml, tok.attrStart, tok.attrEnd).get('class'),
+            'heading',
+          );
         pParts.length = 0;
       } else if (tok.tag === 'button' && !euParent) {
         const attrs = parseAttributes(headerHtml, tok.attrStart, tok.attrEnd);
@@ -866,6 +874,8 @@ function extractPageHeader(
       if (toAsciiLowerCase(text).startsWith('compiling agency:')) {
         const agency = text.slice('compiling agency:'.length).trim();
         if (agency) compilingAgency = agency;
+      } else if (inHeading && text) {
+        h1Text = text;
       }
     } else if (tok.tag === 'a' && inNationalAnchor) {
       inNationalAnchor = false;
@@ -1163,6 +1173,7 @@ function renderSectionBody(
 
   let inSubheading = false;
   const subheadingParts: string[] = [];
+  let superscript: { chunks: string[]; marker: number } | undefined;
   let textRunStart = -1;
   let textRunEnd = -1;
 
@@ -1194,6 +1205,26 @@ function renderSectionBody(
     }
 
     flushTextRun();
+
+    /**
+     * Reserve the caret in the active text buffer until the entire superscript is known.
+     * A label or table cell has its own buffer, so digits cannot bleed across boundaries.
+     */
+    if (tok.tag === 'sup') {
+      const chunks =
+        activeAnchor?.chunks ?? (inSubheading ? subheadingParts : (currentCell?.chunks ?? out));
+      if (tok.kind === 'open' && !tok.selfClosing && /\d$/.test(chunks.at(-1) ?? '')) {
+        superscript = { chunks, marker: chunks.length };
+        chunks.push('');
+      } else {
+        if (tok.kind === 'close' && superscript?.chunks === chunks) {
+          const { marker } = superscript;
+          if (/^[+−-]?\d+$/.test(chunks.slice(marker + 1).join(''))) chunks[marker] = '^';
+        }
+        superscript = undefined;
+      }
+      return;
+    }
 
     if (tok.kind === 'open') {
       switch (tok.tag) {
@@ -1612,6 +1643,130 @@ function partitionDetailContent(
   return { rawSections, specialPanels };
 }
 
+/**
+ * Older national reports use layout tables. Strip only the wrapper cells, leaving
+ * nested data tables intact for the shared Markdown renderer. Offsets refer to the
+ * joined cell contents, so each body still renders in a single pass.
+ */
+function partitionLegacyContent(html: string, lower: string) {
+  const rawSections: RawSectionSlice[] = [];
+  const specialPanels: SpecialPanelSlice[] = [];
+  const parts: string[] = [];
+  let length = 0;
+  let headerEnd = html.length;
+  let active: RawSectionSlice | SpecialPanelSlice | undefined;
+  let cell: 'heading' | 'body' | undefined;
+  let depth = 0;
+  let start = 0;
+  let annexStart: number | undefined;
+  let id: string | undefined;
+  let nestedTitle = false;
+  const heading: string[] = [];
+
+  const append = (fragment: string) => {
+    if (!active) return;
+    parts.push(fragment);
+    length += fragment.length;
+    active.bodyEnd = length;
+  };
+
+  const finishHeading = () => {
+    const key = id?.toLowerCase();
+    if (key === 'relatedmd' || key === 'annex' || key === 'footnote') {
+      active = { kind: key, bodyStart: length, bodyEnd: length };
+      specialPanels.push(active);
+      return;
+    }
+    const { number, title } = splitSectionHeading(heading.join(''));
+    if (!number) return;
+    if (!id) {
+      // The text is source HTML, decoded only when rendering this inline heading.
+      append(`<h4>${heading.join('')}</h4>`);
+      return;
+    }
+    active = { id, number, title: decodeHtmlEntities(title), bodyStart: length, bodyEnd: length };
+    rawSections.push(active);
+  };
+
+  scanHtml(html, lower, (tok) => {
+    if (!cell) {
+      if (tok.kind !== 'open' || tok.tag !== 'td' || tok.selfClosing) return;
+      const classes = parseAttributes(html, tok.attrStart, tok.attrEnd).get('class');
+      if (hasClassToken(classes, 'cl-content')) {
+        if (!active) return;
+        cell = 'body';
+        annexStart = undefined;
+      } else if (classes && /(?:^|\s)cl-level[1-4](?:\s|$)/i.test(classes)) {
+        cell = 'heading';
+        headerEnd = Math.min(headerEnd, tok.start);
+        heading.length = 0;
+        id = undefined;
+      } else return;
+      depth = 1;
+      start = tok.end;
+      return;
+    }
+    if (tok.tag === 'td' && !tok.selfClosing) {
+      if (tok.kind === 'open') {
+        depth++;
+        if (cell === 'heading' && depth === 2) {
+          nestedTitle = hasClassToken(
+            parseAttributes(html, tok.attrStart, tok.attrEnd).get('class'),
+            'cl-level1-noborder',
+          );
+        }
+      } else if (--depth === 0) {
+        if (cell === 'heading') finishHeading();
+        else {
+          if (annexStart !== undefined) {
+            specialPanels.push({
+              kind: 'annex',
+              bodyStart: length + annexStart - start,
+              bodyEnd: length + tok.start - start,
+            });
+          }
+          append(html.slice(start, tok.start));
+          append('<br><br>');
+        }
+        cell = undefined;
+      }
+    } else if (cell === 'heading') {
+      if (tok.kind === 'text' && (depth === 1 || nestedTitle)) {
+        heading.push(html.slice(tok.start, tok.end));
+      } else if (depth === 1 && tok.kind === 'open' && tok.tag === 'a' && !id) {
+        id = parseAttributes(html, tok.attrStart, tok.attrEnd)
+          .get('name')
+          ?.trim()
+          .replace(/Disseminated$/i, '');
+      }
+    } else if (tok.kind === 'open' && tok.tag === 'span' && annexStart === undefined) {
+      const classes = parseAttributes(html, tok.attrStart, tok.attrEnd).get('class');
+      if (hasClassToken(classes, 'annexeshead')) annexStart = tok.end;
+    }
+  });
+  const detailHtml = parts.join('');
+  return {
+    rawSections,
+    specialPanels,
+    headerEnd,
+    detailHtml,
+    detailLower: toAsciiLowerCase(detailHtml),
+  };
+}
+
+function partitionPage(html: string, lower: string) {
+  const bounds = findBalancedDivContent(html, lower, 'detailcontentdisseminated');
+  if (!bounds) return partitionLegacyContent(html, lower);
+  const detailHtml = html.slice(bounds.start, bounds.end);
+  const detailLower = lower.slice(bounds.start, bounds.end);
+  return {
+    ...partitionDetailContent(detailHtml, detailLower),
+    headerEnd: bounds.start,
+    detailHtml,
+    detailLower,
+  };
+}
+
 /** True when `childNumber` lies under `parentNumber` by dotted Eurostat numbering (`"15.1"` under `"15"`). */
 function isDescendantNumber(childNumber: string, parentNumber: string): boolean {
   return parentNumber !== '' && childNumber.startsWith(`${parentNumber}.`);
@@ -1621,8 +1776,7 @@ function isDescendantNumber(childNumber: string, parentNumber: string): boolean 
  * Parse a Eurostat ESMS/SIMS/ESMS-IP2/ESQRS HTML page into its structured outline,
  * non-empty section subtrees, related documents, and annexes in linear O(n) time.
  *
- * Rejects non-ESMS HTTP 200 HTML (missing `detailContentDisseminated` or zero concept
- * sections) as a non-retryable `upstream_fault`.
+ * Rejects HTTP 200 HTML without recognizable concepts as a non-retryable `upstream_fault`.
  */
 export function parseEsmsHtml(
   html: string,
@@ -1631,21 +1785,10 @@ export function parseEsmsHtml(
   allowedHosts: ReadonlySet<string>,
 ): ParsedMethodologyDocument {
   const lower = toAsciiLowerCase(html);
-  const detailBounds = findBalancedDivContent(html, lower, 'detailcontentdisseminated');
-  if (!detailBounds) {
-    throw serviceUnavailable(
-      `Eurostat returned an unreadable methodology page for "${document}" (missing expected ESMS content container).`,
-      { reason: 'upstream_fault', document, retryable: false },
-    );
-  }
-
-  const headerHtml = html.slice(0, detailBounds.start);
-  const headerLower = lower.slice(0, detailBounds.start);
-  const header = extractPageHeader(headerHtml, headerLower, pageUrl, allowedHosts);
-
-  const detailHtml = html.slice(detailBounds.start, detailBounds.end);
-  const detailLower = lower.slice(detailBounds.start, detailBounds.end);
-  const { rawSections, specialPanels } = partitionDetailContent(detailHtml, detailLower);
+  const { rawSections, specialPanels, headerEnd, detailHtml, detailLower } = partitionPage(
+    html,
+    lower,
+  );
 
   if (rawSections.length === 0) {
     throw serviceUnavailable(
@@ -1655,6 +1798,12 @@ export function parseEsmsHtml(
   }
 
   const inlineAnnexes: MethodologyAnnex[] = [];
+  const header = extractPageHeader(
+    html.slice(0, headerEnd),
+    lower.slice(0, headerEnd),
+    pageUrl,
+    allowedHosts,
+  );
   const renderedRaw = rawSections.map((raw) => {
     const bodyHtml =
       raw.bodyEnd > raw.bodyStart ? detailHtml.slice(raw.bodyStart, raw.bodyEnd) : '';

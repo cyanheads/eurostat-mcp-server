@@ -1,0 +1,23 @@
+<!-- Abridged Belgian country report. Its PDF appears only inline. -->
+<p class="Heading">Occupancy of tourist accommodation establishments (tour_occ)</p>
+<p class="Heading">National Reference Metadata in Euro SDMX Metadata Structure (ESMS)</p>
+<p class="Heading"> Compiling agency: SPF Economie, PME, Classes moyennes et Energie Direction générale Statistique et Information économique (DGSIE)</p>
+<table>
+<tr><td class="Cl-Level1">Eurostat metadata</td></tr>
+<tr><td class="Cl-Content"><a href="#stat_presDisseminated">3. Statistical presentation</a></td></tr>
+<tr><td class="Cl-Level2"><a name="meta_last_update"></a>2.3. Metadata last update</td>
+<td class="Cl-Content"><p>23 September 2024</p></td></tr>
+<tr><td colspan="2" class="Cl-Level1"><a name="stat_pres"></a><a name="stat_presDisseminated"></a>
+<table><tr><td class="Cl-Level1-NoBorder">3. Statistical presentation</td>
+<td align="right"><a href="#" class="DocCommon">Top</a></td></tr></table></td></tr>
+<tr><td class="Cl-Level2"><a name="stat_conc_def"></a>3.4. Statistical concepts and definitions</td></tr>
+<tr><td class="Cl-Content"><div class="text-container">
+<table><tr><td>3.4.1 Statistical concepts and definitions</td><td>See <a href="http://eur-lex.europa.eu/">Regulation</a></td></tr>
+<tr><td>3.4.2 Additional comments (if deviations from the Regulation)</td><td></td></tr></table></div></td></tr>
+<tr><td class="Cl-Level2"><a name="coll_method"></a>18.3. Data collection</td></tr>
+<tr><td class="Cl-Content"><span class="annexesHead">Annexes:</span> <br>
+<a title="tour_occ_esmssp_be_an_1.pdf" href="../Annexes/tour_occ_esmssp_be_an_1.pdf">formI02B01NO</a></td></tr>
+<tr><td class="Cl-Level1"><a name="annex"></a><a name="annexDisseminated"></a>
+<table><tr><td class="Cl-Level1-NoBorder">Annexes</td></tr></table></td></tr>
+<tr><td class="Cl-Content"></td></tr>
+</table>

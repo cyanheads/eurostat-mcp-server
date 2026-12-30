@@ -72,6 +72,42 @@ describe('extractMetadataSlugFromUrl', () => {
 });
 
 describe('parseEsmsHtml — real Eurostat fixtures', () => {
+  it('keeps unanchored legacy subheadings under the nearest concept and separates panels', () => {
+    const html = `<p class="Heading">Pesticide use in agriculture (aei_pestuse)</p>
+      <table><tr><td class="Cl-Level1"><a name="stat_presDisseminated"></a>
+        <table><tr><td class="Cl-Level1-NoBorder">2. Statistical presentation</td></tr></table></td></tr>
+      <tr><td class="Cl-Level2"><a name="data_descr"></a>2.1. Data description</td></tr>
+      <tr><td class="Cl-Content">See sub-categories below.</td></tr>
+      <tr><td class="Cl-Level3">2.1.1. Main characteristics of statistics</td></tr>
+      <tr><td class="Cl-Content">The outdoor vegetable survey (2015)</td></tr>
+      <tr><td class="Cl-Level4">2.1.3.1. National legislation - Name</td></tr>
+      <tr><td class="Cl-Content">S.I. No. 159 of 2012</td></tr>
+      <tr><td class="Cl-Level1"><a name="relatedmd"></a>Related metadata</td></tr>
+      <tr><td class="Cl-Content"><a href="aei_pestuse_esms.htm">EU</a></td></tr>
+      <tr><td class="Cl-Level1"><a name="annexDisseminated"></a>Annexes</td></tr>
+      <tr><td class="Cl-Content"><a href="../Annexes/ie.xlsx">File</a><a href="../Annexes/ie.xlsx">Dup</a></td></tr></table>`;
+    const doc = parseEsmsHtml(html, 'ie', pageUrl('ie'), ALLOWED_HOSTS);
+    expect(doc.outline.map((entry) => entry.id)).toEqual(['stat_pres', 'data_descr']);
+    expect(doc.sectionSubtrees.get('stat_pres')).toEqual([0]);
+    expect(doc.sections[0]?.content).toBe(
+      'See sub-categories below.\n\n#### 2.1.1. Main characteristics of statistics\n\nThe outdoor vegetable survey (2015)\n\n#### 2.1.3.1. National legislation - Name\n\nS.I. No. 159 of 2012',
+    );
+    expect(doc.relatedDocuments).toEqual([{ document: 'aei_pestuse_esms', title: 'EU' }]);
+    expect(doc.annexes).toEqual([
+      { title: 'File', url: 'https://ec.europa.eu/eurostat/cache/metadata/Annexes/ie.xlsx' },
+    ]);
+  });
+
+  it('retains plain ordinals, unit symbols and footnote marks without inferring an exponent', () => {
+    const html = `<div id="detailContentDisseminated">
+      <button><a class="bookm-concept" name="units"></a><h2>1. Units</h2></button>
+      <p>21<sup>st</sup> m<sup>2</sup> CO<sub>2</sub> note<sup>1</sup> 10<sup>(a)</sup></p>
+      <p>5<br><sup>4</sup></p></div>`;
+    expect(parseEsmsHtml(html, 'units', pageUrl('units'), ALLOWED_HOSTS).sections[0]?.content).toBe(
+      '21st m2 CO2 note1 10(a)\n\n5\n4',
+    );
+  });
+
   it('parses reg_lmk_esms without duplicating shortContentDisseminated and links employ_esms', () => {
     const doc = parseEsmsHtml(
       readFixture('reg_lmk_esms.htm.txt'),
@@ -451,13 +487,9 @@ describe('parseEsmsHtml — synthetic edge cases', () => {
             }
           : undefined;
 
+    // Isolate source retention from comment count, measured separately by the CPU scaling test.
     const buildPadded = (slug: string, padBytes: number): string =>
-      `<!DOCTYPE html><html><head><title>Eurostat Reference Methodology Document ${slug}</title></head><body>` +
-      `<div id="shortContentDisseminated">${'<!-- pad -->'.repeat(Math.ceil(padBytes / 12))}</div>` +
-      `<div id="detailContentDisseminated">` +
-      `<button><a class="bookm-concept" name="statistical_presentation_overview"></a><h2>1. Statistical presentation overview ${slug}</h2></button>` +
-      `<div class="panel"><p>Detailed statistical methodology body paragraph for ${slug} exceeding sliced-string thresholds.</p></div>` +
-      `</div></body></html>`;
+      `<!DOCTYPE html><html><head><title>Eurostat Reference Methodology Document ${slug}</title></head><body><div id="shortContentDisseminated"><!--${'x'.repeat(padBytes)}--></div><div id="detailContentDisseminated"><button><a class="bookm-concept" name="statistical_presentation_overview"></a><h2>1. Statistical presentation overview ${slug}</h2></button><div class="panel"><p>Detailed statistical methodology body paragraph for ${slug} exceeding sliced-string thresholds.</p></div></div></body></html>`;
 
     // Warm up and verify Map preservation regardless of GC exposure
     const warmed = parseEsmsHtml(
@@ -488,6 +520,7 @@ describe('parseEsmsHtml — synthetic edge cases', () => {
   it('rejects non-ESMS HTTP 200 HTML as a non-retryable upstream_fault', () => {
     for (const badHtml of [
       '<html><head><title>Maintenance</title></head><body><h1>Service busy</h1></body></html>',
+      '<table><tr><td class="Cl-Level1"><a name="busy"></a>Try later</td></tr></table>',
       '<html><body><div id="detailContentDisseminated"><p>No concept anchors here</p></div></body></html>',
     ]) {
       let thrown: unknown;
@@ -541,6 +574,16 @@ describe('parseEsmsHtml — linear-time CPU scaling', () => {
         expect(doc.sections[0]?.content.startsWith('<table')).toBe(true);
         expect(doc.sections[0]?.content.endsWith('>')).toBe(true);
         expect(doc.sections[0]?.content.length).toBe(expectedLen);
+      },
+    },
+    {
+      name: 'repeated closed comments in the summary before the detail block',
+      build: (n: number) =>
+        `<div id="shortContentDisseminated">${'<!-- pad -->'.repeat(n)}</div>${wrapEsms('<p>ok</p>')}`,
+      assertDoc: (doc: ReturnType<typeof parseEsmsHtml>) => {
+        expect(doc.sections).toEqual([
+          { id: 'sec_a', number: '1', title: 'Section', content: 'ok' },
+        ]);
       },
     },
     {

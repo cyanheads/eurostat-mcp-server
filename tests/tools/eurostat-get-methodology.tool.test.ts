@@ -40,6 +40,64 @@ describe('eurostat_get_methodology', () => {
     expect(report.warnings).toEqual([]);
   });
 
+  it('reads legacy outlines, inline annexes and nested data tables on both surfaces', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(readFixture('tour_occ_esmssp_be.htm.txt')));
+    const document = 'tour_occ_esmssp_be';
+    const outline = await runToolContract(eurostatGetMethodology, { document });
+    const sc = eurostatGetMethodology.output.parse(outline.structuredContent);
+    const pdf = 'https://ec.europa.eu/eurostat/cache/metadata/Annexes/tour_occ_esmssp_be_an_1.pdf';
+    expect(sc.annexes).toEqual([{ title: 'formI02B01NO', url: pdf }]);
+    expect(sc.title).toBe('Occupancy of tourist accommodation establishments (tour_occ)');
+    expect(sc.compilingAgency).toContain('SPF Economie');
+    expect(sc.lastUpdated).toBe('23 September 2024');
+    expect(sc.outline?.map((entry) => entry.id)).toEqual([
+      'meta_last_update',
+      'stat_pres',
+      'stat_conc_def',
+      'coll_method',
+    ]);
+    expect(sc.outline?.[1]?.title).toBe('Statistical presentation');
+    const md = textOf(outline.content);
+    expect(md).toContain(pdf);
+    expect(md).toContain('SPF Economie');
+    expect(md).not.toContain('Top');
+    const read = await runToolContract(eurostatGetMethodology, {
+      document,
+      sections: ['stat_pres'],
+    });
+    const section = eurostatGetMethodology.output.parse(read.structuredContent).sections?.[0];
+    expect(section?.number).toBe('3.4');
+    for (const text of [section?.content, textOf(read.content)]) {
+      expect(text).toContain('| 3.4.1 Statistical concepts and definitions |');
+      expect(text).toContain('3.4.2 Additional comments');
+      expect(text).not.toContain('formI02B01NO');
+    }
+  });
+
+  it('preserves numeric superscripts across body contexts on both surfaces', async () => {
+    const document = 'numeric';
+    fetchMock.mockResolvedValueOnce(
+      new Response(`<div id="detailContentDisseminated">
+      <button><a class="bookm-concept" name="units"></a><h2>1. Units</h2></button>
+      <ul><li>Exabytes (10<sup>9</sup>&nbsp;Gb)</li></ul>
+      <p>Law on Pollution section 32<sup>7</sup></p>
+      <table><tr><td>1</td><td><sup>2</sup></td></tr>
+      <tr><td><a href="https://example.org/10">10<sup>−3</sup></a></td><td>3<sup>+12</sup></td></tr></table>
+      </div>`),
+    );
+    const read = await runToolContract(eurostatGetMethodology, { document, sections: ['units'] });
+    const body = eurostatGetMethodology.output.parse(read.structuredContent).sections?.[0]?.content;
+    for (const text of [body, textOf(read.content)]) {
+      expect(text).toContain('Exabytes (10^9 Gb)');
+      expect(text).toContain('Law on Pollution section 32^7');
+      expect(text).toContain('| 1 | 2 |');
+      expect(text).toContain('[10^−3](https://example.org/10)');
+      expect(text).toContain('3^+12');
+    }
+    const result = await runToolContract(eurostatGetMethodology, { document });
+    expect(result.structuredContent).toMatchObject({ outline: [{ length: body?.length }] });
+  });
+
   it('keeps tool descriptions and error contract free of env vars, HTTP status codes, and internal params', () => {
     const serialized = JSON.stringify({
       description: eurostatGetMethodology.description,
