@@ -25,7 +25,7 @@ export const createEurostatListReleases = (clampLimits: boolean) =>
         .max(200)
         .optional()
         .describe(
-          'Words must match the title (ignoring case, accents, quotes/dashes, letters like ł/ø, punctuation spacing) or, with a digit or "_", prefix-match a dataset code. Blank is unset.',
+          `Match every word in titles (fold case, accents, quotes/dashes, ł/ø and punctuation spacing) or, with digits or "_", at a code start. Ignore edge "',;:?! and standalone / or - unless nothing remains. Blank is unset.`,
         ),
       from_date: z.iso
         .date()

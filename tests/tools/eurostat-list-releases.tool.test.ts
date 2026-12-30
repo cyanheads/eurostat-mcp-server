@@ -525,6 +525,18 @@ describe('eurostat_list_releases', () => {
     http.install();
     try {
       // Code query + cursor parity across case
+      const window = { from_date: '2027-01-01', to_date: '2027-02-01' };
+      for (const [query, title] of [
+        ['inflation – flash', 'Flash estimate inflation euro area'],
+        ['“une_rt_m”,', 'Unemployment'],
+      ] as const) {
+        const result = await runToolContract(eurostatListReleases, { ...window, query });
+        expect(result.structuredContent).toMatchObject({
+          query,
+          releases: expect.arrayContaining([expect.objectContaining({ title })]),
+        });
+        expect(textOf(result.content)).toContain(title);
+      }
       const p1 = await runToolContract(eurostatListReleases, {
         from_date: '2027-01-01',
         to_date: '2027-02-01',
@@ -565,6 +577,14 @@ describe('eurostat_list_releases', () => {
       });
       expect(textOf(codeMiss.content)).toContain('nama_10r_2gdp');
       expect(textOf(codeMiss.content)).toContain(expectedSentence);
+      const quoted = await runToolContract(eurostatListReleases, {
+        ...window,
+        query: '"nama_10r_2gdp"?',
+      });
+      expect(quoted.structuredContent).toMatchObject({
+        notice: expect.stringContaining(expectedSentence),
+      });
+      expect(textOf(quoted.content)).toContain(expectedSentence);
 
       // Zero-match title-only query (no dataset-code shape) omits the no-dataset-code sentence
       for (const titleQuery of [

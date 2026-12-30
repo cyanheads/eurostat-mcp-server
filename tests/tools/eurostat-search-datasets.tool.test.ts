@@ -1207,6 +1207,8 @@ describe('eurostatSearchDatasets — singular retry (#128)', () => {
           row('        Recorded offences by offence category', 'crim_gen_reg', 'dataset'),
           row('        Health sport participation', 'hlth_sport_cat', 'dataset'),
           row('        Asylum applications', 'migr_asyapp', 'dataset'),
+          row('        Death rate by region', 'regional', 'dataset'),
+          row('        Causes of death and rates', 'death_all', 'dataset'),
         ].join('\n'),
       ),
       [],
@@ -1231,6 +1233,41 @@ describe('eurostatSearchDatasets — singular retry (#128)', () => {
     vi.mocked(getEurostatCatalogueService).mockReturnValue(service);
 
     // Catalogue singular retry + Tier 0 ordering + page 2 preserves notice.
+    for (const query of ['death rates', '“Death rates”', 'death / rates?']) {
+      const first = await run(query, { limit: 1 });
+      const notice = '1 additional dataset matched the whole-word singular "rate".';
+      expect(first.structuredContent).toMatchObject({
+        query,
+        totalMatches: 2,
+        notice,
+        datasets: [{ code: 'death_all' }],
+      });
+      expect(textOf(first)).toContain(notice);
+      const cursor = (first.structuredContent as { nextCursor: string }).nextCursor;
+      const last = await run(query, { cursor });
+      expect(last.structuredContent).toMatchObject({ datasets: [{ code: 'regional' }], notice });
+      expect(textOf(last)).toContain('Death rate by region');
+      expect(textOf(last)).toContain(notice);
+      const miss = await run(`${query} zzqxx`);
+      expect(errorOf(miss).data.recovery.hint).toContain('Without "zzqxx": 2 matches.');
+      expect(textOf(miss)).toContain('Without "zzqxx": 2 matches.');
+    }
+    const quotedHpi = await run('house price indexes,');
+    expect(quotedHpi.structuredContent).toMatchObject({ totalMatches: 3 });
+    expect(textOf(quotedHpi)).toContain('house price index');
+    for (const query of [
+      'house price indexes,',
+      '“house price indexes”',
+      'house price indexes',
+      'house price indexes, indexes,',
+    ]) {
+      const miss = await run(`${query} zzqxx`);
+      expect(errorOf(miss).data.recovery.hint, query).toContain('Without "zzqxx": 3 matches.');
+      expect(textOf(miss)).toContain('Without "zzqxx": 3 matches.');
+    }
+    const quotedSports = await run('“sports”');
+    expect(quotedSports.structuredContent).toMatchObject({ totalMatches: 2 });
+    expect(textOf(quotedSports)).toContain('Sports activities');
     const hpiP1 = await run('house price indexes', { limit: 2 });
     expect(hpiP1.isError).toBeFalsy();
     const hpiNotice =

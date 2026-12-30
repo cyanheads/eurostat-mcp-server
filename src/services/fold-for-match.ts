@@ -7,6 +7,29 @@
 const NON_ASCII = /[^\p{ASCII}]/u;
 const COMBINING_MARKS = /\p{M}/gu;
 
+const TRIM_MARKS = `"',;:?!`;
+
+/** Trim edge marks in one pass. A trailing regex could rescan a long interior run. */
+export function cleanToken(token: string): string {
+  let start = 0;
+  let end = token.length;
+  while (start < end && TRIM_MARKS.includes(token.charAt(start))) start++;
+  while (end > start && TRIM_MARKS.includes(token.charAt(end - 1))) end--;
+  const word = token.slice(start, end);
+  return /^[-/]+$/.test(word) ? '' : word;
+}
+
+/** Keep punctuation-only searches literal. An empty token list can mean an unfiltered request. */
+export function searchWords(query: string) {
+  const typed = foldForMatch(query).split(/\s+/).filter(Boolean);
+  if (!/["',;:?!/-]/.test(query) && !NON_ASCII.test(query)) return { typed, tokens: typed };
+  const cleaned = typed.map(cleanToken).filter(Boolean);
+  const changed =
+    cleaned.length > 0 &&
+    (cleaned.length !== typed.length || cleaned.some((word, i) => word !== typed[i]));
+  return { typed, tokens: changed ? cleaned : typed };
+}
+
 /**
  * Post-NFKD replacements for typographic quotes, dashes/minus, and non-decomposing Latin letters.
  * `ß` is intentionally absent so German sharp s stays distinct from `ss`.

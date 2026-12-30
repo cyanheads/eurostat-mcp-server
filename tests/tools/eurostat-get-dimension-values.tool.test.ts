@@ -2135,7 +2135,7 @@ describe('eurostatGetDimensionValues — paging and filtering recorded lists (#6
     expect(new Set(lengths)).toEqual(new Set([25]));
   });
 
-  it.each(['frankfurt palma', 'palma frankfurt'])(
+  it.each(['frankfurt palma', 'palma frankfurt', '“Frankfurt,” / Palma?', '‘Palma’ – Frankfurt!'])(
     'finds the Frankfurt–Palma pairs with filter "%s", in any word order',
     async (filter) => {
       serveList(airports, airportDimension);

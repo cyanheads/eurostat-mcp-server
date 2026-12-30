@@ -1397,36 +1397,26 @@ describe('EurostatCatalogueService — pages and cursors of matching searches (c
     });
   });
 
-  it('pages a query that repeats one word with the same rows and cursors', async () => {
+  it('pages repeated plurals with literal matches first and one additional singular row', async () => {
+    const expanded = (offset: number) =>
+      encodeCursor({
+        offset,
+        limit: 3,
+        query: 'rates rates rates',
+        generation: 1794139200000,
+        entryCount: 147,
+        expanded: true,
+      });
+    const keys = ['datasets', 'expansion', 'nextCursor', 'totalMatches'];
     expect(await walk('rates RATES rates')).toEqual({
       pages: [
-        {
-          codes: ['ei_isse_q', 'lfst_r_lfe2emprt', 'met_lfu3rt'],
-          keys: middle,
-          nextCursor:
-            'eyJvZmZzZXQiOjMsImxpbWl0IjozLCJxdWVyeSI6InJhdGVzIHJhdGVzIHJhdGVzIiwiZ2VuZXJhdGlvbiI6MTc5NDEzOTIwMDAwMCwiZW50cnlDb3VudCI6MTQ3fQ',
-        },
-        {
-          codes: ['urt_lfu3rt', 'enps_lfsa_urgan', 'enpe_lfsa_urgan'],
-          keys: middle,
-          nextCursor:
-            'eyJvZmZzZXQiOjYsImxpbWl0IjozLCJxdWVyeSI6InJhdGVzIHJhdGVzIHJhdGVzIiwiZ2VuZXJhdGlvbiI6MTc5NDEzOTIwMDAwMCwiZW50cnlDb3VudCI6MTQ3fQ',
-        },
-        {
-          codes: ['lfsa_urgaed', 'tps00066', 'lfsa_ergan'],
-          keys: middle,
-          nextCursor:
-            'eyJvZmZzZXQiOjksImxpbWl0IjozLCJxdWVyeSI6InJhdGVzIHJhdGVzIHJhdGVzIiwiZ2VuZXJhdGlvbiI6MTc5NDEzOTIwMDAwMCwiZW50cnlDb3VudCI6MTQ3fQ',
-        },
-        {
-          codes: ['lfsa_ergaed', 'tgs00007', 'tesem090'],
-          keys: middle,
-          nextCursor:
-            'eyJvZmZzZXQiOjEyLCJsaW1pdCI6MywicXVlcnkiOiJyYXRlcyByYXRlcyByYXRlcyIsImdlbmVyYXRpb24iOjE3OTQxMzkyMDAwMDAsImVudHJ5Q291bnQiOjE0N30',
-        },
-        { codes: ['tesem080'], keys: last },
+        { codes: ['ei_isse_q', 'lfst_r_lfe2emprt', 'tgs00007'], keys, nextCursor: expanded(3) },
+        { codes: ['met_lfu3rt', 'urt_lfu3rt', 'enps_lfsa_urgan'], keys, nextCursor: expanded(6) },
+        { codes: ['enpe_lfsa_urgan', 'lfsa_urgaed', 'tps00066'], keys, nextCursor: expanded(9) },
+        { codes: ['lfsa_ergan', 'tesem090', 'lfsa_ergaed'], keys, nextCursor: expanded(12) },
+        { codes: ['tesem080', 'ei_lmhr_m'], keys: ['datasets', 'expansion', 'totalMatches'] },
       ],
-      totals: [13],
+      totals: [14],
     });
   });
 
@@ -1987,11 +1977,11 @@ describe('EurostatCatalogueService — dimension value labels when no catalogue 
     const scannedTokens = scanSpy.mock.calls.map(([token]) => token);
     expect(new Set(scannedTokens).size).toBe(scannedTokens.length);
 
-    // Punctuated token does not match "Pharmacists" and is reported as unmatched.
+    // The comma no longer hides the five matches in the value index.
     expect(await search(svc, 'health pharmacists, production')).toEqual({
       datasets: [],
       totalMatches: 0,
-      unmatchedWords: ['pharmacists,'],
+      wordRemovalCounts: [{ word: 'production', totalMatches: 5 }],
       valuesSearched: true,
     });
 
@@ -2877,6 +2867,39 @@ describe('EurostatCatalogueService — singular retry on no-match (#128)', () =>
     data: { reason: 'invalid_cursor' },
   };
 
+  it('prefers literal placements and promotes singular phrases in the same group', async () => {
+    const svc = await serviceWith({ index: await buildIndex() }, [
+      tocLine('House prices', 'prices', 'folder'),
+      tocLine('    Household energy prices', 'energy', 'dataset'),
+      tocLine('    House price index', 'hpi', 'dataset'),
+      tocLine('House price', 'price', 'folder'),
+      tocLine('    Annual index', 'annual', 'dataset'),
+      tocLine('    Quarterly index', 'quarterly', 'dataset'),
+      tocLine('House prices annual', 'other', 'folder'),
+      tocLine('    Annual index', 'annual', 'dataset'),
+    ]);
+    const first = await search(svc, 'house prices', 2);
+    expect(first.datasets.map((d) => d.code)).toEqual(['hpi', 'energy']);
+    expect(first.totalMatches).toBe(4);
+    expect((await search(svc, 'house prices', 2, first.nextCursor)).datasets).toMatchObject([
+      { code: 'annual', themePath: ['House prices annual'] },
+      { code: 'quarterly' },
+    ]);
+    await expect(search(svc, 'house prices,', 2, first.nextCursor)).rejects.toMatchObject(
+      invalidCursor,
+    );
+  });
+
+  it('does not expand ambiguous words or add a match from a singular code fragment', async () => {
+    const svc = await makeLoadedService([
+      tocLine('News, AIDS, securities, arms and rates', 'literal', 'dataset'),
+      tocLine('New financial aid and security', 'tour_arm_rate', 'dataset'),
+    ]);
+    for (const query of ['news', 'AIDS', 'securities', 'arms', 'rates']) {
+      expect((await search(svc, query)).datasets.map((d) => d.code)).toEqual(['literal']);
+    }
+  });
+
   it('keeps baseline queries that already match typed catalogue or value labels unchanged', async () => {
     const svc = await ready();
     // "sports" and "physiotherapists" match via typed value labels — must NOT drop to singular catalogue.
@@ -3120,6 +3143,7 @@ describe('EurostatCatalogueService — singular retry on no-match (#128)', () =>
       datasets: [],
       totalMatches: 0,
       unmatchedWords: ['homicides', 'zqxwvplk'],
+      wordRemovalCounts: [{ word: 'zqxwvplk', totalMatches: 4 }],
       allWordsUnmatched: true,
       valuesSearched: true,
     });
@@ -3127,6 +3151,7 @@ describe('EurostatCatalogueService — singular retry on no-match (#128)', () =>
       datasets: [],
       totalMatches: 0,
       unmatchedWords: ['burglaries', 'zqxwvplk'],
+      wordRemovalCounts: [{ word: 'zqxwvplk', totalMatches: 3 }],
       allWordsUnmatched: true,
       valuesSearched: true,
     });
@@ -3357,6 +3382,48 @@ describe('quote/dash/letter folding (#135) and matchedValues cap (#136) in Euros
     (svc as unknown as { valueIndex: unknown }).valueIndex = { failures: 0, retryAt: 0, index };
     return svc;
   }
+
+  it('preserves punctuated value hits even when the bare query matches a catalogue title', async () => {
+    const svc = await loadedWithIndex(
+      [
+        tocLine('Road freight', 'road', 'folder'),
+        tocLine('    Spain trade', 'trade', 'dataset'),
+        tocLine('    Spain population', 'population', 'dataset'),
+        tocLine('    Japan economy', 'japan1', 'dataset'),
+        tocLine('    Japan trade', 'japan2', 'dataset'),
+        tocLine('    Japan prices', 'japan3', 'dataset'),
+        tocLine('    Freight by region', 'road_go', 'dataset'),
+      ],
+      'road_go\tgeo\tES_NAL',
+      '<m:Structure><s:Codelists><s:Codelist id="GEO"><s:Code id="ES_NAL"><c:Name xml:lang="en">Spain, not allocated</c:Name></s:Code></s:Codelist></s:Codelists></m:Structure>',
+    );
+    const ctx = createMockContext();
+    expect(await svc.search('Spain,', 20, undefined, ctx)).toMatchObject({
+      datasets: [{ code: 'road_go', matchedValues: [{ code: 'ES_NAL' }] }],
+      matchedThroughValues: true,
+    });
+    expect(await svc.search('Spain', 20, undefined, ctx)).toMatchObject({
+      datasets: [{ code: 'trade' }, { code: 'population' }],
+    });
+    expect(await svc.search('Spain, not allocated', 20, undefined, ctx)).toMatchObject({
+      datasets: [{ code: 'road_go' }],
+      matchedThroughValues: true,
+    });
+    for (const query of ['Spain,', 'Spain, not allocated', 'Spain, Spain,', 'Spain, Spain']) {
+      expect(
+        (await svc.search(`${query} zzqxx`, 20, undefined, ctx)).wordRemovalCounts,
+        query,
+      ).toEqual([{ word: 'zzqxx', totalMatches: 1 }]);
+    }
+    expect((await svc.search('Spain, Japan?', 20, undefined, ctx)).wordRemovalCounts).toEqual([
+      { word: 'Spain,', totalMatches: 3 },
+      { word: 'Japan?', totalMatches: 1 },
+    ]);
+    expect((await svc.search('“Spain” Japan?', 20, undefined, ctx)).wordRemovalCounts).toEqual([
+      { word: '“Spain”', totalMatches: 3 },
+      { word: 'Japan?', totalMatches: 2 },
+    ]);
+  });
 
   it('matches quotes, dashes, and ł/ø identically with cursor parity across catalogue and value fallback (#135)', async () => {
     const svc = await loadedWithIndex(

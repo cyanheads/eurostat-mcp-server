@@ -31,7 +31,7 @@ import {
   isTransientHttpStatus,
   upstreamFault,
 } from '@/services/eurostat-outage.js';
-import { foldForMatch } from '@/services/fold-for-match.js';
+import { foldForMatch, searchWords } from '@/services/fold-for-match.js';
 import type { CalendarRelease, ListReleasesInput, ListReleasesResult } from './types.js';
 
 /** Relative path of Eurostat's public release calendar JSON endpoint on `ec.europa.eu`. */
@@ -91,9 +91,7 @@ interface CachedReleaseEntry {
  * (used to decide whether a zero-match notice adds the dataset-code omission reminder).
  */
 export function hasDatasetCodeToken(query: string): boolean {
-  return foldForMatch(query)
-    .split(/\s+/)
-    .some((token) => DATASET_CODE_REMINDER_TOKEN.test(token));
+  return searchWords(query).tokens.some((token) => DATASET_CODE_REMINDER_TOKEN.test(token));
 }
 
 /** Today's calendar date (`YYYY-MM-DD`) in Eurostat's `Europe/Luxembourg` time zone. */
@@ -396,7 +394,7 @@ export class EurostatCalendarService {
     }
 
     const trimmedQuery = options.query?.trim() || undefined;
-    const tokens = trimmedQuery ? foldForMatch(trimmedQuery).split(/\s+/).filter(Boolean) : [];
+    const tokens = trimmedQuery ? searchWords(trimmedQuery).tokens : [];
     const foldedQuery = tokens.join(' ');
     const cursor = options.cursor?.trim() || undefined;
 

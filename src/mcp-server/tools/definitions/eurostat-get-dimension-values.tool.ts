@@ -322,7 +322,7 @@ export const createEurostatGetDimensionValues = (clampLimits: boolean) =>
           'Keep non-geo codes at these SDMX LEVEL values (e.g. ["1"], ["AGG"]), case-insensitive; use geo_level for geo. Applies before filter, code_prefix, paging and staging.',
         ),
       filter: blankAsUnset(z.string().max(FILTER_MAX_CHARS).optional()).describe(
-        `Words to find, up to ${FILTER_MAX_CHARS} characters: keeps values whose code and label, joined by a space, contain every word as a substring, in any order, ignoring case, accents, quotes/dashes and letters like ł/ø. Punctuation is part of a word; umlauts are not expanded ("münchen" does not find MUENCHEN). Applies to the whole list at the effective geo_level or level before paging, in Eurostat's order.`,
+        `Up to ${FILTER_MAX_CHARS} characters. Match every word as a substring of code or label, any order. Fold case, accents, quotes/dashes and letters like ł/ø, without expanding umlauts (münchen misses MUENCHEN). Ignore edge "',;:?! and standalone / or - unless nothing remains. Filters the effective geo_level or level before paging in Eurostat order.`,
       ),
       code_prefix: blankAsUnset(z.string().max(CODE_PREFIX_MAX_CHARS).optional()).describe(
         `Keep values whose code starts with this text, ignoring case: the codes under a parent where codes nest by prefix ("DE" with geo_level "nuts2" lists the German NUTS 2 regions; a CN heading lists its codes, itself included). On main Eurostat geographic dimensions, leading GR/GB rewrites to EL/UK. Aggregates outside the code tree are not reached. Up to ${CODE_PREFIX_MAX_CHARS} characters, no wildcards. Applies at the effective geo_level or level, with filter, before paging.`,

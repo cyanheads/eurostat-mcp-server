@@ -31,11 +31,12 @@ import {
   type SdmxDataflowSummary,
 } from '@/services/eurostat-data/sdmx-metadata.js';
 import { upstreamOutage } from '@/services/eurostat-outage.js';
-import { foldForMatch } from '@/services/fold-for-match.js';
+import { cleanToken, foldForMatch, searchWords } from '@/services/fold-for-match.js';
 import { awaitShared } from '@/services/shared-load.js';
 import { type DimensionValueIndex, fetchDimensionValueIndex } from './dimension-value-index.js';
 import {
   advancePastWordRun,
+  catalogueSingulars,
   continuesWord,
   foldSearchText,
   isWordCharAt,
@@ -174,6 +175,7 @@ function matchPhraseSlotsAt(label: string, start: number, slots: readonly Phrase
 export function searchTierOf(
   words: readonly string[],
   singularsByWord?: ReadonlyMap<string, readonly string[]>,
+  singularCodes = true,
 ): (foldedLabel: string, code: string) => SearchTier {
   const distinct = [...new Set(words.map(foldForMatch))];
   const hasSingulars =
@@ -244,7 +246,10 @@ export function searchTierOf(
     const lowerCode = code.toLowerCase();
     return distinct.every((word) => {
       const sings = singularsByWord.get(word);
-      return matchesTokenText(label, word, sings) || matchesTokenText(lowerCode, word, sings);
+      return (
+        matchesTokenText(label, word, sings) ||
+        matchesTokenText(lowerCode, word, singularCodes ? sings : undefined)
+      );
     })
       ? 1
       : 2;
@@ -301,10 +306,50 @@ function unionFlags(flagSets: readonly Uint8Array[]): Uint8Array {
 
 /** One dataset's text as search reads it ({@link foldSearchText}). */
 interface SearchText {
+  /** Only descriptive text can supply a singular when broadening a successful search. */
+  description: string;
   /** The label alone, which the tier test reads. */
   label: string;
   /** Label, breadcrumb, and code, which matching reads. */
   text: string;
+}
+
+/**
+ * Keep the first qualifying placement of each code. During expansion the literal
+ * pass already claimed its codes, including any whose first placement needed a
+ * singular. Never disclose forms used only on discarded placements.
+ */
+function singularPlacements(
+  entries: TocEntry[],
+  texts: (SearchText | undefined)[],
+  words: string[],
+  forms: ReadonlyMap<string, string[]>,
+  literalCodes?: Set<string>,
+) {
+  const seen = literalCodes ?? new Set<string>();
+  const used = new Map<string, Set<string>>();
+  const placements: number[] = [];
+  const hits: Array<[string, string]> = [];
+  rows: for (const [i, e] of entries.entries()) {
+    const row = texts[i];
+    if (!row || seen.has(e.code)) continue;
+    hits.length = 0;
+    for (const word of words) {
+      if (row.text.includes(word)) continue;
+      const hit = forms
+        .get(word)
+        ?.find((s) => occursAsWholeWord(literalCodes ? row.description : row.text, s));
+      if (!hit) continue rows;
+      hits.push([word, hit]);
+    }
+    seen.add(e.code);
+    placements.push(i);
+    for (const [word, hit] of hits) {
+      const matches = used.get(word) ?? new Set<string>();
+      used.set(word, matches.add(hit));
+    }
+  }
+  return { placements, used };
 }
 
 /** Parsed TOC held in memory until its TTL expires and the next call refreshes it. */
@@ -331,6 +376,19 @@ interface BlockingWords {
   unmatchedWordsPartial?: true;
   valuesSearched?: true;
   wordRemovalCounts?: Array<{ totalMatches: number; word: string }>;
+}
+
+interface SearchResult extends BlockingWords {
+  catalogueLoadedAt?: string;
+  comextListMissing?: boolean;
+  datasets: DatasetResult[];
+  expansion?: { count: number; singulars: string[] };
+  matchedSingularQueries?: string[];
+  matchedThroughValues?: true;
+  nextCursor?: string;
+  totalMatches: number;
+  undisseminatedCodes?: string[];
+  valuesNotSearched?: ValuesNotSearched;
 }
 
 /** The dimension value index and its loading state. */
@@ -1045,14 +1103,86 @@ export class EurostatCatalogueService {
    * returns, are undefined.
    */
   private buildSearchText(entries: TocEntry[]): (SearchText | undefined)[] {
-    return entries.map((e, i) =>
-      e.type === 'folder'
-        ? undefined
-        : {
-            label: foldSearchText(e.label),
-            text: foldSearchText(`${e.label} ${this.buildPath(entries, i).join(' ')} ${e.code}`),
-          },
-    );
+    const texts: (SearchText | undefined)[] = [];
+    for (const [i, e] of entries.entries()) {
+      if (e.type === 'folder') {
+        texts.push(undefined);
+        continue;
+      }
+      const text = foldSearchText(`${e.label} ${this.buildPath(entries, i).join(' ')} ${e.code}`);
+      texts.push({
+        label: foldSearchText(e.label),
+        text,
+        description: text.slice(0, -e.code.length),
+      });
+    }
+    return texts;
+  }
+
+  /**
+   * Evaluate every removal together, at most once per search pass. A literal
+   * catalogue hit proceeds to cleaned matching, but a value or singular fallback
+   * on the original punctuation wins outright. Only literal marks inform the
+   * dead-word diagnostics, even when a retry supplies the count.
+   */
+  private removalHints(
+    query: string,
+    normalized: boolean,
+    toc: TocCache,
+    texts: (SearchText | undefined)[],
+    marksByToken: Map<string, Uint8Array | undefined>,
+  ): BlockingWords {
+    const raw = new Map<string, string[]>();
+    const seen = new Set<string>();
+    for (const word of query.split(/\s+/)) {
+      const pieces = foldForMatch(word).split(/\s+/).filter(Boolean);
+      const key = pieces.join(' ');
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      raw.set(word, pieces);
+    }
+    const tally = (clean: boolean) => {
+      const words = new Map<string, string | undefined>();
+      for (const [word, pieces] of raw) {
+        for (const token of new Set(clean ? pieces.map(cleanToken).filter(Boolean) : pieces)) {
+          // A token shared by two distinct spellings survives either removal.
+          words.set(token, words.has(token) ? undefined : word);
+        }
+      }
+      const literal = new Set<string>();
+      const counts = new Map<string, number>();
+      if (words.size < 2 || raw.size < 2) return { literal, counts, hints: {} };
+      const index = this.valueIndex?.index;
+      const values =
+        index && words.size <= MAX_VALUE_SEARCH_WORDS ? { index, marksByToken } : undefined;
+      const { wordRemovalCounts, ...hints } = this.countWithoutEachWord(
+        toc,
+        texts,
+        words,
+        literal,
+        false,
+        values,
+      );
+      for (const { word, totalMatches } of wordRemovalCounts ?? []) counts.set(word, totalMatches);
+      if ([...words.keys()].some((token) => singularsOf(token).length)) {
+        const retry = this.countWithoutEachWord(toc, texts, words, new Set(), true, values);
+        for (const { word, totalMatches } of retry.wordRemovalCounts ?? []) {
+          if (!counts.has(word)) counts.set(word, totalMatches);
+        }
+      }
+      return { literal, counts, hints };
+    };
+    const effective = tally(normalized);
+    const original = normalized ? tally(false) : undefined;
+    const wordRemovalCounts = [];
+    for (const word of raw.keys()) {
+      if (normalized && !raw.get(word)?.some(cleanToken)) continue;
+      const fallback =
+        original && !original.literal.has(word) ? original.counts.get(word) : undefined;
+      const totalMatches = fallback ?? effective.counts.get(word);
+      if (totalMatches) wordRemovalCounts.push({ word, totalMatches });
+    }
+    return { ...effective.hints, ...(wordRemovalCounts.length > 0 && { wordRemovalCounts }) };
   }
 
   /**
@@ -1077,11 +1207,16 @@ export class EurostatCatalogueService {
     toc: TocCache,
     texts: (SearchText | undefined)[],
     words: Map<string, string | undefined>,
+    literal: Set<string>,
+    retry: boolean,
     valueSearch?: {
       index: DimensionValueIndex;
       marksByToken: Map<string, Uint8Array | undefined>;
     },
   ): BlockingWords {
+    const allowed = retry
+      ? new Map([...words.keys()].map((token) => [token, singularsOf(token)]))
+      : catalogueSingulars([...words.keys()]);
     if (valueSearch) {
       return this.countWithoutEachWordWithValues(
         toc,
@@ -1089,6 +1224,9 @@ export class EurostatCatalogueService {
         words,
         valueSearch.index,
         valueSearch.marksByToken,
+        allowed,
+        literal,
+        retry,
       );
     }
     const tokens = [...words.keys()];
@@ -1098,14 +1236,20 @@ export class EurostatCatalogueService {
     /** The words past those, while no text read so far holds them. */
     const unchecked = new Set(tokens.slice(MAX_UNMATCHED_WORD_CHECKS));
     toc.entries.forEach((e, i) => {
-      const text = texts[i]?.text;
-      if (text === undefined) return;
+      const row = texts[i];
+      if (!row) return;
+      const { text } = row;
       let missing: string | undefined;
+      let needsSingular = false;
       let noSingleRemoval = false;
       for (const [token, word] of words) {
         if (text.includes(token)) {
           unmatched.delete(token);
           unchecked.delete(token);
+        } else if (
+          allowed.get(token)?.some((s) => occursAsWholeWord(retry ? text : row.description, s))
+        ) {
+          needsSingular = true;
         } else if (word === undefined || (missing !== undefined && missing !== word)) {
           noSingleRemoval = true;
           break;
@@ -1118,11 +1262,12 @@ export class EurostatCatalogueService {
         for (const token of unmatched) if (text.includes(token)) unmatched.delete(token);
       }
       if (noSingleRemoval || missing === undefined) return;
+      if (retry || !needsSingular) literal.add(missing);
       const codes = rescued.get(missing) ?? new Set<string>();
       rescued.set(missing, codes.add(e.code));
     });
     const wordRemovalCounts = [...new Set(words.values())].flatMap((word) => {
-      if (word === undefined) return [];
+      if (word === undefined || !literal.has(word)) return [];
       const codes = rescued.get(word);
       return codes ? [{ word, totalMatches: codes.size }] : [];
     });
@@ -1152,12 +1297,22 @@ export class EurostatCatalogueService {
     words: Map<string, string | undefined>,
     index: DimensionValueIndex,
     marksByToken: Map<string, Uint8Array | undefined>,
+    allowed: ReadonlyMap<string, string[]>,
+    literal: Set<string>,
+    retry: boolean,
   ): BlockingWords {
     const tokens = [...words.keys()];
     const wordOfToken = tokens.map((token) => words.get(token));
     const flagSets = tokens.map((token) => {
       if (!marksByToken.has(token)) marksByToken.set(token, index.labelsAtWordStart(token));
-      return marksByToken.get(token);
+      const typed = marksByToken.get(token);
+      if (!retry) return typed;
+      const flags = typed ? [typed] : [];
+      for (const form of allowed.get(token) ?? []) {
+        const marks = index.labelsAsWholeWord(form);
+        if (marks) flags.push(marks);
+      }
+      return flags.length ? unionFlags(flags) : undefined;
     });
     const allMask = (1 << tokens.length) - 1;
     let hasAnyFlagMask = 0;
@@ -1188,16 +1343,25 @@ export class EurostatCatalogueService {
     let unmatchedMask = allMask;
 
     toc.entries.forEach((e, i) => {
-      const text = texts[i]?.text;
-      if (text === undefined) return;
-
+      const row = texts[i];
+      if (!row) return;
+      const { text } = row;
       let catMask = 0;
+      let singularMask = 0;
       for (let k = 0; k < tokens.length; k++) {
-        if (text.includes(tokens[k] as string)) catMask |= 1 << k;
+        const token = tokens[k] as string;
+        if (text.includes(token)) catMask |= 1 << k;
+        else if (
+          allowed.get(token)?.some((s) => occursAsWholeWord(retry ? text : row.description, s))
+        )
+          singularMask |= 1 << k;
       }
+      if (retry) catMask |= singularMask;
       unmatchedMask &= ~catMask;
 
-      const catWord = singleWordOf(allMask & ~catMask);
+      const typed = singleWordOf(allMask & ~catMask);
+      if (typed !== undefined) literal.add(typed);
+      const catWord = singularMask ? singleWordOf(allMask & ~(catMask | singularMask)) : typed;
       if (catWord !== undefined) addRescued(catRescued, catWord, e.code);
 
       const dataset = index.datasetOf(e.code);
@@ -1228,7 +1392,7 @@ export class EurostatCatalogueService {
 
     const wordRemovalCounts = [...new Set(words.values())].flatMap((word) => {
       if (word === undefined) return [];
-      const codes = catRescued.get(word) ?? valRescued.get(word);
+      const codes = literal.has(word) ? catRescued.get(word) : valRescued.get(word);
       return codes ? [{ word, totalMatches: codes.size }] : [];
     });
     const unmatchedWords = new Set(
@@ -1478,10 +1642,13 @@ export class EurostatCatalogueService {
    * A query with no token after folding matches nothing.
    *
    * Returns datasets only (not folders), one row per code: a dataset filed under
-   * several TOC branches keeps its first matching placement as the canonical
+   * several TOC branches keeps its first literal matching placement as the canonical
    * `themePath`, so totals and page slots count unique query targets.
    *
-   * Matches are ordered by {@link searchTierOf} over the tokens — label phrase, then
+   * Trim edge punctuation for matching unless the typed query already resolved
+   * through value labels or singular retry. A literal catalogue hit admits additional
+   * whole-word singulars from the reviewed vocabulary after the literal group.
+   * Each group is ordered by {@link searchTierOf} over the tokens — label phrase, then
    * every word in label or code, then breadcrumb-only — and by that first matching
    * placement within a tier. A tier reads the label and code alone, so it is the same
    * whichever placement supplied the `themePath`.
@@ -1528,252 +1695,234 @@ export class EurostatCatalogueService {
     limit: number,
     cursor: string | undefined,
     ctx: Context,
-  ): Promise<{
-    allWordsUnmatched?: true;
-    catalogueLoadedAt?: string;
-    comextListMissing?: boolean;
-    datasets: DatasetResult[];
-    matchedSingularQueries?: string[];
-    matchedThroughValues?: true;
-    nextCursor?: string;
-    totalMatches: number;
-    undisseminatedCodes?: string[];
-    unmatchedWords?: string[];
-    unmatchedWordsPartial?: true;
-    valuesNotSearched?: ValuesNotSearched;
-    valuesSearched?: true;
-    wordRemovalCounts?: Array<{ totalMatches: number; word: string }>;
-  }> {
-    const tokens = foldForMatch(query).split(/\s+/).filter(Boolean);
-    if (tokens.length === 0) {
+  ): Promise<SearchResult> {
+    const { typed, tokens: cleaned } = searchWords(query);
+    if (typed.length === 0) {
       if (cursor) throw invalidCursor();
       return { datasets: [], totalMatches: 0 };
     }
     const toc = await this.ensureLoaded(ctx);
+    const marksByToken = new Map<string, Uint8Array | undefined>();
 
     /** Cursor identity: the normalized query plus the catalogue snapshot it was paged over. */
-    const queryKey = tokens.join(' ');
+    const queryKey = typed.join(' ');
     const generation = toc.loadedAt.getTime();
 
     let offset = 0;
     let pageSize = limit;
     /** The snapshot's length when this walk began; any entry past it came from a Comext merge since. */
     let entryCount = toc.entries.length;
-    /** The value index snapshot a walk over rows found through dimension values began on. */
-    let walkedValueIndex: unknown;
-    /** Whether the walk began on a singular-retry result set. */
-    let walkedSingular = false;
-    if (cursor) {
-      const state = this.decodeSearchCursor(cursor, queryKey, generation, entryCount, ctx);
+    /** Validate the result path once we know which pass answered the query. */
+    const state = cursor
+      ? this.decodeSearchCursor(cursor, queryKey, generation, entryCount, ctx)
+      : undefined;
+    if (state) {
       offset = state.offset;
       pageSize = Math.min(state.limit, MAX_PAGE_SIZE);
       entryCount = state.entryCount;
-      walkedValueIndex = state.valueIndex;
-      walkedSingular = state.singular;
     }
     const sources = {
       ...(toc.comextRetryAt !== undefined && { comextListMissing: true }),
       ...this.staleness(toc),
     };
     const nextOffset = offset + pageSize;
-    const nextCursor = (total: number, options?: { singular?: true; valueIndex?: number }) =>
-      nextOffset < total && {
-        nextCursor: encodeCursor({
-          offset: nextOffset,
-          limit: pageSize,
-          query: queryKey,
-          generation,
-          entryCount,
-          ...(options?.valueIndex !== undefined && { valueIndex: options.valueIndex }),
-          ...(options?.singular && { singular: true }),
-        }),
-      };
-
     toc.searchText ??= this.buildSearchText(toc.entries);
     const texts = toc.searchText;
-    const tierOf = searchTierOf(tokens);
-    const distinct = [...new Set(tokens)];
-    const seen = new Set<string>();
-    const matched = toc.entries
-      .flatMap((e, i) => {
-        const text = texts[i];
+    passes: for (let tokens = typed; ; tokens = cleaned) {
+      const normalized = tokens !== typed ? true : undefined;
+      const probingTyped = tokens !== cleaned;
+      const nextCursor = (
+        total: number,
+        options?: { singular?: true; valueIndex?: number; expanded?: true },
+      ) => {
         if (
-          text === undefined ||
-          seen.has(e.code) ||
-          !distinct.every((t) => text.text.includes(t))
-        ) {
-          return [];
-        }
-        seen.add(e.code);
-        return [{ e, i, appended: i >= entryCount, tier: tierOf(text.label, e.code) }];
-      })
-      .sort((a, b) => Number(a.appended) - Number(b.appended) || a.tier - b.tier);
-
-    if (matched.length > 0) {
-      if (walkedValueIndex !== undefined || walkedSingular) throw invalidCursor();
-      return {
-        datasets: matched
-          .slice(offset, offset + pageSize)
-          .map(({ e, i }) => this.toDatasetResult(toc.entries, e, i)),
-        totalMatches: matched.length,
-        ...sources,
-        ...nextCursor(matched.length),
-      };
-    }
-
-    const index = this.valueIndex?.index;
-    const valuesNotSearched: ValuesNotSearched | undefined =
-      distinct.length > MAX_VALUE_SEARCH_WORDS
-        ? 'too_many_words'
-        : this.valueIndex && !index
-          ? 'index_unavailable'
-          : undefined;
-    const marksByToken = new Map<string, Uint8Array | undefined>();
-    const valueSearch = index && !valuesNotSearched ? { index, marksByToken } : undefined;
-    if (valueSearch) {
-      const rows = this.searchValues(
-        valueSearch.index,
-        toc,
-        texts,
-        tokens,
-        distinct,
-        valueSearch.marksByToken,
-      );
-      if (rows.length > 0) {
-        if (cursor && (walkedSingular || walkedValueIndex !== valueSearch.index.loadedAt)) {
+          state &&
+          (state.normalized !== normalized ||
+            state.expanded !== options?.expanded ||
+            state.valueIndex !== options?.valueIndex ||
+            state.singular !== Boolean(options?.singular))
+        )
           throw invalidCursor();
+        return (
+          nextOffset < total && {
+            nextCursor: encodeCursor({
+              offset: nextOffset,
+              limit: pageSize,
+              query: queryKey,
+              generation,
+              entryCount,
+              ...options,
+              ...(normalized && { normalized }),
+            }),
+          }
+        );
+      };
+      const distinct = [...new Set(tokens)];
+      /** A literal catalogue hit is also a cleaned hit. Only probe the fallback
+       * paths first if cleaning could displace them (e.g. "Spain, not allocated"). */
+      const seen = new Set<string>();
+      const literal: number[] = [];
+      for (const [i, e] of toc.entries.entries()) {
+        const row = texts[i];
+        if (!row || seen.has(e.code) || !distinct.every((t) => row.text.includes(t))) continue;
+        if (probingTyped) continue passes;
+        seen.add(e.code);
+        literal.push(i);
+      }
+
+      if (literal.length > 0) {
+        const allowed = catalogueSingulars(distinct);
+        const tierOf = searchTierOf(tokens, allowed, false);
+        const pasted = normalized && foldSearchText(queryKey);
+        const matched = literal.map((i) => {
+          const e = toc.entries[i] as TocEntry;
+          const { label } = texts[i] as SearchText;
+          const exact = pasted && occursAtWordStart(label, pasted);
+          return { e, i, appended: i >= entryCount, tier: exact ? -1 : tierOf(label, e.code) };
+        });
+        const singulars: string[] = [];
+        if (allowed.size) {
+          const { placements, used } = singularPlacements(
+            toc.entries,
+            texts,
+            distinct,
+            allowed,
+            seen,
+          );
+          for (const word of distinct) {
+            const hits = used.get(word);
+            if (hits) singulars.push(...hits);
+          }
+          for (const i of placements) {
+            const e = toc.entries[i] as TocEntry;
+            const text = texts[i] as SearchText;
+            matched.push({ e, i, appended: i >= entryCount, tier: tierOf(text.label, e.code) + 3 });
+          }
         }
+        matched.sort((a, b) => Number(a.appended) - Number(b.appended) || a.tier - b.tier);
         return {
-          datasets: rows.slice(offset, offset + pageSize).map(({ dataset, i, marks }) => {
-            const { values, totalCount } = valueSearch.index.valuesMarked(dataset, marks);
-            return {
-              ...this.toDatasetResult(toc.entries, toc.entries[i] as TocEntry, i),
-              matchedValues: values,
-              matchedValueCount: totalCount,
-            };
-          }),
-          totalMatches: rows.length,
-          matchedThroughValues: true,
-          ...sources,
-          ...nextCursor(rows.length, { valueIndex: valueSearch.index.loadedAt }),
-        };
-      }
-    }
-
-    const singularsByToken = new Map<string, string[]>();
-    for (const token of distinct) {
-      const candidates = singularsOf(token);
-      if (candidates.length > 0) singularsByToken.set(token, candidates);
-    }
-
-    if (singularsByToken.size > 0) {
-      const singularTierOf = searchTierOf(tokens, singularsByToken);
-      const singularSeen = new Set<string>();
-      const usedSets = new Map<string, Set<string>>();
-      const singularMatched = toc.entries
-        .flatMap((e, i) => {
-          const text = texts[i];
-          if (text === undefined || singularSeen.has(e.code)) return [];
-          const rowUsed: Array<[string, string]> = [];
-          for (const t of distinct) {
-            if (text.text.includes(t)) continue;
-            const hit = singularsByToken
-              .get(t)
-              ?.find((singular) => occursAsWholeWord(text.text, singular));
-            if (hit === undefined) return [];
-            rowUsed.push([t, hit]);
-          }
-          singularSeen.add(e.code);
-          for (const [t, hit] of rowUsed) {
-            let set = usedSets.get(t);
-            if (!set) {
-              set = new Set<string>();
-              usedSets.set(t, set);
-            }
-            set.add(hit);
-          }
-          return [{ e, i, appended: i >= entryCount, tier: singularTierOf(text.label, e.code) }];
-        })
-        .sort((a, b) => Number(a.appended) - Number(b.appended) || a.tier - b.tier);
-
-      if (singularMatched.length > 0) {
-        if (cursor && (!walkedSingular || walkedValueIndex !== undefined)) throw invalidCursor();
-        return {
-          datasets: singularMatched
-            .slice(offset, offset + pageSize)
+          datasets: matched
+            .slice(offset, nextOffset)
             .map(({ e, i }) => this.toDatasetResult(toc.entries, e, i)),
-          totalMatches: singularMatched.length,
-          matchedSingularQueries: matchedSingularQueriesOf(distinct, singularsByToken, usedSets),
+          totalMatches: matched.length,
+          ...(singulars.length > 0 && {
+            expansion: { count: matched.length - literal.length, singulars },
+          }),
           ...sources,
-          ...nextCursor(singularMatched.length, { singular: true }),
+          ...nextCursor(matched.length, allowed.size ? { expanded: true } : undefined),
         };
       }
 
+      const index = this.valueIndex?.index;
+      const valuesNotSearched: ValuesNotSearched | undefined =
+        distinct.length > MAX_VALUE_SEARCH_WORDS
+          ? 'too_many_words'
+          : this.valueIndex && !index
+            ? 'index_unavailable'
+            : undefined;
+      const valueSearch = index && !valuesNotSearched ? { index, marksByToken } : undefined;
+      const valuePage = (
+        index: DimensionValueIndex,
+        rows: Array<ValueRow & { marks: Uint8Array[] }>,
+        matchedSingularQueries?: string[],
+      ) => ({
+        datasets: rows.slice(offset, nextOffset).map(({ dataset, i, marks }) => {
+          const { values, totalCount } = index.valuesMarked(dataset, marks);
+          return {
+            ...this.toDatasetResult(toc.entries, toc.entries[i] as TocEntry, i),
+            matchedValues: values,
+            matchedValueCount: totalCount,
+          };
+        }),
+        totalMatches: rows.length,
+        matchedThroughValues: true as const,
+        ...(matchedSingularQueries && { matchedSingularQueries }),
+        ...sources,
+        ...nextCursor(rows.length, {
+          valueIndex: index.loadedAt,
+          ...(matchedSingularQueries && { singular: true as const }),
+        }),
+      });
       if (valueSearch) {
-        const { rows, matchedSingularQueries } = this.searchValuesSingular(
+        const rows = this.searchValues(
           valueSearch.index,
           toc,
           texts,
           tokens,
           distinct,
-          singularsByToken,
           valueSearch.marksByToken,
         );
-        if (rows.length > 0) {
-          if (cursor && (!walkedSingular || walkedValueIndex !== valueSearch.index.loadedAt)) {
-            throw invalidCursor();
-          }
+        if (rows.length > 0) return valuePage(valueSearch.index, rows);
+      }
+
+      const singularsByToken = new Map<string, string[]>();
+      for (const token of distinct) {
+        const candidates = singularsOf(token);
+        if (candidates.length > 0) singularsByToken.set(token, candidates);
+      }
+
+      if (singularsByToken.size > 0) {
+        const singularTierOf = searchTierOf(tokens, singularsByToken);
+        const { placements, used } = singularPlacements(
+          toc.entries,
+          texts,
+          distinct,
+          singularsByToken,
+        );
+        const singularMatched = placements
+          .map((i) => {
+            const e = toc.entries[i] as TocEntry;
+            const text = texts[i] as SearchText;
+            return { e, i, appended: i >= entryCount, tier: singularTierOf(text.label, e.code) };
+          })
+          .sort((a, b) => Number(a.appended) - Number(b.appended) || a.tier - b.tier);
+
+        if (singularMatched.length > 0) {
           return {
-            datasets: rows.slice(offset, offset + pageSize).map(({ dataset, i, marks }) => {
-              const { values, totalCount } = valueSearch.index.valuesMarked(dataset, marks);
-              return {
-                ...this.toDatasetResult(toc.entries, toc.entries[i] as TocEntry, i),
-                matchedValues: values,
-                matchedValueCount: totalCount,
-              };
-            }),
-            totalMatches: rows.length,
-            matchedThroughValues: true,
-            matchedSingularQueries,
+            datasets: singularMatched
+              .slice(offset, nextOffset)
+              .map(({ e, i }) => this.toDatasetResult(toc.entries, e, i)),
+            totalMatches: singularMatched.length,
+            matchedSingularQueries: matchedSingularQueriesOf(distinct, singularsByToken, used),
             ...sources,
-            ...nextCursor(rows.length, {
-              valueIndex: valueSearch.index.loadedAt,
-              singular: true,
-            }),
+            ...nextCursor(singularMatched.length, { singular: true }),
           };
         }
-      }
-    }
 
-    if (cursor) throw invalidCursor();
-
-    const undisseminatedCodes = tokens
-      .filter((t) => DS_CODE_TOKEN.test(t) && !toc.codeIndex.has(t.toUpperCase()))
-      .map((t) => t.toUpperCase());
-    // Fold each typed word separately so an expansion or an empty fold cannot shift
-    // the spelling used in recovery suggestions.
-    const words = new Map<string, string | undefined>();
-    const seenWords = new Set<string>();
-    for (const word of query.split(/\s+/)) {
-      const pieces = foldForMatch(word).split(/\s+/).filter(Boolean);
-      const foldedWord = pieces.join(' ');
-      if (!foldedWord || seenWords.has(foldedWord)) continue;
-      seenWords.add(foldedWord);
-      for (const token of new Set(pieces)) {
-        // Removing one typed word would still leave a token shared by two folded words.
-        words.set(token, words.has(token) ? undefined : word);
+        if (valueSearch) {
+          const { rows, matchedSingularQueries } = this.searchValuesSingular(
+            valueSearch.index,
+            toc,
+            texts,
+            tokens,
+            distinct,
+            singularsByToken,
+            valueSearch.marksByToken,
+          );
+          if (rows.length > 0) {
+            return valuePage(valueSearch.index, rows, matchedSingularQueries);
+          }
+        }
       }
+
+      if (probingTyped) continue;
+      if (cursor) throw invalidCursor();
+
+      const undisseminatedCodes = tokens
+        .filter((t) => DS_CODE_TOKEN.test(t) && !toc.codeIndex.has(t.toUpperCase()))
+        .map((t) => t.toUpperCase());
+      // Fold each typed word separately so an expansion or an empty fold cannot shift
+      // the spelling used in recovery suggestions.
+      const hints = this.removalHints(query, Boolean(normalized), toc, texts, marksByToken);
+      return {
+        datasets: [],
+        totalMatches: 0,
+        ...(undisseminatedCodes.length > 0 && { undisseminatedCodes }),
+        ...hints,
+        ...(valuesNotSearched && { valuesNotSearched }),
+        ...sources,
+      };
     }
-    return {
-      datasets: [],
-      totalMatches: 0,
-      ...(undisseminatedCodes.length > 0 && { undisseminatedCodes }),
-      ...(seenWords.size > 1 &&
-        words.size > 1 &&
-        this.countWithoutEachWord(toc, texts, words, valueSearch)),
-      ...(valuesNotSearched && { valuesNotSearched }),
-      ...sources,
-    };
   }
 }
 

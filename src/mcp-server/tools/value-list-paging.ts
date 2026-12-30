@@ -4,15 +4,15 @@
  * @module mcp-server/tools/value-list-paging
  */
 
-import { foldForMatch } from '@/services/fold-for-match.js';
+import { foldForMatch, searchWords } from '@/services/fold-for-match.js';
 
 /**
- * The distinct folded words of a filter, split on whitespace. Punctuation stays
+ * The distinct folded words of a filter, split on whitespace. Internal punctuation stays
  * part of a word, so `DE_EDDF` and `frankfurt/main` match literally. Empty when
  * nothing but whitespace or combining marks was given.
  */
 export function filterTokens(filter: string): string[] {
-  return [...new Set(foldForMatch(filter).split(/\s+/).filter(Boolean))];
+  return [...new Set(searchWords(filter).tokens)];
 }
 
 /**

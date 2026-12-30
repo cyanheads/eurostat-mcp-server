@@ -21,6 +21,70 @@ const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 /** Folded token eligible for singularization: at least four ASCII letters. */
 const PLURAL_TOKEN = /^[a-z]{4,}$/;
 
+/**
+ * Plural/singular pairs reviewed in Eurostat's English catalogue. A suffix alone
+ * is weak evidence when we already have results: news/new, securities/security,
+ * and acronym pairs such as AIDS/aid name different subjects. The broader
+ * last-resort retry below deliberately does not depend on this vocabulary.
+ */
+const CATALOGUE_PLURALS = new Set(
+  `
+    abortions absences accidents accommodations accounts actions activities adults
+    advertisements aggregates airports animals applicants applications areas arrangements
+    arrivals assets assumptions authorisations averages balances banks barriers beds
+    beneficiaries benefits berths births bonds borders bovines branches breakdowns
+    buildings calculations cancers candidates capacities cards cars categories
+    causes censuses cereals chains changes channels chemicals chickens cities classes clients
+    codes coefficients communications components computers concentrations
+    conditions connections consequences consultations consumers contacts containers contracts
+    contributions contributors costs countries courses courts cows credits crimes crops
+    cruises currencies curves customers dairies days deaths debits debts decisions dentists
+    departures difficulties dimensions disabilities discharges diseases districts divorces
+    domains drinks dwellings economies effects emergencies emissions employees enrolments
+    enterprises entities estimates evenings events examinations expenditures experiences
+    exports facilities factors families farms fats females fields fisheries floors flowers
+    flows footprints forests forms fruits fuels functionalities functions gaps gases goals
+    goats governments graduations grapes groups guarantees hectares hens
+    holders holidays hospitals hours households impacts imports incentives indexes
+    indicators industries inequalities infrastructures inhabitants injuries
+    innovations inputs institutions intensities interactions interests inventories
+    investments items jobs languages levels limitations lines loans locations losses machines
+    males managers marriages materials measurements measures medicines meetings melons
+    members meters methods migrants millions minors mismatches modes modules months mortgages
+    mothers motivations movements needs networks nutrients
+    objectives obligations obstacles offences offenders oilseeds olives operations operators
+    opportunities orchards orders outcomes parents parliaments
+    participants partners passengers patents patients patterns payments pears pensions
+    perceptions performances permits perpetrators persons perspectives pesticides pigs
+    pipelines places plantations plants platforms policies pollutants populations ports
+    positions possibilities potatoes practices prices prisoners probabilities problems
+    procedures processes producers products profiles programmes
+    projections providers provisions pupils purchases purposes qualifications quantiles
+    quantities railways rates reasons receipts recipients regions regulations relationships
+    renewables rents requests residents resources responses responsibilities
+    results returns revenues risks rivers roads salaries savings schemes screenings seas
+    seats sectors seeds services severities sheets shifts sites sizes
+    skills sources sows specialists states stocks strategies strawberries students
+    substances suicides suppliers surfaces surveys systems tables targets tasks taxes
+    teachers techniques technologies thousands thresholds tonnes tools totals tourists
+    tracks traders trades trains transactions transfers transitions trips types typologies
+    units users uses vacancies values variables varieties vegetables vehicles vessels victims
+    vines vineyards visits volumes wages walls wastes waters waterways websites weeks
+    weights wines workers years yields youths
+  `
+    .trim()
+    .split(/\s+/),
+);
+
+/** Whole-word alternatives for a query that already matches catalogue text. */
+export function catalogueSingulars(tokens: readonly string[]): Map<string, string[]> {
+  const forms = new Map<string, string[]>();
+  for (const token of tokens) {
+    if (CATALOGUE_PLURALS.has(token)) forms.set(token, singularsOf(token));
+  }
+  return forms;
+}
+
 /** Suffixes whose English plural strictly added `-es` (never bare `-s`). */
 const STRICT_ES_SUFFIX = /(?:sses|xes|shes|zzes)$/;
 

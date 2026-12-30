@@ -175,7 +175,7 @@ export const createEurostatSearchDatasets = (clampLimits: boolean) =>
         .min(1)
         .regex(/\S/, 'Query must contain at least one non-whitespace search term.')
         .describe(
-          `Search words (at least one). Every word must match in any order — ignoring case, accents, quotes/dashes, and letters like ł/ø — in the dataset label, theme breadcrumb, or code. Spacing beside punctuation in the catalogue is ignored ("Rev.2" finds "Rev. 2"); a word keeps its own punctuation ("R&D", "DS-045409"). When no dataset holds every word, a query of up to ${MAX_VALUE_SEARCH_WORDS} distinct words is searched again, each word a dataset lacks also matching at the start of a word in the English label of one of its dimension values (time excluded); those rows carry up to ${MAX_MATCHED_VALUES} matchedValues. If still unmatched, plural words retry once as whole-word singulars with a notice. When nothing matches, the error names the words to drop.`,
+          `Match every word across label, theme path and code, any order. Fold case, accents, quotes/dashes, ł/ø and catalogue punctuation spacing (Rev.2). Ignore edge "',;:?! and standalone / or - unless nothing remains or a fallback already matched. Keep R&D and DS-045409 intact. Catalogue hits include selected whole-word singulars. On a miss, up to ${MAX_VALUE_SEARCH_WORDS} distinct words also match word starts in English value labels except time (up to ${MAX_MATCHED_VALUES} matchedValues per row), then retry plural words as whole-word singulars even for longer queries. Errors suggest words to drop.`,
         ),
       limit: (clampLimits ? z.number().multipleOf(1).min(1) : z.number().int().min(1).max(100))
         .default(20)
@@ -256,7 +256,7 @@ export const createEurostatSearchDatasets = (clampLimits: boolean) =>
             .describe('A matched dataset entry.'),
         )
         .describe(
-          "This page of matches, up to limit, ordered: the query as a phrase from the start of a label word, then a label or code holding every word, then a match only through the theme breadcrumb; table-of-contents order within each group. Rows with matchedValues come by fewest words found only in value labels, then one value's label carrying all of them, then the groups above.",
+          'Catalogue hits precede singular additions. Each group ranks label phrases at word starts, then all words in label or code, then theme-only matches, ties in catalogue order. Value hits rank by fewest words needing values, then a single value covering them, then those tiers.',
         ),
       nextStep: z.string().optional().describe('Suggested next call, when one is clear.'),
     }),
@@ -286,7 +286,7 @@ export const createEurostatSearchDatasets = (clampLimits: boolean) =>
         .string()
         .optional()
         .describe(
-          'Says when results came through singular-word retry or dimension value labels (and if matchedValues were capped), and names any missing catalogue part.',
+          'Discloses singular additions or retries, value matches and caps, and missing catalogue sources.',
         ),
     },
 
@@ -403,6 +403,13 @@ export const createEurostatSearchDatasets = (clampLimits: boolean) =>
           d.matchedValueCount > d.matchedValues.length,
       );
       const notices: string[] = pageLimit.notice ? [pageLimit.notice] : [];
+      if (found.expansion) {
+        const { count, singulars } = found.expansion;
+        const forms = singulars.map((s) => `"${s}"`).join(', ');
+        notices.push(
+          `${count} additional dataset${count === 1 ? '' : 's'} matched the whole-word singular${singulars.length === 1 ? '' : 's'} ${forms}.`,
+        );
+      }
       if (matchedSingularQueries?.length) {
         notices.push(singularRetryNotice(input.query, matchedSingularQueries));
       }

@@ -10,7 +10,23 @@ import {
   occursAsWholeWord,
   occursAtWordStart,
 } from '@/services/eurostat-catalogue/search-text.js';
-import { foldForMatch } from '@/services/fold-for-match.js';
+import { foldForMatch, searchWords } from '@/services/fold-for-match.js';
+
+describe('searchWords', () => {
+  it.each([
+    ['“Łódzkie” / – "years," ;?!', ['lodzkie', 'years']],
+    ["'d’Aosta'; ?!", ["d'aosta"]],
+    [
+      'R & D Rev. 2 (%) (HICP) R&D 65+ DS-045409',
+      ['r', '&', 'd', 'rev.', '2', '(%)', '(hicp)', 'r&d', '65+', 'ds-045409'],
+    ],
+    ['--- // ?!', ['---', '//', '?!']],
+    ['GDP /', ['gdp']],
+    ['a,b ;:!x!?', ['a,b', 'x']],
+  ] as const)('normalizes %s without changing internal punctuation', (query, expected) => {
+    expect(searchWords(query).tokens).toEqual(expected);
+  });
+});
 
 describe('foldForMatch (characterization of existing behavior)', () => {
   it.each<[string, string]>([
