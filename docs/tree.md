@@ -1,6 +1,6 @@
 # eurostat-mcp-server - Directory Structure
 
-Generated on: 2026-12-29 19:58:34
+Generated on: 2026-12-30 03:23:59
 
 ```text
 eurostat-mcp-server/
@@ -287,6 +287,7 @@ eurostat-mcp-server/
 │   │   │   ├── nrg_bal_esms.htm.txt
 │   │   │   ├── reg_lmk_esms.htm.txt
 │   │   │   ├── sdg_01_41_esmsip2.htm.txt
+│   │   │   ├── tour_occ_esmssp_be.htm.txt
 │   │   │   └── une_rt_m_esms.htm.txt
 │   │   ├── calendar-2027-01.json
 │   │   ├── calendar-edge-cases.json
